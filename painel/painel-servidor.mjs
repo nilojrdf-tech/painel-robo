@@ -5,6 +5,9 @@
  * Todas as páginas são geradas de novo a cada abertura (nunca ficam velhas):
  *   "/" (ou "/painel")             visão geral: um cartão por projeto e o robô. Recarrega a cada 30 s.
  *   "/p/<apelido>"                  o painel ÚTIL do projeto: o que fazer agora. Recarrega a cada 30 s.
+ *                                   O git e o GitHub dela ficam guardados em memória por até 90 s (ver
+ *                                   gerar_painel.mjs); "/p/<apelido>?atualizar=1" (botão "Atualizar") joga
+ *                                   fora o guardado daquele projeto e volta para "/p/<apelido>".
  *   "/p/<apelido>/graficos"         a página de GRÁFICOS do projeto (campo "graficos"; "painelBonito" e
  *                                   "/implantacao" são nomes antigos que continuam valendo); pergunta
  *                                   a cada 30 s em ".../implantacao/versao" se mudou e só então recarrega.
@@ -26,7 +29,7 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gerarPainel, paginaGeral, paginaRobo, buscarOrigem } from './gerar_painel.mjs'
+import { gerarPainel, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
 
@@ -43,8 +46,8 @@ function pagina(res, html, cabecalho) { res.writeHead(200, { ...BASE, 'content-t
 
 http.createServer(async (req, res) => {
   if (!hostOk(req.headers.host)) return texto(res, 403, 'host não permitido')
-  let rota
-  try { rota = decodeURIComponent(new URL(req.url, 'http://x').pathname) } catch { rota = null }
+  let rota, atualizar = false
+  try { const u = new URL(req.url, 'http://x'); rota = decodeURIComponent(u.pathname); atualizar = u.searchParams.get('atualizar') === '1' } catch { rota = null }
   if (req.method !== 'GET' || !rota) return texto(res, 404, 'não encontrado')
   const { lista } = lerProjetos()
   try {
@@ -77,6 +80,8 @@ http.createServer(async (req, res) => {
       const nonce = randomBytes(16).toString('base64')
       return pagina(res, await paginaImplantacao(projeto, nonce), csp(nonce, "; connect-src 'self'"))
     }
+    // "Atualizar": esquece o guardado deste projeto e redireciona, para o F5 seguinte não forçar de novo.
+    if (atualizar) { invalidarPagina(projeto); res.writeHead(302, { ...BASE, location: `/p/${projeto.apelido}` }); return res.end() }
     const nonce = randomBytes(16).toString('base64')
     const { html } = await gerarPainel(projeto, { nonce, servidor: true, projetos: lista })
     try { mkdirSync(join(aqui, 'saida'), { recursive: true }); writeFileSync(join(aqui, 'saida', `${projeto.apelido}.html`), html) } catch { /* cópia em disco é opcional */ }
@@ -87,8 +92,15 @@ http.createServer(async (req, res) => {
 }).listen(PORTA, '127.0.0.1', () => {
   console.log(`PainelRobô em ${ORIGEM}/  (Ctrl+C para desligar)`)
   // git fetch a cada 5 min em cada projeto do projetos.json (lido de novo a cada rodada), um por vez.
-  // Projetos com "buscarNovidades": false (pasta particular) ficam de fora.
-  const rodada = async () => { for (const p of projetosParaBuscar(lerProjetos().lista)) await buscarOrigem(p) }
+  // Projetos com "buscarNovidades": false (pasta particular) ficam de fora. Depois de cada fetch, o
+  // guardado da página daquele projeto é jogado fora e lido de novo por trás (pré-aquecimento), um
+  // projeto por vez; os comandos passam pela fila de leitura.mjs (no máximo PAINEL_PARALELO juntos).
+  const rodada = async () => {
+    for (const p of projetosParaBuscar(lerProjetos().lista)) {
+      await buscarOrigem(p)
+      try { await aquecerPainel(p) } catch { /* a página lê de novo quando for aberta */ }
+    }
+  }
   setTimeout(rodada, 5_000)
   setInterval(rodada, FETCH_MS)
 })

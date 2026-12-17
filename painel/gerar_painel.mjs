@@ -20,7 +20,8 @@
  *   - sinal de vida de cada pasta: o arquivo mexido mais recentemente entre os que o git status lista;
  *   - processos de teste (pytest) e bancos de teste (docker ps) ligados neste computador;
  *   - execuções de CI em andamento no GitHub (gh run list / gh run view);
- *   - o robô empurrador (robo.mjs: só lê os arquivos do robô; não roda nada);
+ *   - o Painel Robô, serviço separado (robo.mjs: só lê os arquivos do robô; não roda nada): na página do
+ *     projeto, só as tarefas cujas pastas são dele;
  *   - a atividade das sessões do Claude (atividade.mjs: só lê os eventos gravados pelos ganchos).
  *
  * SÓ LÊ. Todo comando passa por leitura.mjs, que só deixa rodar comandos de leitura (e o
@@ -104,8 +105,8 @@ async function lerUmaWorktree(w) {
     git(['merge-base', '--is-ancestor', 'HEAD', REF()], c),
   ])
   w.remotaPropria = !!propria
-  w.temCommitProprio = w.naoEnviados !== 0 || !naMain.ok
   w.naoEnviados = aFrente.ok ? Number(aFrente.saida) : null
+  w.temCommitProprio = w.naoEnviados !== 0 || !naMain.ok   // depois de naoEnviados (antes lia o valor ainda vazio)
   w.jaNaMain = naMain.ok
 }
 
@@ -209,10 +210,12 @@ function lerProgresso(pasta) {
   } catch { return null }
 }
 
-/* Robô empurrador do projeto: as tarefas da fila cujas pastas são pastas de trabalho deste projeto
-   (lidas por robo.mjs, que não roda nada). O status ao vivo só entra se o robô está numa delas. */
-function roboDoProjeto(r, worktrees) {
-  if (!r || r.ausente || r.erro) return r
+/* O Painel Robô é um serviço separado (repositório próprio) que o projeto pode usar. Na página do projeto
+   entra só o que toca uma pasta de trabalho dele: as tarefas da fila cujas pastas são deste projeto e o
+   status ao vivo só se o robô está numa delas (lidos por robo.mjs, que não roda nada). Robô ausente,
+   erro de leitura ou nenhuma tarefa aqui: { ausente: true } e a seção some; o resto fica na aba /robo. */
+export function roboDoProjeto(r, worktrees) {
+  if (!r || r.ausente || r.erro) return { ausente: true }
   const nomes = new Set(worktrees.filter((w) => !w.sumiu).map((w) => basename(w.pasta).toLowerCase()))
   const avaliadas = r.avaliadas.filter((t) => t.pasta && nomes.has(t.pasta.toLowerCase()))
   const doProjeto = (p) => !!p && nomes.has(String(p).toLowerCase())
@@ -311,24 +314,43 @@ function sinalDeVida(w) {
   return { ...(melhor || {}), vistos, noTeto: vistos >= MAX_ARQ_PASTA }
 }
 
-/* Cache curto para o que é lento (powershell, docker, gh): a página recarrega a cada 30 s.
-   Até "ms" o valor guardado vale; de "ms" a 60 s ele é mostrado e, ao mesmo tempo, renovado por trás
-   (a página não espera); depois de 60 s, espera o valor novo. */
-const cache = new Map()
+/* Cache em memória para o que é lento (powershell, docker, gh e o git de cada página de projeto).
+   Até "ms" o valor guardado vale; de "ms" até "velho" (padrão 60 s) ele é mostrado e, ao mesmo tempo,
+   renovado por trás (a página não espera); depois disso, espera o valor novo. Dois pedidos da mesma
+   chave ao mesmo tempo esperam a mesma busca. invalidarCache(prefixo) apaga as chaves que começam com
+   o prefixo; uma busca que já estava em curso não grava por cima (o resultado dela é de antes). */
+const cache = new Map()      // chave -> { em, valor }
+const buscando = new Map()   // chave -> { p, g }
+const geracao = new Map()    // chave -> número; invalidarCache sobe o número
 const VELHO_MAX = 60_000
-function comCache(chave, ms, fn) {
+export function comCache(chave, ms, fn, velho = VELHO_MAX) {
   const c = cache.get(chave)
   const idade = c ? Date.now() - c.em : Infinity
-  const renovar = () => {
-    if (c?.renovando) return c.renovando
-    const p = fn().then((valor) => { cache.set(chave, { em: Date.now(), valor }); return valor })
-    if (c) c.renovando = p.finally(() => { c.renovando = null })
-    return p
-  }
   if (idade < ms) return Promise.resolve(c.valor)
-  if (idade < VELHO_MAX) { renovar(); return Promise.resolve(c.valor) }
-  return renovar()
+  const g = geracao.get(chave) || 0
+  let b = buscando.get(chave)
+  if (!b || b.g !== g) {
+    const p = fn()
+      .then((valor) => { if ((geracao.get(chave) || 0) === g) cache.set(chave, { em: Date.now(), valor }); return valor })
+      .finally(() => { if (buscando.get(chave)?.p === p) buscando.delete(chave) })
+    b = { p, g }
+    buscando.set(chave, b)
+  }
+  if (idade < Math.max(ms, velho)) { b.p.catch(() => {}); return Promise.resolve(c.valor) }
+  return b.p
 }
+export function invalidarCache(prefixo) {
+  for (const k of new Set([...cache.keys(), ...buscando.keys()]))
+    if (k.startsWith(prefixo)) { cache.delete(k); geracao.set(k, (geracao.get(k) || 0) + 1) }
+}
+/* Página de projeto: o resultado dos comandos de git e gh (≈150 por página) fica guardado PAGINA_MS
+   e, até PAGINA_VELHO, é mostrado enquanto se renova por trás. Chave com apelido e pasta: um projeto
+   nunca recebe o dado de outro. Invalidado depois de cada "git fetch" e pelo botão "Atualizar". */
+const PAGINA_MS = 90_000
+const PAGINA_VELHO = 5 * 60_000
+const chavePagina = (p) => `pagina|${p.apelido}|${p.pasta}`
+export const invalidarPagina = (projeto) => invalidarCache(chavePagina(projeto))
+export const paginaGuardada = (projeto) => cache.get(chavePagina(projeto))?.valor || null   // para os testes
 
 /* Testes rodando neste computador: processos python com "pytest" na linha de comando. Comando fixo.
    O Windows não informa a pasta em que o processo está; informamos de qual pasta é o Python usado
@@ -418,6 +440,8 @@ export async function buscarOrigem(projeto) {
   if (e.rodando) return e
   estadoFetch.set(projeto.pasta, Object.assign(e, { rodando: true, ultimoInicio: Date.now() }))
   const r = await gitLista(['fetch', 'origin', '--quiet'], projeto.pasta, 120_000)
+  // Depois de cada fetch (deu certo ou não), a página guardada deste projeto deixa de valer.
+  invalidarCache(chavePagina(projeto))
   return Object.assign(e, { rodando: false, ultimoFim: Date.now(), ok: r.ok, erro: r.ok ? null : (r.erro || '').split('\n')[0] })
 }
 
@@ -481,7 +505,7 @@ function montar({ wt, prs, main, plano, controle, implantacao, robo }) {
   for (const p of prs.abertos || []) if (p.ci === 'verde' && p.conflito === 'nao' && !p.rascunho && !p.jaNaMain)
     if (dec.prs.has(p.numero)) jaDecidido.push({ alvo: `PR ${p.numero}`, motivo: dec.prs.get(p.numero) })
     else esperando.push({ tipo: 'merge', titulo: `PR ${p.numero} pronto para juntar à main`, texto: `“${p.titulo}”. CI verde e sem conflito.`, resposta: 'OK para juntar (merge), ou “ainda não”', url: p.url })
-  // Tarefas do robô que dependem de você: [~] commit pronto e [!] travou (lidas da fila do robô).
+  // Tarefas do Painel Robô (só as das pastas deste projeto) que dependem de você: [~] commit pronto e [!] travou.
   for (const t of robo?.avaliadas || []) {
     const diario = robo.diarios?.get(t.id)
     if (t.situacao === 'espera_voce')
@@ -495,7 +519,6 @@ function montar({ wt, prs, main, plano, controle, implantacao, robo }) {
 
   /* 2. alertas */
   if (prs.erro) alertas.push({ grave: true, titulo: 'GitHub indisponível', texto: `O gh falhou (${prs.erro}). PRs, CI e conflitos não aparecem nesta tela; nada antigo é mostrado no lugar.` })
-  if (robo?.erro) alertas.push({ grave: false, titulo: 'Não deu para ler o robô', texto: `${robo.erro}. A fila do robô não aparece nesta tela.` })
   if (robo?.status?.estado === 'morreu')
     alertas.push({ grave: true, titulo: `O robô parou no meio${robo.status.tarefa ? ` da tarefa ${robo.status.tarefa}` : ''}`,
       texto: `O processo ${robo.status.pid} não existe mais, mas o robô não registrou o fim. Confira a pasta ${robo.status.pasta || '?'} (pode ter ficado trabalho sem commit) antes de rodar de novo.` })
@@ -634,7 +657,7 @@ function blocoTrabalhando(d, v) {
 
   return `<section id="agora"><h2>Trabalhando agora</h2>${resumo}
 ${blocoSessoes(d.atividade, { comProjeto: false })}
-${blocoRoboAgora(v.robo)}
+${v.robo?.status ? blocoRoboAgora(v.robo, 'Painel Robô (serviço separado) — numa pasta deste projeto') : ''}
 <h3>Tarefas em andamento <span class="n">(do CONTROLE.md)</span></h3>${tarefasHtml}
 <div class="cols"><div><h3>Testes rodando neste computador</h3>${tl}<h3>Bancos de teste ligados</h3>${bl}</div>
 <div><h3>Testes no GitHub</h3>${cl}</div></div>
@@ -644,11 +667,11 @@ ${blocoRoboAgora(v.robo)}
 
 /* Robô ao vivo (dentro de "Trabalhando agora"): lido de <dados do robô>/estado/robo_status.json. */
 const ESTADO_ROBO = { rodando: ['ok', 'rodando'], parado: ['pen', 'parado'], pausado: ['and', 'pausado'], morreu: ['blq', 'parou no meio'] }
-function blocoRoboAgora(r) {
+function blocoRoboAgora(r, nome = 'Robô empurrador') {
   if (!r || r.ausente) return ''
-  if (r.erro) return `<h3>Robô empurrador</h3><p class="nota aviso">Não deu para ler o robô (${esc(r.erro)}).</p>`
+  if (r.erro) return `<h3>${esc(nome)}</h3><p class="nota aviso">Não deu para ler o robô (${esc(r.erro)}).</p>`
   const s = r.status
-  if (!s) return `<h3>Robô empurrador</h3><p class="vazio">O robô ainda não rodou nenhuma vez${r.proxima ? `; a próxima tarefa seria <b>${esc(r.proxima)}</b>` : ''}.</p>`
+  if (!s) return `<h3>${esc(nome)}</h3><p class="vazio">O robô ainda não rodou nenhuma vez${r.proxima ? `; a próxima tarefa seria <b>${esc(r.proxima)}</b>` : ''}.</p>`
   const [cls, rot] = ESTADO_ROBO[s.estado] || ['pen', s.estado]
   const pausa = s.pausaPedida ? ` <span class="chip and">pausa pedida: não abre o próximo ciclo</span>` : ''
   let corpo
@@ -665,16 +688,17 @@ function blocoRoboAgora(r) {
       ${u ? `<div class="lin">Último resultado: <b>${esc(u.tarefa)}</b> → <span class="chip ${u.status === '!' ? 'blq' : 'ok'}">${esc({ '~': 'commit pronto, esperando você', '!': 'travou', x: 'concluída' }[u.status] || u.status)}</span>${u.falha ? ` <span class="mut">${esc(u.falha)}</span>` : ''}</div>` : ''}
       ${r.proxima ? `<div class="lin mut">Próxima tarefa liberada na fila: <b>${esc(r.proxima)}</b></div>` : ''}`
   }
-  return `<h3>Robô empurrador <span class="chip ${cls}">${esc(rot)}</span>${pausa} <span class="n">(PID ${esc(s.pid)})</span></h3>
+  return `<h3>${esc(nome)} <span class="chip ${cls}">${esc(rot)}</span>${pausa} <span class="n">(PID ${esc(s.pid)})</span></h3>
     <div class="tarefa${s.estado === 'morreu' ? ' parado' : ''}">${corpo}</div>`
 }
 
 /* Seção "Fila do robô": cada tarefa com o motivo do estado (do escalonador) e o último diário de obra. */
 const SITUACAO = { feita: ['ok', 'concluída'], espera_voce: ['ac', 'esperando você'], travada: ['blq', 'travou'], pronta: ['ok', 'pronta'],
   aguarda: ['pen', 'aguarda precedência'], area: ['pen', 'área ocupada'], pasta: ['and', 'pasta impedida'], tentada: ['pen', 'já tentada'] }
-function secaoFilaRobo(r) {
+const NOTA_ROBO_PROJETO = '<p class="nota">O Painel Robô é um sistema à parte (repositório próprio) que este projeto usa. Aqui entram só as tarefas da fila cujas pastas são deste projeto; a fila inteira, o estado e a tela de controle ficam na aba <a href="/robo">Robô</a>.</p>'
+function secaoFilaRobo(r, titulo = 'Fila do robô', extra = '') {
   if (!r || r.ausente) return ''
-  if (r.erro || !r.temFila) return `<section id="fila-robo"><h2>3. Fila do robô</h2><p class="nota aviso">${r.erro ? `Não deu para ler a fila (${esc(r.erro)}).` : `Fila não encontrada em ${esc(r.fila)}.`}</p></section>`
+  if (r.erro || !r.temFila) return `<section id="fila-robo"><h2>${titulo}</h2><p class="nota aviso">${r.erro ? `Não deu para ler a fila (${esc(r.erro)}).` : `Fila não encontrada em ${esc(r.fila)}.`}</p></section>`
   const linhas = r.avaliadas.map((t) => {
     const [cls, rot] = SITUACAO[t.situacao] || ['pen', t.situacao]
     const d = r.diarios?.get(t.id)
@@ -690,7 +714,7 @@ function secaoFilaRobo(r) {
       <td><span class="chip ${cls}">${esc(rot)}</span>${t.id === r.proxima ? ' <span class="chip ok">próxima</span>' : ''}<small>${esc(t.motivo)}</small></td></tr>`
   }).join('')
   const n = (k) => r.avaliadas.filter((t) => t.situacao === k).length
-  return `<section id="fila-robo"><h2>3. Fila do robô <span class="n">(${r.avaliadas.length} tarefas · ${n('feita')} concluídas · ${n('espera_voce')} esperando você · ${n('travada')} travadas)</span></h2>
+  return `<section id="fila-robo"><h2>${titulo} <span class="n">(${r.avaliadas.length} tarefas · ${n('feita')} concluídas · ${n('espera_voce')} esperando você · ${n('travada')} travadas)</span></h2>${extra}
 <div class="rolar"><table><thead><tr><th>Tarefa</th><th>Área / pasta</th><th>O que é</th><th>Estado e motivo</th></tr></thead><tbody>${linhas || '<tr><td colspan="4" class="vazio">Fila vazia.</td></tr>'}</tbody></table></div>
 <p class="nota">Lida de ${esc(r.fila)} com as mesmas regras do escalonador do robô (sem rodar nada): só roda tarefa cujas dependências estão [x] e cuja área não está presa por [~] ou [!]; entre as liberadas, a de maior prioridade. Para pausar o robô entre um ciclo e outro, crie o arquivo ${esc(r.pausar)}.</p></section>`
 }
@@ -779,7 +803,7 @@ function html(d, v, geradoEm, opc = {}) {
   opc = { servidor: false, ...opc }
   const Pj = P()
   const base = `/p/${Pj.apelido}`
-  const tipoRot = { 'decisão': 'Decisão', push: 'Enviar', merge: 'Juntar', 'robô': 'Robô' }
+  const tipoRot = { 'decisão': 'Decisão', push: 'Enviar', merge: 'Juntar', 'robô': 'Painel Robô' }
   const link = (u, t = 'abrir no GitHub') => u ? ` <a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : ''
   const aprov = itensAprovacao(d.atividade, { comProjeto: false })
   const nEsperando = aprov.length + v.esperando.length
@@ -820,6 +844,8 @@ function html(d, v, geradoEm, opc = {}) {
     : `O servidor do painel roda “git fetch origin” (só baixa novidades do GitHub; não muda nenhuma pasta de trabalho) a cada 5 min, em todos os projetos (menos nos de pasta particular, com “buscarNovidades”: false).${f.ultimoFim && f.ok ? ` Última vez: ${haCurto(f.ultimoFim)}.` : ''}${f.rodando ? ' Baixando agora.' : f.ok === false ? ` A última tentativa falhou: ${f.erro || '?'}.` : ''}`
   const emTrabalho = v.emTrabalho.map((a) => `<li class="normal"><b>${esc(a.titulo)}</b> — ${esc(a.texto)}</li>`).join('')
   const trabalhando = blocoTrabalhando(d, v)
+  // A seção 3 (Painel Robô) só existe quando o robô tem tarefa numa pasta deste projeto; as seguintes se ajustam.
+  const num = (i) => (v.robo && !v.robo.ausente ? i + 1 : i)
 
   return `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -829,7 +855,7 @@ function html(d, v, geradoEm, opc = {}) {
 <noscript><meta http-equiv="refresh" content="30"></noscript></head><body>
 ${opc.servidor ? barraTopo(opc.projetos, Pj, 'agora', v.roboGeral) : ''}
 <header><h1>${esc(Pj.nome)} — o que fazer agora</h1>
-<div class="atual">Atualizado em <b>${dataHora(geradoEm)}</b></div><span id="recarga">atualiza a cada 30 s</span><a class="btn" href="">Atualizar</a></header>
+<div class="atual">Montada em <b>${dataHora(geradoEm)}</b> · git e GitHub lidos ${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? `${haCurto(d.lidoEm)} (guardados em memória e renovados por trás depois de ${PAGINA_MS / 1000} s; “Atualizar” lê agora)` : 'agora'}</div><span id="recarga">atualiza a cada 30 s</span><a class="btn" href="${opc.servidor ? '?atualizar=1' : ''}" title="Lê tudo de novo, sem usar o que estava guardado">Atualizar</a></header>
 ${d.prs.erro ? `<div class="aviso-topo">GitHub indisponível: ${esc(d.prs.erro)}. PRs, CI e conflitos com a main não estão nesta tela. Nada antigo foi mostrado no lugar.</div>` : ''}
 ${d.prs.semGithub ? '<p class="nota aviso" style="margin:0 0 12px">Este projeto não tem “github” no projetos.json: PRs e CI não aparecem.</p>' : ''}
 ${particular(Pj) ? `<p class="nota aviso" style="margin:0 0 12px">${esc(Pj.github ? `${NOTA_PARTICULAR} (${Pj.github})` : 'A pasta local é particular e não é comparada com o GitHub.')} ${esc(TXT_SEM_BUSCA[0].toUpperCase() + TXT_SEM_BUSCA.slice(1))}.</p>` : ''}
@@ -843,23 +869,23 @@ ${trabalhando}
 
 <section id="alertas"><h2>2. Alertas <span class="n">(${nAlertas})</span></h2><ul>${alertas}${emTrabalho}</ul></section>
 
-${secaoFilaRobo(v.robo)}
+${secaoFilaRobo(v.robo, '3. Painel Robô (serviço separado) — tarefas deste projeto', NOTA_ROBO_PROJETO)}
 
-<section><h2>${v.robo && !v.robo.ausente ? 4 : 3}. Em andamento <span class="n">(uma linha por pasta de trabalho)</span></h2>
+<section><h2>${num(3)}. Em andamento <span class="n">(uma linha por pasta de trabalho)</span></h2>
 <div class="rolar"><table><thead><tr><th>Pasta</th><th>Branch</th><th>O que está fazendo</th><th>Situação</th></tr></thead><tbody>${andamento}</tbody></table></div></section>
 
-<section><h2>${v.robo && !v.robo.ausente ? 5 : 4}. Pronto <span class="n">(entrou na ${esc(REF())} nos últimos ${DIAS_PRONTO} dias)</span></h2>
+<section><h2>${num(4)}. Pronto <span class="n">(entrou na ${esc(REF())} nos últimos ${DIAS_PRONTO} dias)</span></h2>
 ${d.prs.erro ? '<p class="nota aviso">PRs juntados: indisponível (GitHub fora).</p>' : d.prs.semGithub ? '' : `${particular(Pj) ? `<p class="nota">PRs juntados na main do repositório público (${esc(Pj.github)}), não na pasta local:</p>` : ''}<ul>${pronto || '<li class="vazio">Nenhum PR juntado nesse período.</li>'}</ul>`}
 <details><summary>Commits da ${esc(REF())} nesse período (${d.main.commits.length})</summary><ul>${commits}</ul></details>
 <p class="nota">${esc(fetchTxt)} ${esc(fetchNota)}</p></section>
 
-<section><h2>${v.robo && !v.robo.ausente ? 6 : 5}. Fases do plano <span class="n">${d.plano.fonte ? `(de ${esc(d.plano.fonte)})` : ''}</span></h2>
+<section><h2>${num(5)}. Fases do plano <span class="n">${d.plano.fonte ? `(de ${esc(d.plano.fonte)})` : ''}</span></h2>
 ${d.plano.vazio ? '<p class="nota">Este projeto não tem plano no projetos.json (campo “plano”).</p>'
     : d.plano.erro ? `<p class="nota aviso">${esc(d.plano.erro)}</p>`
     : d.plano.fases.length ? `<details><summary>Ver as ${d.plano.fases.length} fases</summary>${fases}</details>`
     : '<p class="nota">O plano não tem fases no formato “### Fase N — título”.</p>'}</section>
 
-<p class="nota" style="text-align:center">Gerado por painel/gerar_painel.mjs a partir do git, do GitHub, do plano, da página de gráficos, do CONTROLE.md, dos arquivos de progresso, do robô e da atividade das sessões em ${((opc.ms || 0) / 1000).toFixed(1)} s. Não edite: é refeito a cada abertura. Esta página só mostra; não tem botão que execute comando.</p>
+<p class="nota" style="text-align:center">Gerado por painel/gerar_painel.mjs a partir do git, do GitHub, do plano, da página de gráficos, do CONTROLE.md, dos arquivos de progresso, do Painel Robô e da atividade das sessões em ${((opc.ms || 0) / 1000).toFixed(1)} s${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? ` (git e GitHub guardados de ${dataHora(d.lidoEm)}; a leitura levou ${((opc.msComandos || 0) / 1000).toFixed(1)} s)` : ''}. Não edite: é refeito a cada abertura (o git e o GitHub ficam guardados por até ${PAGINA_MS / 1000} s e são lidos de novo depois de cada “git fetch” e pelo botão “Atualizar”). Esta página só mostra; não tem botão que execute comando.</p>
 <script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT}</script>
 </body></html>`
 }
@@ -920,7 +946,7 @@ iframe{display:block;width:100%;height:80vh;border:1px solid var(--bd);border-ra
 ${barraTopo(projetos, null, 'robo', r)}
 <header><h1>Robô empurrador</h1><div class="atual">Atualizado em <b>${dataHora(Date.now())}</b></div><a class="btn" href="">Atualizar</a></header>
 ${geral}
-${secaoFilaRobo(r).replace('3. Fila do robô', 'Fila do robô')}
+${secaoFilaRobo(r)}
 <section><h2>Tela de controle do robô</h2>${app}</section>
 <p class="nota" style="text-align:center">Lido dos arquivos de ${esc(r.pasta || '')} (fila, estado e diário), sem rodar nada. Esta página só mostra.</p>
 </body></html>` }
@@ -1015,24 +1041,39 @@ ${resumoRobo}
 }
 
 /* ---------------- entrada ---------------- */
-/* projeto: um item de lerProjetos().lista. opc: { nonce, servidor, projetos }. */
+/* O que custa caro numa página de projeto (git em cada pasta de trabalho, gh pr list, plano, página de
+   gráficos): lido uma vez e guardado (ver PAGINA_MS). Roda dentro de contexto.run do próprio projeto. */
+async function lerComandos() {
+  const lidoEm = Date.now()
+  const [wt, prs, main, plano, implantacao] = await Promise.all([lerWorktrees(), lerPRs(), lerMain(), lerPlano(), lerImplantacao()])
+  return { lidoEm, ms: Date.now() - lidoEm, wt, prs, main, plano, implantacao }
+}
+
+/* Lê e guarda os comandos de um projeto sem montar a página (o servidor chama depois de cada fetch). */
+export async function aquecerPainel(projeto) {
+  const ref = await principal(projeto)
+  return contexto.run({ ...projeto, ref }, () => comCache(chavePagina(projeto), PAGINA_MS, lerComandos, PAGINA_VELHO))
+}
+
+/* projeto: um item de lerProjetos().lista. opc: { nonce, servidor, projetos, forcar }.
+   forcar: true joga fora o que estava guardado deste projeto e lê tudo de novo. */
 export async function gerarPainel(projeto, opc = {}) {
+  if (opc.forcar) invalidarCache(chavePagina(projeto))
   const ref = await principal(projeto)
   return contexto.run({ ...projeto, ref }, async () => {
     const geradoEm = Date.now()
-    const pWt = lerWorktrees()
-    const [wt, prs, main, plano, ci, implantacao, [testes, bancos]] = await Promise.all([pWt, lerPRs(), lerMain(), lerPlano(), lerCIAtivo(), lerImplantacao(),
-      // testes e bancos só precisam da lista de pastas; começam assim que ela chega
-      pWt.then((w) => Promise.all([lerTestesLocais(w.lista), lerBancos(w.lista)]))])
+    const { lidoEm, ms: msComandos, wt, prs, main, plano, implantacao } = await comCache(chavePagina(projeto), PAGINA_MS, lerComandos, PAGINA_VELHO)
+    // Ao vivo a cada página (com cache curto próprio): testes, bancos e CI em andamento; arquivos locais.
+    const [ci, testes, bancos] = await Promise.all([lerCIAtivo(), lerTestesLocais(wt.lista), lerBancos(wt.lista)])
     const controle = await lerControle()
-    const roboGeral = lerRobo()
+    const roboGeral = lerRobo()   // só arquivos; o selo do topo e as tarefas do robô nas pastas deste projeto
     const robo = roboDoProjeto(roboGeral, wt.lista)
     const sinais = wt.lista.filter((w) => !w.sumiu).map((w) => ({ nome: nomePasta(w.pasta), branch: w.branch, ultimoCommit: w.ultimoCommit?.quando, ...sinalDeVida(w) }))
     const progresso = new Map((controle.trabalhando || []).map((t) => [t.pasta, lerProgresso(t.pasta)]))
     const atividade = filtrar(lerAtividade(), doProjeto(projeto))
-    const dados = { wt, prs, main, plano, controle, implantacao, robo, atividade, vivo: { sinais, testes, bancos, ci, progresso } }
+    const dados = { lidoEm, wt, prs, main, plano, controle, implantacao, robo, atividade, vivo: { sinais, testes, bancos, ci, progresso } }
     const visao = { ...montar(dados), roboGeral }
-    const pagina = html(dados, visao, geradoEm, { ...opc, ms: Date.now() - geradoEm })
+    const pagina = html(dados, visao, geradoEm, { ...opc, ms: Date.now() - geradoEm, msComandos })
     return { html: pagina, dados, visao }
   })
 }

@@ -8,8 +8,9 @@ por padrão `local/projetos.json`, na raiz do PainelRobô). As páginas se atual
 - **/p/&lt;apelido&gt;** — **o que fazer agora** de um projeto (o painel útil de antes, agora por projeto).
 - **/p/&lt;apelido&gt;/graficos** — **gráficos** do projeto (a página do campo `graficos`, montada da
   `origin/main`; veja `exemplos/graficos.exemplo.html`). Só aparece para projetos que têm essa página.
-- **/robo** — o robô empurrador: estado, fila e diário, lidos dos arquivos de dados do robô
-  (onde ficam: veja "Onde o painel acha o robô" abaixo).
+- **/robo** — o **robô**: estado, fila e diário, lidos dos arquivos de dados do robô
+  (onde ficam: veja "Onde o painel acha o robô" abaixo). O robô é um serviço à parte: não pertence a nenhum
+  projeto, mas um projeto pode usá-lo (veja abaixo).
 
 No alto de toda página há o **seletor de projeto** (com os logos, claro e escuro) e as abas.
 `/graficos` leva aos gráficos do primeiro projeto que tem página de gráficos.
@@ -47,6 +48,39 @@ O robô tem duas pastas: a de **código** (`robo/`) e a de **dados** (`FILA_ATUA
 3. o padrão: código em `robo/` e dados em `local/robo/` (o mesmo padrão do próprio robô).
 
 O painel só lê esses arquivos; nunca roda o código do robô.
+
+## O robô nas páginas de projeto
+
+O robô é um serviço à parte. A página de um projeto só mostra o que **toca uma pasta de trabalho dele**:
+
+- a seção **"Painel Robô (serviço separado) — tarefas deste projeto"**, só com as tarefas da fila cujas pastas são
+  deste projeto, com link para a aba **/robo**;
+- o estado ao vivo do robô em "Trabalhando agora", só quando ele está trabalhando numa pasta deste projeto;
+- em "Esperando por você", as tarefas dessas pastas com commit pronto (`[~]`) ou travadas (`[!]`); e o alerta
+  "o robô parou no meio" só se foi numa pasta deste projeto.
+
+Projeto sem nenhuma tarefa no robô: a seção some (sem aviso) e as seções seguintes são renumeradas. Erro de
+leitura do robô e o resto da fila ficam só na aba /robo. O selo "Robô ativo/pausado" da barra de cima aparece
+em todas as páginas.
+
+## Rapidez: o que fica guardado em memória
+
+Uma página de projeto roda ~150 comandos de git e gh (um conjunto por pasta de trabalho). Para não esperar
+15–20 s a cada abertura, o resultado desses comandos (pastas de trabalho, PRs, commits da main, plano, página
+de gráficos) fica **guardado em memória** no servidor, por projeto:
+
+- a primeira abertura depois de ligar o servidor é lenta; as seguintes saem do que foi guardado (menos de 1 s);
+- passados 90 s, a página ainda abre na hora com o guardado e, ao mesmo tempo, lê de novo por trás; passados
+  5 min sem ninguém abrir, espera a leitura nova;
+- depois de cada `git fetch` do laço de 5 min, o guardado daquele projeto é jogado fora e lido de novo por trás
+  (pré-aquecimento, um projeto por vez, com no máximo `PAINEL_PARALELO` comandos ao mesmo tempo);
+- o botão **"Atualizar"** (`/p/<apelido>?atualizar=1`) joga fora o guardado daquele projeto e lê tudo de novo;
+- o cabeçalho diz quando a página foi montada e há quanto tempo o git e o GitHub foram lidos;
+- cada projeto tem o seu guardado (chave com apelido e pasta): uma página nunca mostra dado de outro projeto.
+
+Continuam lidos a cada abertura (com cache curto de 10–15 s): testes e bancos deste computador, CI em andamento,
+CONTROLE.md, progresso dos subagentes, atividade das sessões e o robô. Guardar em memória é solução provisória e
+simples: a tela nova vai refazer essa parte.
 
 ## Como acrescentar um projeto
 
@@ -116,8 +150,8 @@ de cliente): o `.gitignore` barra `local/` e `*.jsonl`.
 
 Igual ao painel útil de antes: **Fases por estado** (se o projeto tem página de gráficos), **Trabalhando
 agora** (tarefas do `CONTROLE.md` com a barra de progresso de cada subagente, testes e bancos deste
-computador, CI no GitHub, sinal de vida de cada pasta), **Esperando por você**, **Alertas**, **Fila do
-robô** (só as tarefas cujas pastas são deste projeto), **Em andamento**, **Pronto** e **Fases do plano**
+computador, CI no GitHub, sinal de vida de cada pasta), **Esperando por você**, **Alertas**, **Painel Robô
+(serviço separado)** (só as tarefas cujas pastas são deste projeto; some se não houver nenhuma), **Em andamento**, **Pronto** e **Fases do plano**
 (títulos `### Fase N — ...` do arquivo do campo `plano`). Campo vazio no projetos.json: o bloco diz que
 falta, sem erro.
 
