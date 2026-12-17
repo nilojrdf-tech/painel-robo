@@ -741,15 +741,21 @@ function barraFases(imp) {
 }
 
 const CSS_TOPO = `
-.topo{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-4px 0 14px;padding:8px 12px;background:var(--card);border:1px solid var(--bd);border-radius:12px}
-.seletor{position:relative;border:0;padding:0}.seletor>summary{list-style:none;display:flex;gap:10px;align-items:center;cursor:pointer;padding:4px 10px 4px 6px;border-radius:10px;border:1px solid var(--bd);font-weight:650;min-height:42px}
-.seletor>summary::-webkit-details-marker{display:none}.seletor>summary::after{content:"▾";color:var(--mut);margin-left:2px}
-.seletor ul{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:260px;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:6px;list-style:none;margin:0}
-.seletor li{border:0;padding:0}.seletor li a{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;color:var(--tx);text-decoration:none}.seletor li a:hover,.seletor li a.atual{background:var(--acbg)}
+.topo{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:-4px 0 0;padding:8px 12px;background:var(--card);border:1px solid var(--bd);border-radius:12px}
+.topo .marca-topo{grid-column:2;margin:0}
+.abas{grid-column:3;justify-self:end;display:flex;gap:6px;flex-wrap:wrap}.btn.atual{background:var(--marca);color:var(--card);border-color:var(--marca)}
+.lugar-seletor{display:flex;justify-content:center;margin:24px 0 16px}
+.seletor{position:relative;border:0;padding:0}.seletor>summary{list-style:none;display:flex;gap:12px;align-items:center;justify-content:center;cursor:pointer;padding:8px 16px 8px 10px;border-radius:12px;border:1px solid var(--bd);background:var(--card);font-family:"Space Grotesk","Segoe UI",system-ui,sans-serif;font-size:18px;font-weight:600;min-height:54px}
+.seletor>summary::-webkit-details-marker{display:none}.seletor>summary::after{content:"▾";color:var(--mut);font-size:18px;margin-left:2px}
+.seletor>summary .logo{height:36px;max-width:190px}.seletor>summary .inicial{width:36px;height:36px;font-size:17px}
+.seletor ul{position:absolute;z-index:20;top:calc(100% + 6px);left:50%;transform:translateX(-50%);min-width:max(100%,280px);max-width:calc(100vw - 32px);background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:6px;list-style:none;margin:0}
+.seletor li{border:0;padding:0}.seletor li a{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;color:var(--tx);text-decoration:none;white-space:nowrap}.seletor li a:hover,.seletor li a.atual{background:var(--acbg)}
 .logo{height:30px;width:auto;max-width:150px;object-fit:contain;display:block}.logo.mini{height:24px;max-width:110px}.logo.grande{height:44px;max-width:200px}
 .inicial{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;color:#fff;font-weight:700}.inicial.mini{width:24px;height:24px;font-size:12px}.inicial.grande{width:44px;height:44px;font-size:20px}
-.abas{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.btn.atual{background:var(--marca);color:var(--card);border-color:var(--marca)}
-@media(max-width:600px){.abas{margin-left:0;width:100%}.seletor ul{min-width:min(260px,calc(100vw - 40px))}}`
+
+@media not all and (prefers-color-scheme:dark){.nome-logo-claro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+@media(prefers-color-scheme:dark){.nome-logo-escuro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+@media(max-width:600px){.topo{grid-template-columns:1fr}.topo .marca-topo{grid-column:1;justify-self:center}.abas{grid-column:1;justify-self:center;justify-content:center}.lugar-seletor{margin-top:16px}.seletor{width:100%}.seletor>summary{width:100%}.seletor ul{min-width:100%;width:100%}}`
 const CSS = `
 ${CSS_TEMA}
 *{box-sizing:border-box}body{margin:0 auto;max-width:1100px;padding:16px;font-size:14px;line-height:1.5;background:var(--bg);color:var(--tx)}
@@ -904,20 +910,26 @@ function logoHtml(p, cls = 'logo') {
   const escuro = `/logo/${(p.logoEscuro || p.logo).split('/').map(encodeURIComponent).join('/')}`
   return `<picture>${escuro !== claro ? `<source srcset="${esc(escuro)}" media="(prefers-color-scheme: dark)">` : ''}<img class="${cls}" src="${esc(claro)}" alt="${esc(p.nome)}"></picture>`
 }
+/* Nome ao lado do logo: some (fica só para leitor de tela) no tema em que o logo já traz o nome. */
+function nomeAoLado(p) {
+  const n = p.nomeNoLogo || {}
+  const cls = [n.claro && p.logo ? 'nome-logo-claro' : '', n.escuro && p.logo ? 'nome-logo-escuro' : ''].filter(Boolean).join(' ')
+  return `<span${cls ? ` class="${cls}"` : ''}>${esc(p.nome)}</span>`
+}
 /* projetos: lista do projetos.json; atual: projeto da página (ou null na visão geral e no robô). */
 function barraTopo(projetos = [], atual, aba, robo) {
   const item = (href, conteudo, ativo) => `<li><a href="${esc(href)}"${ativo ? ' class="atual"' : ''}>${conteudo}</a></li>`
   const geralIcone = '<span class="inicial mini" style="background:var(--marca);color:var(--card)">★</span>'
   const lista = item('/', `${geralIcone}<span>Visão geral</span>`, !atual && aba === 'geral')
-    + projetos.map((p) => item(`/p/${p.apelido}`, `${logoHtml(p, 'logo mini')}<span>${esc(p.nome)}</span>`, atual?.apelido === p.apelido)).join('')
-  const resumo = atual ? `${logoHtml(atual)}<span>${esc(atual.nome)}</span>` : aba === 'robo' ? `${geralIcone}<span>Robô</span>` : `${geralIcone}<span>Visão geral</span>`
+    + projetos.map((p) => item(`/p/${p.apelido}`, `${logoHtml(p, 'logo mini')}${nomeAoLado(p)}`, atual?.apelido === p.apelido)).join('')
+  const resumo = atual ? `${logoHtml(atual)}${nomeAoLado(atual)}` : aba === 'robo' ? `${geralIcone}<span>Robô</span>` : `${geralIcone}<span>Visão geral</span>`
   const abas = atual
     ? `<a class="btn${aba === 'agora' ? ' atual' : ''}" href="/p/${esc(atual.apelido)}">O que fazer agora</a>`
       + (atual.painelBonito ? `<a class="btn${aba === 'graficos' ? ' atual' : ''}" href="/p/${esc(atual.apelido)}/graficos">Gráficos</a>` : '')
     : `<a class="btn${aba === 'geral' ? ' atual' : ''}" href="/">Todos os projetos</a>`
   const trabalhando = !!(robo && !robo.ausente && !robo.erro && robo.appVivo !== false && robo.status?.estado === 'rodando')
-  return `<nav class="topo">${marcaTopo({ trabalhando })}<details class="seletor"><summary title="Trocar de projeto">${resumo}</summary><ul>${lista}</ul></details>
-<div class="abas">${abas}${botaoRobo(robo, aba === 'robo')}</div></nav>`
+  return `<nav class="topo">${marcaTopo({ trabalhando })}<div class="abas">${abas}${botaoRobo(robo, aba === 'robo')}</div></nav>
+<div class="lugar-seletor"><details class="seletor"><summary title="Trocar de projeto">${resumo}</summary><ul>${lista}</ul></details></div>`
 }
 
 /* ---------------- aba "Robô" ---------------- */

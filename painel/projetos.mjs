@@ -30,6 +30,24 @@ function logoOk(rel) {
   return existsSync(abs) ? r.replace(/\\/g, '/') : undefined
 }
 
+/* O logo já traz o nome escrito? Logo bem mais largo que alto (2,2 por 1 ou mais) é logo com nome.
+   Lê só o tamanho: cabeçalho do PNG, ou viewBox/width/height do SVG. Sem saber, responde false. */
+export function logoTemNome(rel) {
+  if (!rel) return false
+  try {
+    const b = readFileSync(resolve(PASTA_PAINEL, rel))
+    let w = 0, h = 0
+    if (b.length > 24 && b.toString('latin1', 1, 4) === 'PNG') { w = b.readUInt32BE(16); h = b.readUInt32BE(20) }
+    else if (/\.svg$/i.test(rel)) {
+      const t = b.toString('utf8', 0, 4000)
+      const vb = /viewBox\s*=\s*"\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(t)
+      if (vb) { w = +vb[1]; h = +vb[2] }
+      else { w = parseFloat(/\swidth\s*=\s*"([\d.]+)/.exec(t)?.[1]); h = parseFloat(/\sheight\s*=\s*"([\d.]+)/.exec(t)?.[1]) }
+    }
+    return w > 0 && h > 0 && w / h >= 2.2
+  } catch { return false }
+}
+
 export function lerProjetos() {
   let bruto
   try { bruto = JSON.parse(readFileSync(ARQ_PROJETOS, 'utf8').replace(/^\uFEFF/, '')) }
@@ -52,6 +70,10 @@ export function lerProjetos() {
       nome, apelido: p.apelido, pasta: resolve(p.pasta), github: texto(p.github),
       controle: texto(p.controle), plano: texto(p.plano), progresso: texto(p.progresso), painelBonito: texto(p.graficos || p.painelBonito).replace(/\\/g, '/'),
       logo: logoOk(p.logo), logoEscuro: logoOk(p.logoEscuro) || logoOk(p.logo),
+      // O nome escrito ao lado do logo some quando o logo já traz o nome (em cada tema, pelo logo daquele
+      // tema). "logoComNome": true ou false no projetos.json manda mais que a conta automática.
+      nomeNoLogo: typeof p.logoComNome === 'boolean' ? { claro: p.logoComNome, escuro: p.logoComNome }
+        : { claro: logoTemNome(logoOk(p.logo)), escuro: logoTemNome(logoOk(p.logoEscuro) || logoOk(p.logo)) },
       cor: COR.test(p.cor || '') ? p.cor : '#5b6778',
       // false: pasta particular. O servidor não roda "git fetch" nela e a página não compara a pasta
       // com o GitHub (PRs e CI do "github" são de outro repositório, o público). Padrão: true.
