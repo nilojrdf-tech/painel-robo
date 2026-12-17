@@ -119,7 +119,7 @@ conf("I. claude --version falhando: para e não mexe na fila", /não respondeu a
 const guarda = (ferramenta, arquivo, env) => spawnSync(process.execPath, [path.join(robo, "guarda_comandos.mjs")], { encoding: "utf8",
   input: JSON.stringify({ tool_name: ferramenta, tool_input: { file_path: arquivo }, cwd: proj }), env: { ...process.env, CLAUDE_PROJECT_DIR: proj, AUTOPILOTO: "1", ROBO_ESCOPO: "src/**", ROBO_PERMITE: "docs/painel.html", ...env } }).status;
 const minusc = proj.replace(/^([A-Z]):/, (m, d) => d.toLowerCase() + ":");
-conf("J. Edit dentro do escopo (\\, drive minúsculo) passa", guarda("Edit", minusc + "\\src\\b.txt") === 0);
+if (process.platform === "win32") conf("J. Edit dentro do escopo (\\, drive minúsculo) passa", guarda("Edit", minusc + "\\src\\b.txt") === 0);  // só faz sentido com caminho do Windows
 conf("J. Edit relativo dentro do escopo passa", guarda("Write", "src/novo.txt") === 0);
 conf("J. Edit fora do escopo é barrado", guarda("Edit", proj + "\\outro\\x.txt") === 2);
 conf("J. MultiEdit fora do escopo é barrado", guarda("MultiEdit", "backend/app.py") === 2);
