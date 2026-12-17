@@ -40,6 +40,9 @@ export const PADRAO = {
   // Envio pela tela ("Aprovar e enviar" = git push). false: o robô só faz commit local; quem envia,
   // abre PR e junta é outra pessoa/sessão, e a tarefa fica "esperando revisão".
   permitirEnvio: true,
+  // Só a tela: não dispara o Claude, não procura merge (git fetch) e recusa os comandos da tela.
+  // Serve para olhar uma cópia dos dados sem competir com o robô de verdade.
+  somenteTela: false,
   // De quanto em quanto tempo o app faz "git fetch" (só leitura) nas pastas das tarefas [~] para perceber
   // o merge feito por fora: achando o commit na branch principal, marca [x] sozinho. 0 = não faz.
   detectarMergeMinutos: 5,

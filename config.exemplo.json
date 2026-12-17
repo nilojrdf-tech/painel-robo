@@ -20,5 +20,6 @@
     }
   },
   "permitirEnvio": true,
+  "somenteTela": false,
   "detectarMergeMinutos": 5
 }

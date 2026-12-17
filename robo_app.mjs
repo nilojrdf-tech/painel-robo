@@ -56,13 +56,14 @@ function checar(origem) {
   const agora = Date.now();
   let decisao, merges = [];
   // Merge feito por fora (revisão): libera a tarefa [~] e quem depende dela. Fetch só de tempos em tempos.
-  const intervalo = Number(CONFIG.detectarMergeMinutos) || 0;
+  const intervalo = CONFIG.somenteTela ? 0 : Number(CONFIG.detectarMergeMinutos) || 0;
   if (intervalo > 0 && agora - ultimoFetch >= intervalo * 60000 && !filho) {
     ultimoFetch = agora;
     try { merges = detectarMerges(FILA_PADRAO); } catch (e) { merges = []; }
   }
   try {
-    if (filho) decisao = `robô rodando (PID ${filho.pid})`;
+    if (CONFIG.somenteTela) decisao = "somente tela: não dispara";
+    else if (filho) decisao = `robô rodando (PID ${filho.pid})`;
     else if (!roboAtivo()) decisao = "pausado: não dispara";
     else if (auto.esperaAte && agora < auto.esperaAte)
       decisao = auto.ultimoSemEfeito && auto.ultimoCodigo === 0 ? "esperando: a última execução não mudou a fila" : "esperando depois de um erro";
@@ -82,6 +83,7 @@ function checar(origem) {
 }
 
 function disparar(id) {
+  if (CONFIG.somenteTela) throw new Error("somente tela: não dispara o robô");
   fs.mkdirSync(PASTA_ESTADO, { recursive: true });
   try { if (fs.statSync(ARQ_LOG).size > 2_000_000) fs.renameSync(ARQ_LOG, ARQ_LOG + ".1"); } catch {}
   fs.appendFileSync(ARQ_LOG, `\n===== ${new Date().toLocaleString("pt-BR")} · disparo automático (próxima: ${id}) =====\n`);
@@ -226,13 +228,13 @@ function pagina(nonce) {
   const botao = `<form method="post" action="${ativo ? "/pausar" : "/ativar"}"><input type="hidden" name="token" value="${TOKEN}">
     <button class="grande ${ativo ? "pausar" : "ativar"}">${ativo ? "Pausar o robô" : "Ativar o robô"}</button></form>`;
   const rodando = st?.estado === "rodando" && processoVivo(st.pid);
-  const controle = `<section class="controle ${ativo ? "on" : "off"}">
-    <div><div class="estado">${ativo ? "ATIVO" : "PAUSADO"}</div>
-      <div class="mut">${ativo
+  const controle = `<section class="controle ${ativo && !CONFIG.somenteTela ? "on" : "off"}">
+    <div><div class="estado">${CONFIG.somenteTela ? "SOMENTE TELA (não executa tarefas)" : ativo ? "ATIVO" : "PAUSADO"}</div>
+      <div class="mut">${CONFIG.somenteTela ? "Esta tela só mostra a fila e o estado: não começa tarefa, não faz git fetch e não aceita comandos (config \"somenteTela\")." : ativo
         ? `Modo automático ligado: olha a fila a cada ${CONFIG.intervaloSegundos} s e sempre que ela muda; havendo tarefa liberada, o robô começa sozinho.`
         : "Não começa nenhuma tarefa nova. Se houver uma em andamento, ela termina normalmente."}</div>
       <div class="mut">Última olhada ${desde(a.ultimaChecagem)}: <b>${esc(a.ultimaDecisao)}</b>${a.esperaAte && a.esperaAte > Date.now() ? ` · tenta de novo às ${esc(dh(a.esperaAte))}` : ""}</div></div>
-    ${botao}</section>`;
+    ${CONFIG.somenteTela ? "" : botao}</section>`;
 
   // --- agora
   let agora;
@@ -274,7 +276,7 @@ function pagina(nonce) {
   const n = (k) => fila.avaliadas.filter((t) => t.situacao === k).length;
 
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${ativo ? "●" : "⏸"} Robô — ${rodando ? `rodando ${esc(st.tarefa)}` : ativo ? "ativo" : "pausado"}</title><style>
+<title>${ativo && !CONFIG.somenteTela ? "●" : "⏸"} Robô — ${CONFIG.somenteTela ? "somente tela" : rodando ? `rodando ${esc(st.tarefa)}` : ativo ? "ativo" : "pausado"}</title><style>
 :root{--bg:#f4f6f9;--card:#fff;--tx:#14202e;--mut:#5b6778;--bd:#e1e6ed;--marca:#103060;--ok:#12805c;--okbg:#e3f5ec;--and:#a15c07;--andbg:#fff1dc;--pen:#4a5668;--penbg:#eceff4;--blq:#b42318;--blqbg:#fdebea;--ac:#1d4ed8;--acbg:#e6edff}
 @media(prefers-color-scheme:dark){:root{--bg:#0f131a;--card:#171c26;--tx:#e8ecf2;--mut:#9aa6b8;--bd:#283042;--marca:#7fb2ef;--ok:#4fd1a0;--okbg:#10352a;--and:#f5a54a;--andbg:#3a2a12;--pen:#aab4c6;--penbg:#252c3a;--blq:#f97066;--blqbg:#3a1b19;--ac:#9db8ff;--acbg:#1c2747}}
 *{box-sizing:border-box}body{margin:0 auto;max-width:1100px;padding:16px;font:14px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
@@ -350,6 +352,7 @@ function tokenOk(recebido) {
 const ROTAS_POST = ["/ativar", "/pausar", "/tarefa/nova", "/tarefa/estado", "/tarefa/mover", "/tarefa/devolver", "/tarefa/enviar",
   "/memoria/aprovar", "/memoria/descartar", "/memoria/remover", "/memoria/nova"];
 function executarComando(rota, p) {
+  if (CONFIG.somenteTela) throw new Error("Esta tela está em modo somente tela (config \"somenteTela\"): nenhum comando é aceito.");
   if (rota === "/ativar" || rota === "/pausar") {
     definirAtivo(rota === "/ativar");
     if (rota === "/ativar") auto.esperaAte = null; // ativar na mão também cancela a espera

@@ -83,6 +83,7 @@ Campos principais do `config.json` (todos opcionais; os padrões estão em `conf
 | `tolerancias` | por prioridade | `minutos`, `maxArquivos`, `rodadasVigia`, `maxTurnos` |
 | `maxAguardandoHumano` | `3` | limite de WIP (0 = sem limite) |
 | `permitirEnvio` | `true` | `false`: o robô só faz commit local; a tela não envia (a revisão é de outra pessoa) |
+| `somenteTela` | `false` | `true`: só mostra a tela; não dispara o Claude, não faz `git fetch` e recusa os comandos (para olhar uma cópia dos dados sem competir com o robô de verdade) |
 | `detectarMergeMinutos` | `5` | de quanto em quanto tempo procura o merge das tarefas em revisão (0 = não procura) |
 | `branchPrincipal` | `"origin/main"` | para prever conflito e detectar merge |
 | `painelOrigens` | `[]` | páginas que podem mostrar a tela dentro de um iframe |
