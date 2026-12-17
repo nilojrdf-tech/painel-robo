@@ -30,3 +30,7 @@ node_modules/
 /PLANO_MESTRE_PESSOAL.md
 /PLANO_MESTRE_PUBLICO.md
 /PROMPT_*.md
+
+# Regra do projeto: tudo dentro da pasta dele, fora do git.
+.trabalho/
+.arquivo/
