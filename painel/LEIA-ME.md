@@ -168,7 +168,7 @@ falta, sem erro.
 ## Barra de progresso de cada subagente
 
 Cada subagente grava o próprio progresso num arquivo com o nome da pasta em que trabalha, por exemplo
-`local/progresso/Projeto_painel_auto.txt` (pasta `local/progresso` na raiz do PainelRobô, ou a da variável
+`<pasta do projeto>/local/progresso/Projeto_painel_auto.txt` (campo `progresso` do projeto no projetos.json; se não achar, a pasta de progresso geral: `atividade.progresso`, a variável
 `PAINEL_PROGRESSO`), com **uma linha só**: `etapa 3 de 7 | Rodando os testes`.
 O painel mostra a barra, o texto e "atualizado há 40 s"; mais de 15 min sem mudar deixa a tarefa amarela.
 Só aparece para as pastas listadas em "## Trabalhando agora" do `CONTROLE.md`. O painel só lê o arquivo.

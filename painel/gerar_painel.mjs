@@ -193,12 +193,15 @@ async function lerImplantacao() {
   return { fonte: `${p.fonte}:${p.rel}`, fases: r.fases, decisoes, erroFases: r.erroFases, erroDecisoes: r.erroDecisoes }
 }
 
-/* Progresso de cada subagente: <pasta de progresso>/<Pasta>.txt, uma linha "etapa 3 de 7 | o que faz".
+/* Progresso de cada subagente: <Pasta>.txt na pasta "progresso" do projeto (relativa à pasta dele; ex.:
+   local/progresso) e, se não achar, na pasta de progresso geral (atividade.progresso). Arquivo: uma linha "etapa 3 de 7 | o que faz".
    Só lê (arquivo pequeno, nunca executado). Nome de pasta estranho, arquivo grande ou formato
    inválido contam como "sem progresso informado". A data de alteração do arquivo é o "atualizado há". */
 function lerProgresso(pasta) {
   if (!/^[\w.-]+$/.test(pasta) || pasta.startsWith('.')) return null
-  const arq = join(pastaProgresso(), pasta + '.txt')
+  const doProjeto = P().progresso ? absolutoNoProjeto(P(), P().progresso) : null
+  const arq = [doProjeto, pastaProgresso()].filter(Boolean).map((d) => join(d, pasta + '.txt')).find((a) => existsSync(a))
+  if (!arq) return null
   try {
     const st = statSync(arq)
     if (!st.isFile() || st.size > 4096) return { invalido: true }

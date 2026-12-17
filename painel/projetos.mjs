@@ -50,7 +50,7 @@ export function lerProjetos() {
     const texto = (v) => (typeof v === 'string' && v.trim() ? v.trim() : '')
     lista.push({
       nome, apelido: p.apelido, pasta: resolve(p.pasta), github: texto(p.github),
-      controle: texto(p.controle), plano: texto(p.plano), painelBonito: texto(p.graficos || p.painelBonito).replace(/\\/g, '/'),
+      controle: texto(p.controle), plano: texto(p.plano), progresso: texto(p.progresso), painelBonito: texto(p.graficos || p.painelBonito).replace(/\\/g, '/'),
       logo: logoOk(p.logo), logoEscuro: logoOk(p.logoEscuro) || logoOk(p.logo),
       cor: COR.test(p.cor || '') ? p.cor : '#5b6778',
       // false: pasta particular. O servidor não roda "git fetch" nela e a página não compara a pasta
