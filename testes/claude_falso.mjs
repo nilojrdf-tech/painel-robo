@@ -1,0 +1,29 @@
+// Claude falso para testes do robô. Modo em FAKE_MODO. Grava os argumentos em FAKE_ARGS.
+import fs from "node:fs";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+if (process.argv.includes("--version")) { console.log("9.9.9 (falso)"); process.exit(0); }
+if (process.env.FAKE_ARGS) fs.writeFileSync(process.env.FAKE_ARGS, process.argv.slice(2).join(" ") + "\n--ESCOPO=" + (process.env.ROBO_ESCOPO || "") + "\n--VIGIA=" + (process.env.VIGIA_MAX_RODADAS || ""));
+const prompt = fs.readFileSync(0, "utf8");
+if (process.env.FAKE_PROMPT) fs.writeFileSync(process.env.FAKE_PROMPT, prompt);
+const g = (...a) => spawnSync("git", a, { encoding: "utf8" });
+const escrever = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); };
+const modo = process.env.FAKE_MODO;
+if (modo === "ok") { escrever("src/a.txt", "feito " + Date.now() + "\n"); g("add", "-A"); g("commit", "-qm", "tarefa ok"); }
+if (modo === "fora") { escrever("src/a.txt", "x" + Date.now()); escrever("outro/x.txt", "fora"); g("add", "-A"); g("commit", "-qm", "fora do escopo"); }
+if (modo === "muitos") { for (let i = 0; i < 5; i++) escrever(`src/m${i}.txt`, String(i) + Date.now()); g("add", "-A"); g("commit", "-qm", "muitos"); }
+if (modo === "merge") {
+  const r = g("merge", "--no-edit", "origin/main"); if (r.status) { console.log(r.stdout + r.stderr); process.exit(1); }
+  escrever("src/a.txt", "merge+ajuste " + Date.now()); g("add", "-A"); g("commit", "-qm", "ajuste depois do merge");
+}
+if (modo === "aprende") { escrever("src/a.txt", "ap " + Date.now()); g("add", "-A"); g("commit", "-qm", "aprende");
+  console.log("APRENDIZADO: os testes do backend rodam de dentro de backend/ com o Python da venv");
+  // Token FALSO, montado na hora para não parecer um segredo de verdade no código.
+  console.log("LEARNED: token=" + "ghp" + "_" + "abcdefghijklmnopqrstuvwxyz0123456789" + " serve para a API");
+  console.log("APRENDIZADO: terceira lição que deve ser ignorada por passar do limite"); }
+if (modo === "lento") {
+  escrever("src/meio.txt", "trabalho pela metade");
+  const neto = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
+  fs.writeFileSync(process.env.FAKE_NETO, String(neto.pid));
+  setInterval(() => {}, 1000); // trava para sempre
+} else console.log("RESULTADO: OK");

@@ -1,0 +1,13 @@
+# DADOS de quem usa: nunca vão para o repositório (ver caminhos.mjs e README).
+dados/
+config.json
+robo_settings.json
+FILA_ATUAL.md
+DESCOBERTAS.md
+PASSAGEM.md
+PAUSAR
+estado/
+diario/
+atalho_inicializacao.vbs
+*.log
+node_modules/

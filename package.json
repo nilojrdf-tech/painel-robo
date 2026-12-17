@@ -1,0 +1,15 @@
+{
+  "name": "painel-robo",
+  "version": "0.1.0",
+  "description": "Robô que toca uma fila de tarefas de software com o Claude Code, uma por vez, com tela de controle local.",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node robo_app.mjs",
+    "simular": "node empurrar_claude.mjs --simular",
+    "test": "node testes/rodar_todos.mjs"
+  }
+}

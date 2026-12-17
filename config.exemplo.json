@@ -1,0 +1,24 @@
+{
+  "pastaBase": "C:/caminho/da/pasta/com/os/projetos",
+  "porta": 8770,
+  "intervaloSegundos": 60,
+  "esperaAposErroMinutos": 30,
+  "maxCiclos": 6,
+  "maxTurnos": 40,
+  "pastaProgresso": null,
+  "instrucoesProjeto": [
+    "Prove o que fez rodando os testes do projeto ligados ao que você mudou, e diga quais rodou."
+  ],
+  "painelOrigens": [],
+  "maxAguardandoHumano": 3,
+  "exigencias": [
+    "backend/.venv/Scripts/python.exe"
+  ],
+  "tolerancias": {
+    "ALTA": {
+      "minutos": 60
+    }
+  },
+  "permitirEnvio": true,
+  "detectarMergeMinutos": 5
+}
