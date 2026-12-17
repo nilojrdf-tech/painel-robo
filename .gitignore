@@ -1,9 +1,10 @@
 # Tudo o que é de quem usa fica em local/ e nunca vai para o repositório.
 local/
 # Nomes antigos e arquivos de dados, caso apareçam fora de local/:
-dados/
+/dados/
+robo/dados/
 projetos.json
-logos/
+/logos/
 config.json
 robo_settings.json
 FILA_ATUAL.md

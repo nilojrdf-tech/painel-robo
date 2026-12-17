@@ -19,7 +19,8 @@ const copiar = (de, para) => {
 
 for (const p of ["atividade", "progresso", "robo"]) fs.mkdirSync(path.join(local, p), { recursive: true });
 copiar("exemplos/projetos.exemplo.json", "projetos.json");
-for (const l of fs.readdirSync(path.join(raiz, "exemplos", "logos"))) copiar(`exemplos/logos/${l}`, `logos/${l}`);
+const pastaLogos = path.join(raiz, "exemplos", "logos");
+if (fs.existsSync(pastaLogos)) for (const l of fs.readdirSync(pastaLogos)) copiar(`exemplos/logos/${l}`, `logos/${l}`);
 copiar("robo/config.exemplo.json", "robo/config.json");
 copiar("robo/robo_settings.exemplo.json", "robo/robo_settings.json");
 if (!fs.existsSync(path.join(local, "robo", "PAUSAR"))) { fs.writeFileSync(path.join(local, "robo", "PAUSAR"), ""); feito.push("local/robo/PAUSAR (o robô começa pausado)"); }
