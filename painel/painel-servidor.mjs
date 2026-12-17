@@ -14,6 +14,7 @@
  *   "/robo"                         a aba do robô: estado e fila lidos dos arquivos do robô, e a tela do
  *                                   app do robô num iframe quando o robô aceita esta origem.
  *   "/logo/<arquivo>"               os logos citados no projetos.json (só esses).
+ *   "/marca/<arquivo>"              a marca do kit e as fontes (só painel/marca/*.svg e fontes/*.woff2).
  *   "/implantacao"                  atalho: leva aos gráficos do primeiro projeto que tem página bonita.
  *
  *   $env:PAINEL_PORTA=8777; node painel/painel-servidor.mjs     (sem PAINEL_PORTA, a porta é 8765)
@@ -32,6 +33,7 @@ import { fileURLToPath } from 'node:url'
 import { gerarPainel, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
+import { arquivoMarca } from './marca/tema.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 // Porta: PAINEL_PORTA; senão "painel.porta" do projetos.json; senão 8765.
@@ -41,7 +43,7 @@ const ORIGEM = `http://127.0.0.1:${PORTA}`
 const FETCH_MS = 5 * 60_000
 const hostOk = (h) => h === `127.0.0.1:${PORTA}` || h === `localhost:${PORTA}`
 const BASE = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
-const csp = (nonce, extra = '') => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'${extra}`
+const csp = (nonce, extra = '') => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'${extra}`
 
 function texto(res, codigo, t) { res.writeHead(codigo, { ...BASE, 'content-type': 'text/plain; charset=utf-8' }); res.end(t) }
 function pagina(res, html, cabecalho) { res.writeHead(200, { ...BASE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': cabecalho }); res.end(html) }
@@ -59,7 +61,14 @@ http.createServer(async (req, res) => {
     }
     if (rota === '/robo') {
       const { html, porta } = await paginaRobo({ projetos: lista, origem: ORIGEM })
-      return pagina(res, html, `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; frame-src http://127.0.0.1:${porta}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`)
+      return pagina(res, html, `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src http://127.0.0.1:${porta}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`)
+    }
+    if (rota.startsWith('/marca/')) {
+      const a = arquivoMarca(rota.slice('/marca/'.length))
+      if (!a) return texto(res, 404, 'não encontrado')
+      res.writeHead(200, { 'cache-control': 'max-age=3600', 'x-content-type-options': 'nosniff', 'content-type': a.tipo,
+        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" })
+      return res.end(readFileSync(a.abs))
     }
     if (rota.startsWith('/logo/')) {
       const l = arquivoLogo(rota.slice('/logo/'.length))

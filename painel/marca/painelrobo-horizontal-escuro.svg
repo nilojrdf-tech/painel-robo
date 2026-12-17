@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" width="300" height="64" role="img" aria-label="PainelRobô">
+  <rect x="30" y="5" width="4" height="9" rx="2" fill="#EEF1F4"/>
+  <circle cx="32" cy="6" r="4.5" fill="#34C38F"/>
+  <rect x="6" y="13" width="52" height="45" rx="12" fill="#EEF1F4"/>
+  <rect x="16" y="25" width="11" height="11" rx="3" fill="#0F7A5C"/>
+  <rect x="37" y="25" width="11" height="11" rx="3" fill="#F0A202"/>
+  <rect x="17" y="44" width="8" height="4" rx="2" fill="#15202B"/>
+  <rect x="28" y="44" width="8" height="4" rx="2" fill="#15202B"/>
+  <rect x="39" y="44" width="8" height="4" rx="2" fill="#A3AFBA"/>
+  <text x="74" y="47" font-family="'Space Grotesk', 'Segoe UI', system-ui, sans-serif" font-size="32" font-weight="600" letter-spacing="-0.5"><tspan fill="#EEF1F4">Painel</tspan><tspan fill="#34C38F">Robô</tspan></text>
+</svg>

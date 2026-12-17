@@ -108,6 +108,13 @@ Só um dos dois: `npm run painel` ou `npm run robo`. Portas: `PAINEL_PORTA` e `R
 
 Mais detalhes em [painel/LEIA-ME.md](painel/LEIA-ME.md).
 
+**Identidade visual:** a marca, as cores, as fontes e as regras de uso estão em
+[painel/marca/IDENTIDADE.md](painel/marca/IDENTIDADE.md), com os tokens em `painel/marca/tokens.json`.
+- O topo de cada página mostra a marca horizontal (a versão escura no tema escuro).
+- Com o robô trabalhando numa tarefa, a marca é a animada; parado ou pausado, a estática. Quem liga
+  "reduzir movimento" no computador sempre vê a marca parada.
+- As fontes (Inter, Space Grotesk e JetBrains Mono, licença OFL) vêm do próprio painel, sem internet.
+
 ### O robô e a fila
 
 A fila fica em `local/robo/FILA_ATUAL.md` (dá para editar pela tela):

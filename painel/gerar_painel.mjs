@@ -36,6 +36,7 @@ import { rodar as rodarLista, git as gitLista, gh, pastaSegura, ARGS_PYTEST, ARG
 import { lerPagina, lerFasesEDecisoes, principal } from './implantacao.mjs'
 import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
 import { lerRobo } from './robo.mjs'
+import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit } from './marca/tema.mjs'
 import { configAtividade, lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, CSS_ATIVIDADE } from './atividade.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
@@ -743,22 +744,21 @@ const CSS_TOPO = `
 .topo{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-4px 0 14px;padding:8px 12px;background:var(--card);border:1px solid var(--bd);border-radius:12px}
 .seletor{position:relative;border:0;padding:0}.seletor>summary{list-style:none;display:flex;gap:10px;align-items:center;cursor:pointer;padding:4px 10px 4px 6px;border-radius:10px;border:1px solid var(--bd);font-weight:650;min-height:42px}
 .seletor>summary::-webkit-details-marker{display:none}.seletor>summary::after{content:"▾";color:var(--mut);margin-left:2px}
-.seletor ul{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:260px;background:var(--card);border:1px solid var(--bd);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;list-style:none;margin:0}
+.seletor ul{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:260px;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:6px;list-style:none;margin:0}
 .seletor li{border:0;padding:0}.seletor li a{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;color:var(--tx);text-decoration:none}.seletor li a:hover,.seletor li a.atual{background:var(--acbg)}
 .logo{height:30px;width:auto;max-width:150px;object-fit:contain;display:block}.logo.mini{height:24px;max-width:110px}.logo.grande{height:44px;max-width:200px}
 .inicial{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;color:#fff;font-weight:700}.inicial.mini{width:24px;height:24px;font-size:12px}.inicial.grande{width:44px;height:44px;font-size:20px}
 .abas{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.btn.atual{background:var(--marca);color:var(--card);border-color:var(--marca)}
 @media(max-width:600px){.abas{margin-left:0;width:100%}.seletor ul{min-width:min(260px,calc(100vw - 40px))}}`
 const CSS = `
-:root{--bg:#f4f6f9;--card:#fff;--tx:#14202e;--mut:#5b6778;--bd:#e1e6ed;--marca:#103060;--ok:#12805c;--okbg:#e3f5ec;--and:#a15c07;--andbg:#fff1dc;--pen:#4a5668;--penbg:#eceff4;--blq:#b42318;--blqbg:#fdebea;--ac:#1d4ed8;--acbg:#e6edff}
-@media(prefers-color-scheme:dark){:root{--bg:#0f131a;--card:#171c26;--tx:#e8ecf2;--mut:#9aa6b8;--bd:#283042;--marca:#7fb2ef;--ok:#4fd1a0;--okbg:#10352a;--and:#f5a54a;--andbg:#3a2a12;--pen:#aab4c6;--penbg:#252c3a;--blq:#f97066;--blqbg:#3a1b19;--ac:#9db8ff;--acbg:#1c2747}}
-*{box-sizing:border-box}body{margin:0 auto;max-width:1100px;padding:16px;font:14px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+${CSS_TEMA}
+*{box-sizing:border-box}body{margin:0 auto;max-width:1100px;padding:16px;font-size:14px;line-height:1.5;background:var(--bg);color:var(--tx)}
 header{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px}h1{font-size:19px;margin:0;color:var(--marca);flex:1}
 .atual{font-size:13px;color:var(--mut)}.atual b{color:var(--tx)}
 .btn{font:inherit;font-size:12px;font-weight:600;padding:5px 12px;border-radius:99px;border:1px solid var(--bd);background:var(--card);color:var(--tx);cursor:pointer;text-decoration:none}
 section{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;margin-bottom:14px}
 h2{font-size:15px;margin:0 0 8px;color:var(--marca)}h2 .n{font-size:12px;color:var(--mut);font-weight:500}
-#esperando{border:2px solid var(--marca)}#esperando h2{font-size:18px}
+#esperando{background:var(--andbg);border-color:transparent}#esperando h2{color:var(--and)}#esperando h2{font-size:18px}
 ul{margin:0;padding-left:0;list-style:none}li{padding:7px 0;border-top:1px solid var(--bd)}li:first-child{border-top:0}
 .esp{display:flex;gap:10px;align-items:flex-start;font-size:15px}.resp{font-size:13px;color:var(--mut);margin-top:2px}.resp b{color:var(--tx)}
 .chip{display:inline-block;font-size:11px;font-weight:650;padding:2px 8px;border-radius:99px;white-space:nowrap;margin:1px 0}
@@ -769,36 +769,36 @@ ul{margin:0;padding-left:0;list-style:none}li{padding:7px 0;border-top:1px solid
 .aviso-topo{background:var(--blqbg);color:var(--blq);border:1px solid var(--blq);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-weight:600}
 table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;font-size:11px;color:var(--mut);font-weight:600;padding:4px 6px}
 td{padding:7px 6px;border-top:1px solid var(--bd);vertical-align:top}td small{display:block;color:var(--mut);font-size:11px}tr.feito td{opacity:.6}
-code{font:12px ui-monospace,Consolas,monospace}.quando{display:inline-block;min-width:44px;color:var(--mut);font-size:12px}
+code{font-size:12px}.quando{display:inline-block;min-width:44px;color:var(--mut);font-size:12px}
 .nota{font-size:12px;color:var(--mut);margin:8px 0 0}.nota.aviso{color:var(--and)}
 details{border-top:1px solid var(--bd);padding:7px 0}details:first-of-type{border-top:0}summary{cursor:pointer}details ul{list-style:disc;padding-left:20px;margin:6px 0}details li{border:0;padding:2px 0}.saida{margin:4px 0 0;font-size:13px}
 a{color:var(--ac)}
 h3{font-size:13px;margin:12px 0 4px;color:var(--tx)}h3 .n{font-size:11px;color:var(--mut);font-weight:500}
-#agora{border:2px solid var(--ok)}#agora h2{font-size:18px}
+#agora{border:1px solid var(--bd)}#agora h2{font-size:18px}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.cols{grid-template-columns:1fr}}
 .lin{margin:1px 0}.mut{color:var(--mut)}.erro{color:var(--blq)}
 .indet,.barra{position:relative;height:8px;border-radius:99px;background:var(--penbg);overflow:hidden;margin:5px 0}
 .indet span{position:absolute;top:0;bottom:0;width:35%;border-radius:99px;background:var(--ok);animation:vai 1.6s ease-in-out infinite}
 @keyframes vai{0%{left:-35%}100%{left:100%}}
-.barra span{display:block;height:100%;border-radius:99px;background:var(--ac);transition:width .4s}.barra.ruim span{background:var(--blq)}
+.barra span{display:block;height:100%;border-radius:99px;background:var(--ok);transition:width .4s}.barra.ruim span{background:var(--blq)}
 .vida{font-size:12px;color:var(--mut)}.vida i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--pen);margin-right:6px;vertical-align:middle;opacity:.5}
 .vida.vivo{color:var(--ok)}.vida.vivo i{background:var(--ok);opacity:1;animation:pulsa 1.2s ease-in-out infinite}
-@keyframes pulsa{0%,100%{box-shadow:0 0 0 0 rgba(18,128,92,.6)}50%{box-shadow:0 0 0 6px rgba(18,128,92,0)}}
+@keyframes pulsa{0%,100%{opacity:1}50%{opacity:.35}}
 #alertas li.normal{border-left-color:var(--ok);background:var(--okbg)}
 #recarga{font-size:12px;color:var(--mut)}
-@media(prefers-reduced-motion:reduce){.indet span,.vida.vivo i{animation-duration:4s}}
+@media(prefers-reduced-motion:reduce){.indet span,.vida.vivo i{animation:none}}
 .fatias{display:flex;height:18px;border-radius:99px;overflow:hidden;margin:4px 0 8px;gap:2px;background:var(--penbg)}.fatias span{display:block}
-.fatias .ok{background:var(--ok)}.fatias .and{background:#e8a33d}.fatias .pen{background:#9aa6b8}.fatias .blq{background:var(--blq)}
+.fatias .ok{background:var(--ok)}.fatias .and{background:var(--amb)}.fatias .pen{background:var(--mut)}.fatias .blq{background:var(--blq)}
 .resumo{margin:0 0 6px;font-size:13px;color:var(--mut)}.resumo b{color:var(--tx);font-size:15px}
 .barra.prog{height:10px}.barra.prog span{background:var(--ok)}
 li.tarefa.parado{background:var(--andbg);border-radius:8px;padding:7px 10px}.semnov{color:var(--and);font-weight:650;font-size:12px}
 .idade{font-weight:650;color:var(--and)}.idade.velha{color:var(--blq)}
 header .btn{white-space:nowrap}
 .rolar{overflow-x:auto}.esp>div{min-width:0;overflow-wrap:anywhere}td code,td small{overflow-wrap:anywhere}
-#fila-robo{border:2px solid var(--ac)}tr.proxima td{background:var(--okbg)}
+#fila-robo{border:1px solid var(--bd)}tr.proxima td{background:var(--okbg)}
 #fila-robo td:nth-child(-n+2){white-space:nowrap}#fila-robo td:nth-child(4){min-width:170px}
 td details{border:0;padding:4px 0 0}td details summary{font-size:12px;color:var(--mut)}
-pre{font:11px/1.4 ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:6px 8px;margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto}
+pre{font-size:11px;line-height:1.4;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:6px 8px;margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto}
 #agora .tarefa{padding:4px 0 8px}
 ${CSS_ATIVIDADE}
 ${CSS_TOPO}`
@@ -852,7 +852,7 @@ function html(d, v, geradoEm, opc = {}) {
   const num = (i) => (v.robo && !v.robo.ausente ? i + 1 : i)
 
   return `<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
 <title>${esc(Pj.nome)} — o que fazer agora</title>
 <meta name="gerado-por" content="painel/gerar_painel.mjs — não edite: este arquivo é refeito a cada abertura">
 <style>${CSS}</style>
@@ -898,6 +898,7 @@ ${d.plano.vazio ? '<p class="nota">Este projeto não tem plano no projetos.json 
 /* Logo com versão clara e escura (a escura vem pela media query do navegador, sem script).
    Altura fixa e largura proporcional: logo horizontal aparece inteiro. */
 function logoHtml(p, cls = 'logo') {
+  if (!p.logo && ehOKit(p)) return marcaSozinha(cls)
   if (!p.logo) return `<span class="inicial ${cls}" style="background:${esc(p.cor)}">${esc(p.nome.slice(0, 1).toUpperCase())}</span>`
   const claro = `/logo/${p.logo.split('/').map(encodeURIComponent).join('/')}`
   const escuro = `/logo/${(p.logoEscuro || p.logo).split('/').map(encodeURIComponent).join('/')}`
@@ -906,7 +907,7 @@ function logoHtml(p, cls = 'logo') {
 /* projetos: lista do projetos.json; atual: projeto da página (ou null na visão geral e no robô). */
 function barraTopo(projetos = [], atual, aba, robo) {
   const item = (href, conteudo, ativo) => `<li><a href="${esc(href)}"${ativo ? ' class="atual"' : ''}>${conteudo}</a></li>`
-  const geralIcone = '<span class="inicial mini" style="background:var(--marca)">★</span>'
+  const geralIcone = '<span class="inicial mini" style="background:var(--marca);color:var(--card)">★</span>'
   const lista = item('/', `${geralIcone}<span>Visão geral</span>`, !atual && aba === 'geral')
     + projetos.map((p) => item(`/p/${p.apelido}`, `${logoHtml(p, 'logo mini')}<span>${esc(p.nome)}</span>`, atual?.apelido === p.apelido)).join('')
   const resumo = atual ? `${logoHtml(atual)}<span>${esc(atual.nome)}</span>` : aba === 'robo' ? `${geralIcone}<span>Robô</span>` : `${geralIcone}<span>Visão geral</span>`
@@ -914,7 +915,8 @@ function barraTopo(projetos = [], atual, aba, robo) {
     ? `<a class="btn${aba === 'agora' ? ' atual' : ''}" href="/p/${esc(atual.apelido)}">O que fazer agora</a>`
       + (atual.painelBonito ? `<a class="btn${aba === 'graficos' ? ' atual' : ''}" href="/p/${esc(atual.apelido)}/graficos">Gráficos</a>` : '')
     : `<a class="btn${aba === 'geral' ? ' atual' : ''}" href="/">Todos os projetos</a>`
-  return `<nav class="topo"><details class="seletor"><summary title="Trocar de projeto">${resumo}</summary><ul>${lista}</ul></details>
+  const trabalhando = !!(robo && !robo.ausente && !robo.erro && robo.appVivo !== false && robo.status?.estado === 'rodando')
+  return `<nav class="topo">${marcaTopo({ trabalhando })}<details class="seletor"><summary title="Trocar de projeto">${resumo}</summary><ul>${lista}</ul></details>
 <div class="abas">${abas}${botaoRobo(robo, aba === 'robo')}</div></nav>`
 }
 
@@ -943,7 +945,7 @@ export async function paginaRobo({ projetos = [], origem = '' } = {}) {
       : `<p class="nota">A tela de controle do robô fica no app dele: <a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>. Para ela aparecer aqui dentro, acrescente <code>${esc(origem)}</code> em <code>painelOrigens</code> no <code>${esc(r.config)}</code> e reinicie o app do robô.</p>`
   const geral = `<section id="agora"><h2>Robô empurrador</h2>${blocoRoboAgora(r) || '<p class="vazio">Sem estado do robô.</p>'}</section>`
   return { porta, html: `<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
 <title>Robô — PainelRobô</title><style>${CSS}
 iframe{display:block;width:100%;height:80vh;border:1px solid var(--bd);border-radius:12px;background:var(--card)}</style>
 <noscript><meta http-equiv="refresh" content="30"></noscript></head><body>
@@ -1024,7 +1026,7 @@ ${r.branch ? `<div class="lin mut">Pasta principal na branch <code>${esc(r.branc
   const resumoRobo = robo.ausente ? '' : `<section id="agora"><h2>Robô empurrador</h2>${blocoRoboAgora(robo)}
 <p class="nota">${robo.erro ? '' : `Fila: ${robo.avaliadas.length} tarefas · ${robo.avaliadas.filter((t) => t.situacao === 'espera_voce').length} esperando você · ${robo.avaliadas.filter((t) => t.situacao === 'travada').length} travadas.`} Detalhes na aba <a href="/robo">Robô</a>.</p></section>`
   return `<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
 <title>PainelRobô — visão geral</title>
 <style>${CSS}
 .cartoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-bottom:14px}
