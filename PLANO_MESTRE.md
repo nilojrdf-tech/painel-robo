@@ -23,6 +23,7 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 
 ## 3. Robô: governança
 
+- **Robô dentro dos projetos:** cada projeto tem a sua pasta de trabalho (`<projeto>/.trabalho/<tarefa>`) e a sua pasta de progresso (`<projeto>/local/progresso`). A tarefa diz `Projeto:` e `Pasta:`; o robô recusa qualquer pasta fora do `.trabalho` do projeto (inclusive por atalho) e grava o progresso onde o painel lê.
 - **Fila** em arquivo Markdown, com prioridade (CRÍTICA, ALTA, MÉDIA, NORMAL, BAIXA), área, pasta de trabalho, dependências entre tarefas e campos `Escopo:` (caminhos permitidos), `MaxArquivos:` e `Permite:`.
 - **Escopo conferido duas vezes:** durante a execução, por um gancho que bloqueia edições fora do escopo, e depois do commit, comparando o que mudou.
 - **Tolerâncias por prioridade:** tempo, arquivos, turnos e rodadas de correção. Estourou: a tarefa para, o trabalho parcial fica na pasta e sai um relatório de exceção.
@@ -48,7 +49,7 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 - **O painel mostra:**
   - sessões esperando aprovação, no topo;
   - alerta de duas sessões ou subagentes na mesma pasta;
-  - alerta de push, PR ou merge feito fora da sessão de controle;
+  - alerta de push, PR ou merge feito fora da sessão de controle, **por repositório**: cada projeto tem a sua regra (pastas, repositórios e quem é a sessão de controle dele) na configuração local, e envio para um projeto feito pela sessão de outro é alerta vermelho;
   - árvore sessão → subagentes, com tempo decorrido;
   - "fantasmas" (sem atividade há 30 minutos ou sessão encerrada) marcados como interrompidos;
   - "terminados hoje" recolhidos numa linha.
@@ -56,6 +57,9 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 ## 6. Segurança do repositório público
 
 - **Verificador antes de cada commit** (pre-commit): roda o gitleaks e uma lista local de termos proibidos (definida por cada pessoa, fora do git). Se achar algo, bloqueia o commit.
+- **Sem Docker:** o gitleaks pode ser baixado para dentro do projeto (`npm run baixar-gitleaks`, versão fixa e soma SHA-256 conferida, em `local/`). Sem gitleaks nenhum, o verificador avisa "indisponível" e nunca acusa segredo por engano.
+- Nas pastas de trabalho (`.trabalho/`, git worktrees), o verificador usa os termos e o gitleaks do `local/` da pasta principal.
+- O README traz o passo a passo de uma mudança até o `git push` e como conferir que o verificador barra dado pessoal.
 - O mesmo verificador roda no CI a cada push e PR.
 - Licença MIT.
 - README com aviso claro: o robô faz o Claude executar comandos sozinho; explica as travas existentes e que cada pessoa usa a própria conta.
@@ -64,11 +68,12 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 
 | Versão | O que entra | Situação |
 |---|---|---|
-| **v1: unificação** | Robô, painel e ganchos num projeto só, genérico, com exemplos, verificador, README e teste do zero (alguém de fora consegue instalar só pelo README) | em andamento |
+| **v1: unificação** | Robô, painel e ganchos num projeto só, genérico, com exemplos, verificador, README e teste do zero (alguém de fora consegue instalar só pelo README) | em andamento: unificado, em uso, robô dentro dos projetos, controle por projeto, verificador sem Docker e início automático no Windows prontos; falta o teste do zero pelo README |
+| **v1.5: robô gerente de projeto** | Lê o plano de cada projeto, propõe o plano do dia e mostra no painel; a pessoa aprova antes de qualquer tarefa entrar na fila | em desenho (só o desenho; nada construído) |
 | **v2: robô na nuvem** | Tarefas disparadas por issue com etiqueta nas GitHub Actions (`claude-code-action`), com a branch principal protegida, aprovação pelo celular e modelo escolhido pela etiqueta | planejado |
 | **v3: escopo no CI** | Check que reprova o PR se ele alterar arquivos fora do escopo declarado na issue; o robô local passa a criar as issues a partir da fila | planejado |
 | **v4: servidor próprio** | Opcional: rodar em VPS, com o painel acessível só por VPN (por exemplo, Tailscale) | só se precisar |
-| **v5: front moderno (última etapa)** | O motor vira uma API local que só lê; tela nova e moderna, aprovada em desenho antes de construir; abre em menos de 2 segundos | planejado |
+| **v5: front moderno (última etapa)** | O motor vira uma API local que só lê; tela nova e moderna, aprovada em desenho antes de construir; abre em menos de 2 segundos | em desenho (telas para aprovar antes de construir) |
 
 ## 8. Fora do escopo
 
@@ -82,5 +87,5 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 - **Custo visível:** ler a saída `stream-json` do Claude (linha do tempo, ferramentas, limite de uso); orçamento por tarefa e por dia com avisos em 50%, 80% e 100%.
 - **Caminho crítico:** grafo de dependências da fila, com ciclos e dependências ausentes apontados, e "o que destrava mais coisas" no topo.
 - **Revisor independente:** um segundo Claude, sem o contexto do primeiro, dá nota ao diff com uma rubrica antes da pessoa.
-- **Paralelismo seguro:** uma `git worktree` por tarefa, com várias tarefas ao mesmo tempo quando áreas e escopos não se cruzam.
+- **Paralelismo seguro:** uma `git worktree` por tarefa (já é o padrão: `.trabalho/<tarefa>`), com várias tarefas ao mesmo tempo quando áreas e escopos não se cruzam.
 - **Para qualquer pessoa:** instalação em um comando, inicialização automática em Windows, Mac e Linux, documentação em inglês.

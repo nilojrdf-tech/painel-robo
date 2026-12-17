@@ -35,8 +35,8 @@ o `claude` que já está instalado e logado na sua máquina, e o custo e os limi
 
 - **Node 20** ou mais novo, e **git**.
 - **Claude Code** instalado e com login na sua conta (`claude` funcionando no terminal).
-- Opcional: **gh** (GitHub CLI) logado, para o painel mostrar PRs e CI; **Docker** ou **gitleaks**, para o
-  verificador de segredos.
+- Opcional: **gh** (GitHub CLI) logado, para o painel mostrar PRs e CI. Para o verificador de segredos:
+  `npm run baixar-gitleaks` (fica em `local/`, sem Docker), o **gitleaks** instalado ou o **Docker**.
 
 ## Instalar
 
@@ -63,6 +63,7 @@ Tudo o que é seu fica em `local/` e **nunca vai para o repositório**:
 | `robo/FILA_ATUAL.md`, `robo/DESCOBERTAS.md`, `robo/estado/`, `robo/diario/` | a fila, as lições aprovadas, o estado e o diário do robô |
 | `atividade/` | os eventos gravados pelos ganchos (`eventos.jsonl`) |
 | `progresso/` | progresso de cada subagente (uma linha: `etapa 3 de 7 \| o que faz`) |
+| `ferramentas/gitleaks/` | o gitleaks baixado por `npm run baixar-gitleaks` (verificador sem Docker) |
 | `termos-proibidos.txt` | as palavras que o verificador barra (nomes de clientes, seu usuário...) |
 | `ganchos-settings.json` | o bloco de ganchos pronto para o Claude Code, com o caminho desta pasta |
 
@@ -71,7 +72,9 @@ Passos:
 1. Em `local/projetos.json`, troque os dois projetos de exemplo pelos seus (`pasta` = caminho absoluto).
    Opcional por projeto: um `CONTROLE.md` (veja `exemplos/CONTROLE.exemplo.md`) e uma página de gráficos
    (veja `exemplos/graficos.exemplo.html`).
-2. Em `local/robo/config.json`, ponha em `pastaBase` a pasta que contém os seus projetos.
+2. Em `local/robo/config.json`, ponha em `projetos` cada projeto em que o robô pode trabalhar, com a pasta
+   de trabalho (`<projeto>/.trabalho`) e a pasta de progresso (`<projeto>/local/progresso`); veja "O robô e a
+   fila". Sem `projetos`, vale o modo antigo: `pastaBase` = a pasta que contém os seus projetos.
 3. **Ganchos (opcional):** copie o bloco `"hooks"` de `local/ganchos-settings.json` para o seu
    `~/.claude/settings.json` (no Windows, `%USERPROFILE%\.claude\settings.json`). Guarde antes uma cópia do
    seu settings. Os ganchos nunca gravam conteúdo de arquivo, texto digitado, senha nem comando completo, e
