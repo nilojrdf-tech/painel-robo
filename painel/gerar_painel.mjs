@@ -37,6 +37,7 @@ import { lerPagina, lerFasesEDecisoes, principal } from './implantacao.mjs'
 import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
 import { lerRobo } from './robo.mjs'
 import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit } from './marca/tema.mjs'
+import { semPrefixo, simplificar, frasePronto, ehAtualizacaoAutomatica, juntarDecisoes, tarefaParada, situacaoSimples, fraseAcao } from './simples.mjs'
 import { configAtividade, lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, CSS_ATIVIDADE } from './atividade.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
@@ -489,18 +490,27 @@ function montar({ wt, prs, main, plano, controle, implantacao, robo }) {
   const sepa = particular()
   const prPorBranch = new Map(sepa ? [] : (prs.abertos || []).map((p) => [p.branch, p]))
   const juntadoPorBranch = new Map(sepa ? [] : (prs.juntados || []).map((p) => [p.branch, p]))
-  const esperando = [], alertas = [], andamento = [], jaDecidido = []
+  const esperando = [], alertas = [], andamento = [], jaDecidido = [], emTeste = []
   const dec = controle.decidido || vazioDecidido()
+  // Pastas com trabalho em curso: as de "## Trabalhando agora" e a do robô rodando.
+  const emCurso = new Set((controle.trabalhando || []).map((t) => t.pasta.toLowerCase()))
+  if (robo?.status?.estado === 'rodando' && robo.status.pasta) emCurso.add(robo.status.pasta.toLowerCase())
 
   /* 1. esperando por você */
-  for (const d of controle.itens) esperando.push({ tipo: 'decisão', titulo: d.titulo, texto: d.texto, resposta: d.resposta || 'sua decisão' })
-  // E as decisões do painel de implantação (DECISOES da página), da mais antiga para a mais nova.
-  for (const x of [...(implantacao?.decisoes || [])].sort((a, b) => a.desde - b.desde))
-    esperando.push({ tipo: 'decisão', titulo: x.titulo, texto: x.texto, parada: diasDesde(x.desde), trava: x.trava, resposta: 'sua decisão' })
+  // Decisões do CONTROLE.md e do painel de implantação (DECISOES da página, da mais antiga para a mais
+  // nova), juntas: a mesma decisão nas duas fontes aparece uma vez só, com o texto mais completo.
+  const daPagina = [...(implantacao?.decisoes || [])].sort((a, b) => a.desde - b.desde)
+    .map((x) => ({ titulo: x.titulo, texto: x.texto, parada: diasDesde(x.desde), trava: x.trava, desde: x.desde }))
+  for (const d of juntarDecisoes(controle.itens, daPagina))
+    esperando.push({ tipo: 'decisão', titulo: d.titulo, texto: d.texto, ...(d.parada != null ? { parada: d.parada, trava: d.trava || [] } : {}), resposta: d.resposta || 'sua decisão' })
   for (const w of sepa ? [] : lista) {   // pasta particular nunca é enviada: sem pedido de push
     if (!w.branch || w.emMerge || w.emRebase || w.conflitos.length || w.jaNaMain) continue
     if (w.naoEnviados > 0 && !w.alterados.length) {
       if (dec.branches.has(w.branch)) { jaDecidido.push({ alvo: w.branch, motivo: dec.branches.get(w.branch) }); continue }
+      // Trabalho que ainda está em andamento (tarefa aberta ou commit "wip"): não é pergunta para a pessoa.
+      if (emCurso.has(nomePasta(w.pasta).toLowerCase()) || /^\s*wip\b/i.test(w.ultimoCommit?.assunto || '')) {
+        emTeste.push({ pasta: nomePasta(w.pasta), branch: w.branch, naoEnviados: w.naoEnviados, assunto: w.ultimoCommit?.assunto || '' }); continue
+      }
       const destino = w.remotaPropria ? ` para ${w.upstream}` : ''
       esperando.push({ tipo: 'push', titulo: `${w.naoEnviados} commit(s) prontos em ${w.branch}`,
         texto: `Pasta ${nomePasta(w.pasta)}. ${w.remotaPropria ? `Ainda não enviados${destino}.` : 'Esta branch nunca foi enviada ao GitHub.'} Último: “${w.ultimoCommit?.assunto || '?'}”.`,
@@ -532,8 +542,6 @@ function montar({ wt, prs, main, plano, controle, implantacao, robo }) {
   for (const [b, ws] of porBranch) if (ws.length > 1) alertas.push({ grave: true, titulo: `Duas pastas na mesma branch ${b}`, texto: ws.map((w) => nomePasta(w.pasta)).join(' e ') })
   // Pasta listada em "## Trabalhando agora": mesclagem/rebase pela metade e arquivos sem commit são o
   // trabalho em curso, não problema. Aparecem como "em trabalho (normal)", fora da contagem de alertas.
-  const emCurso = new Set((controle.trabalhando || []).map((t) => t.pasta.toLowerCase()))
-  if (robo?.status?.estado === 'rodando' && robo.status.pasta) emCurso.add(robo.status.pasta.toLowerCase())
   const emTrabalho = []
   for (const w of lista) {
     const p = nomePasta(w.pasta)
@@ -593,7 +601,7 @@ function montar({ wt, prs, main, plano, controle, implantacao, robo }) {
   const limite = Date.now() - DIAS_PRONTO * 86_400_000
   const prontoPRs = (prs.juntados || []).filter((p) => p.quando >= limite).sort((a, b) => b.quando - a.quando)
 
-  return { esperando, jaDecidido, alertas: alertas.sort((a, b) => b.grave - a.grave), emTrabalho, andamento, prontoPRs, prPorBranch, robo }
+  return { esperando, emTeste, jaDecidido, alertas: alertas.sort((a, b) => b.grave - a.grave), emTrabalho, andamento, prontoPRs, prPorBranch, robo }
 }
 
 /* ---------------- HTML ---------------- */
@@ -613,9 +621,22 @@ function haCurto(ms) {
   const h = Math.floor(m / 60); if (h < 48) return `há ${h} h ${m % 60} min`
   return `há ${Math.floor(h / 24)} dias`
 }
+/* Cada tarefa de "## Trabalhando agora" com o progresso e se está parada (o texto diz "parado" ou o
+   progresso não muda há mais de MIN_SEM_NOVIDADE min). Parada não conta como trabalhando e mostra
+   "parado desde HH:MM" (hora da última novidade: progresso, arquivo mexido ou último commit). */
+function estadoTarefas(d) {
+  const porNome = new Map((d.vivo.sinais || []).map((s) => [s.nome.toLowerCase(), s]))
+  return (d.controle.trabalhando || []).map((t) => {
+    const s = porNome.get(t.pasta.toLowerCase())
+    const p = d.vivo.progresso.get(t.pasta)
+    const semNovidade = !!(p?.quando && Date.now() - p.quando > MIN_SEM_NOVIDADE * 60_000)
+    const parado = tarefaParada({ oque: t.oque, progressoTexto: p && !p.invalido ? p.texto : '', progressoQuando: p?.quando, minSemNovidade: MIN_SEM_NOVIDADE })
+    const ultima = Math.max(p?.quando || 0, s?.quando || 0, s?.ultimoCommit || 0) || t.inicio
+    return { t, s, p, parado, semNovidade: semNovidade && !parado, paradoDesde: ultima ? horaMin(ultima) : '?' }
+  })
+}
 function blocoTrabalhando(d, v) {
   const { sinais, testes, bancos, ci } = d.vivo
-  const porNome = new Map(sinais.map((s) => [s.nome.toLowerCase(), s]))
   const vivoTxt = (s) => !s ? '' : s.quando
     ? `<span class="vida${Date.now() - s.quando < 120_000 ? ' vivo' : ''}" data-pulso><i></i>último arquivo mexido ${desde(s.quando)}: <code>${esc(s.arquivo)}</code></span>`
     : `<span class="vida"><i></i>nenhum arquivo alterado${s.ultimoCommit ? `; último commit ${desde(s.ultimoCommit)}` : ''}</span>`
@@ -623,20 +644,18 @@ function blocoTrabalhando(d, v) {
   // 1. tarefas abertas pela sessão de controle
   // Cada tarefa mostra a barra de progresso que o próprio subagente grava (ver lerProgresso);
   // sem arquivo válido, a barra animada de "está rodando, sem progresso informado".
-  const tarefas = (d.controle.trabalhando || []).map((t) => {
-    const s = porNome.get(t.pasta.toLowerCase())
-    const p = d.vivo.progresso.get(t.pasta)
-    const parado = p?.quando && Date.now() - p.quando > MIN_SEM_NOVIDADE * 60_000
+  const lista = estadoTarefas(d)
+  const tarefas = lista.map(({ t, s, p, parado, semNovidade, paradoDesde }) => {
     const progHtml = p && !p.invalido
       ? `<div class="barra prog"><span style="width:${Math.round((p.n / p.total) * 100)}%"></span></div>
       <div class="lin"><b>etapa ${p.n} de ${p.total}</b> (${Math.round((p.n / p.total) * 100)}%) — ${esc(p.texto)} <span class="mut">· atualizado ${desde(p.quando)}</span></div>`
       : `<div class="indet"><span></span></div><div class="lin mut">sem progresso informado${p?.invalido ? ' (o arquivo de progresso não está no formato “etapa 3 de 7 | o que faz”)' : ''}</div>`
     return `<li class="tarefa${parado ? ' parado' : ''}"><div class="lin"><b>${esc(t.pasta)}</b> <span class="mut">— ${esc(t.oque)}</span></div>
-      <div class="lin mut">${t.inicio ? `começou às ${esc(t.hora)} · rodando ${desde(t.inicio)}` : 'hora de início não informada'}${s ? '' : ' · pasta não encontrada no git'}</div>
-      ${progHtml}${parado ? `<div class="lin semnov">sem novidade ${desde(p.quando)}</div>` : ''}${vivoTxt(s)}</li>`
+      <div class="lin mut">${parado ? `<b class="semnov">parado desde ${esc(paradoDesde)}</b>${t.inicio ? ` · começou às ${esc(t.hora)}` : ''}` : t.inicio ? `começou às ${esc(t.hora)} · rodando ${desde(t.inicio)}` : 'hora de início não informada'}${s ? '' : ' · pasta não encontrada no git'}</div>
+      ${progHtml}${semNovidade ? `<div class="lin semnov">sem novidade ${desde(p.quando)}</div>` : ''}${vivoTxt(s)}</li>`
   }).join('')
-  const nTarefas = (d.controle.trabalhando || []).length
-  const resumo = `<p class="resumo"><b>${nTarefas}</b> subagente${nTarefas === 1 ? '' : 's'} trabalhando · <b>${testes.erro ? '?' : testes.lista.length}</b> teste${testes.lista.length === 1 ? '' : 's'} rodando neste computador · <b>${ci.erro ? '?' : ci.lista.length}</b> no GitHub</p>`
+  const nTarefas = lista.filter((x) => !x.parado).length, nParadas = lista.length - nTarefas
+  const resumo = `<p class="resumo"><b>${nTarefas}</b> subagente${nTarefas === 1 ? '' : 's'} trabalhando${nParadas ? ` · <b>${nParadas}</b> parado${nParadas === 1 ? '' : 's'}` : ''} · <b>${testes.erro ? '?' : testes.lista.length}</b> teste${testes.lista.length === 1 ? '' : 's'} rodando neste computador · <b>${ci.erro ? '?' : ci.lista.length}</b> no GitHub</p>`
   const tarefasHtml = tarefas ? `<ul>${tarefas}</ul>` : `<p class="vazio">Nada rodando agora.${d.controle.erro ? '' : ' (seção “## Trabalhando agora” do CONTROLE.md vazia ou ausente)'}</p>`
 
   // 2. sinal de vida de todas as pastas
@@ -662,7 +681,7 @@ function blocoTrabalhando(d, v) {
         <div class="lin mut">${r.jobs.map((j) => `<span class="chip ${j.status !== 'completed' ? 'and' : j.resultado === 'success' || j.resultado === 'skipped' ? 'ok' : 'blq'}">${esc(j.nome)}: ${j.status !== 'completed' ? (j.status === 'in_progress' ? 'rodando' : 'na fila') : j.resultado === 'success' ? 'ok' : esc(j.resultado || '?')}</span>`).join(' ')}</div>`}</li>`
     }).join('')}</ul>` : '<p class="vazio">Nenhum teste rodando no GitHub agora.</p>'
 
-  return `<section id="agora"><h2>Trabalhando agora</h2>${resumo}
+  return `<section id="agora" class="tec"><h2>Trabalhando agora</h2>${resumo}
 ${blocoSessoes(d.atividade, { comProjeto: false })}
 ${v.robo?.status ? blocoRoboAgora(v.robo, 'Painel Robô (serviço separado) — numa pasta deste projeto') : ''}
 <h3>Tarefas em andamento <span class="n">(do CONTROLE.md)</span></h3>${tarefasHtml}
@@ -729,7 +748,10 @@ function secaoFilaRobo(r, titulo = 'Fila do robô', extra = '') {
 const SCRIPT = `(function(){var t0=Date.now(),foi=false;function f(ms){var s=Math.max(0,Math.round(ms/1000));if(s<60)return s+' s';var m=Math.floor(s/60);if(m<60)return m+' min';var h=Math.floor(m/60);if(h<48)return h+' h '+(m%60)+' min';return Math.floor(h/24)+' dias'}
 function tique(){var n=Date.now();document.querySelectorAll('[data-desde]').forEach(function(e){var d=n-Number(e.getAttribute('data-desde'));e.textContent='há '+f(d);var p=e.closest('[data-pulso]');if(p&&d>120000)p.classList.remove('vivo')});
 var r=Math.max(0,30-Math.floor((n-t0)/1000)),c=document.getElementById('recarga');if(c)c.textContent='atualiza em '+r+' s';if(r===0&&!foi){foi=true;location.reload()}}
-tique();setInterval(tique,1000)})()`
+tique();setInterval(tique,1000);
+var b=document.getElementById('modo');if(b)b.addEventListener('click',function(){var h=document.documentElement,tec=!h.classList.contains('tecnico');h.classList.toggle('tecnico',tec);try{localStorage.setItem('painel-modo',tec?'tecnico':'simples')}catch(e){}})})()`
+/* Roda no <head>, antes de desenhar: quem escolheu o modo técnico não vê o simples piscar. */
+const SCRIPT_MODO_CEDO = `try{if(localStorage.getItem('painel-modo')==='tecnico')document.documentElement.classList.add('tecnico')}catch(e){}`
 
 /* Barra colorida "Fases por estado", com as cores e os nomes da página bonita do projeto (se houver). */
 const ROTULO = { ok: 'Concluída', and: 'Em andamento', pen: 'A fazer', blq: 'Depende de decisão' }
@@ -739,7 +761,7 @@ function barraFases(imp) {
   const ordem = ['ok', 'and', 'pen', 'blq'], cont = Object.fromEntries(ordem.map((k) => [k, imp.fases.filter((f) => f.s === k).length]))
   const fatias = ordem.filter((k) => cont[k]).map((k) => `<span class="${k}" style="flex:${cont[k]}" title="${esc(ROTULO[k])}: ${cont[k]}"></span>`).join('')
   const legenda = ordem.map((k) => `<span class="chip ${k}">${esc(ROTULO[k])}: ${cont[k]}</span>`).join(' ')
-  return `<section id="fases-estado"><h2>Fases por estado <span class="n">(${imp.fases.length} fases, da página de gráficos, ${esc(imp.fonte.split(':')[0])})</span></h2><div class="fatias">${fatias}</div><div>${legenda}</div></section>`
+  return `<section id="fases-estado"><h2>Fases por estado <span class="n">(${imp.fases.length} fases<span class="tec">, da página de gráficos, ${esc(imp.fonte.split(':')[0])}</span>)</span></h2><p class="acao simp">${cont.blq ? `Precisa de você: ${cont.blq} fase${cont.blq === 1 ? '' : 's'} ${cont.blq === 1 ? 'espera' : 'esperam'} uma decisão sua (veja “Esperando por você”).` : 'Nada para você fazer aqui.'}</p><div class="fatias">${fatias}</div><div>${legenda}</div></section>`
 }
 
 const CSS_TOPO = `
@@ -811,7 +833,96 @@ td details{border:0;padding:4px 0 0}td details summary{font-size:12px;color:var(
 pre{font-size:11px;line-height:1.4;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:6px 8px;margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto}
 #agora .tarefa{padding:4px 0 8px}
 ${CSS_ATIVIDADE}
-${CSS_TOPO}`
+${CSS_TOPO}
+html:not(.tecnico) .tec{display:none!important}html.tecnico .simp{display:none!important}
+.modo-linha{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin:-6px 0 10px;font-size:12px}
+.acao{margin:0 0 8px;font-weight:650;font-size:14px}
+#esperando-s{background:var(--andbg);border-color:transparent}#esperando-s h2{color:var(--and);font-size:18px}#agora-s h2{font-size:18px}
+#alertas-s li{border-left:4px solid var(--and);margin:6px 0;border-top:0;background:var(--bg);border-radius:0 8px 8px 0;padding:6px 10px}
+#alertas-s li.grave{border-left-color:var(--blq);background:var(--blqbg)}#alertas-s li.vazio,#alertas-s li.normal{border-left-color:var(--ok);background:var(--okbg)}
+#agora-s li.tarefa.parado{background:var(--andbg);border-radius:8px;padding:7px 10px;margin:4px 0;border-top:0}`
+
+/* ---------------- modo simples (o padrão) ---------------- */
+/* A página traz as duas versões: o que tem class="simp" aparece no modo simples e o que tem
+   class="tec" só no modo técnico (botão "Detalhes técnicos"; a escolha fica no navegador). */
+const sEsc = (t) => esc(simplificar(t))
+const acao = (txt) => `<p class="acao">${esc(txt)}</p>`
+// Textos das sessões do Claude (atividade.mjs) com as palavras do modo simples.
+const htmlSimples = (h) => String(h).replace(/, lidas dos ganchos/g, '').replace(/\bsubagentes\b/g, 'ajudantes do Claude').replace(/\bsubagente\b/g, 'ajudante do Claude')
+  .replace(/Push\/PR\/merge (feito|tentado) fora da sessão de controle/g, (m, x) => `Envio ao GitHub ${x} fora da sessão de controle`)
+
+function trabalhandoSimples(d) {
+  const { testes, bancos, ci } = d.vivo
+  const lista = estadoTarefas(d)
+  const nAtivas = lista.filter((x) => !x.parado).length, nParadas = lista.length - nAtivas
+  const itens = lista.map(({ t, p, parado, paradoDesde }) => {
+    const prog = p && !p.invalido
+      ? `<div class="barra prog"><span style="width:${Math.round((p.n / p.total) * 100)}%"></span></div>
+        <div class="lin">Etapa ${p.n} de ${p.total} — ${sEsc(p.texto)}</div>` : ''
+    const oque = simplificar(String(t.oque).replace(/^\s*PARAD[OA]\s*(\([^)]*\))?\s*[—–-]\s*/i, ''))
+    return `<li class="tarefa${parado ? ' parado' : ''}"><div class="lin"><b>${esc(oque)}</b></div>
+      <div class="lin">${parado ? `<span class="chip pen">parado desde ${esc(paradoDesde)}</span>` : `<span class="chip ok">trabalhando</span> <span class="mut">${t.inicio ? `há ${desde(t.inicio, haCurto(t.inicio).replace(/^há /, ''))}` : ''}</span>`}</div>${prog}</li>`
+  }).join('')
+  const nTestes = (testes.erro ? 0 : testes.lista.length) + (ci.erro ? 0 : ci.lista.length)
+  const nBancos = bancos.erro ? 0 : bancos.lista.length
+  const resumo = `<p class="resumo"><b>${nAtivas}</b> ajudante${nAtivas === 1 ? '' : 's'} do Claude trabalhando${nParadas ? ` · <b>${nParadas}</b> parado${nParadas === 1 ? '' : 's'}` : ''} · testes automáticos: <b>${nTestes}</b> rodando</p>`
+  return `<section id="agora-s" class="simp"><h2>Trabalhando agora</h2>${acao('Nada para você fazer aqui.')}${resumo}
+${htmlSimples(blocoSessoes(d.atividade, { comProjeto: false }))}
+<h3>Tarefas</h3>${itens ? `<ul>${itens}</ul>` : '<p class="vazio">Nenhuma tarefa aberta agora.</p>'}
+<p class="lin mut">Testes automáticos: ${nTestes ? `${nTestes} rodando agora (neste computador ou no GitHub).` : 'nenhum rodando agora.'} Banco de teste: ${nBancos ? `${nBancos} ligado(s).` : 'nenhum ligado.'}</p></section>`
+}
+
+function esperandoSimples(v, aprov, nEsperando, numero, link) {
+  const rot = { 'decisão': 'Decisão', push: 'Enviar', merge: 'Juntar', 'robô': 'Robô' }
+  const titulo = (e) => {
+    if (e.tipo === 'push') return 'Trabalho pronto para enviar ao GitHub'
+    if (e.tipo === 'merge') return simplificar(e.titulo.replace(/^PR (\d+) pronto para juntar à main$/, 'Entrega $1 pronta para entrar na versão oficial'))
+    return simplificar(e.titulo)
+  }
+  const texto = (e) => {
+    if (e.tipo === 'push') return `Último trabalho: “${frasePronto(/Último: “(.*)”\.?$/.exec(e.texto)?.[1] || '')}”.`
+    if (e.tipo === 'merge') return `${frasePronto(/^“(.*)”/.exec(e.texto)?.[1] || e.texto)}. Testes aprovados e sem conflito.`
+    return simplificar(e.texto)
+  }
+  const resposta = (e) => e.tipo === 'push' ? 'OK para enviar, ou “ainda não”' : e.tipo === 'merge' ? 'OK para juntar, ou “ainda não”' : simplificar(e.resposta)
+  const itens = aprov.map(htmlSimples).join('') + v.esperando.map((e) => `
+    <li class="esp"><span class="chip ${e.classe || (e.tipo === 'decisão' ? 'and' : 'ac')}">${rot[e.tipo]}</span>
+      <div><b>${esc(titulo(e))}</b>${texto(e) ? ` — ${esc(texto(e))}` : ''}${link(e.url, 'ver')}
+      ${e.parada != null ? `<div class="resp"><span class="idade${e.parada >= 7 ? ' velha' : ''}">esperando há ${e.parada} dia${e.parada === 1 ? '' : 's'}</span>${e.trava.length ? ` · segura: ${sEsc(e.trava.join(', '))}` : ''}</div>` : ''}
+      ${e.resposta && e.resposta !== 'sua decisão' ? `<div class="resp">O que responder: <b>${esc(resposta(e))}</b></div>` : ''}</div></li>`).join('')
+  const emTeste = v.emTeste.length ? `<h3>Ainda em teste — não precisa fazer nada</h3><ul>${v.emTeste.map((x) => `<li class="esp"><span class="chip pen">em teste</span><div>${esc(frasePronto(x.assunto) || 'Trabalho em andamento')}. <span class="mut">Trabalho salvo só neste computador; vai virar pedido de envio quando os testes terminarem.</span></div></li>`).join('')}</ul>` : ''
+  return `<section id="esperando-s" class="simp"><h2>${numero}. Esperando por você <span class="n">(${nEsperando})</span></h2>${acao(fraseAcao(nEsperando))}
+<ul>${itens || '<li class="vazio">Nada esperando por você agora.</li>'}</ul>${emTeste}</section>`
+}
+
+function alertasSimples(v, alertasSessoes, nAlertas, link) {
+  const itens = alertasSessoes.map(htmlSimples).join('') + v.alertas.map((a) => `<li class="${a.grave ? 'grave' : 'leve'}"><b>${sEsc(a.titulo)}</b> — ${sEsc(a.texto)}${link(a.url, 'ver')}</li>`).join('')
+    + v.emTrabalho.map((a) => `<li class="normal"><b>${sEsc(a.titulo)}</b> — ${sEsc(a.texto)}</li>`).join('')
+  return `<section id="alertas-s" class="simp"><h2>2. Alertas <span class="n">(${nAlertas})</span></h2>${acao(nAlertas ? `Precisa de você: ${nAlertas} alerta${nAlertas === 1 ? '' : 's'} para olhar.` : 'Nada para você fazer aqui.')}
+<ul>${itens || '<li class="vazio">Nenhum alerta.</li>'}</ul></section>`
+}
+
+function andamentoSimples(v, numero) {
+  const itens = v.andamento.map((a) => {
+    const principal = a.branch === REF().replace(/^origin\//, '') || a.branch === 'main'
+    const nome = principal ? 'Pasta principal (versão oficial)' : a.nome
+    const fazendo = principal ? '' : frasePronto(a.fazendo.replace(/^\(começou da main; último commit da main: .*\)$/, 'acabou de começar'))
+    const sit = principal && a.situacao.length === 1 && /^limpa/.test(a.situacao[0][1]) ? [['ok', 'em dia com o GitHub']] : a.situacao
+    return `<li${a.ordem ? ' class="mut"' : ''}><b>${esc(nome)}</b>${fazendo ? ` — ${esc(fazendo)}` : ''}<div>${sit.map(([c, t]) => `<span class="chip ${c}">${esc(situacaoSimples(t))}</span>`).join(' ')}${a.quando ? ` <span class="mut">· mexido ${ha(a.quando)}</span>` : ''}</div></li>`
+  }).join('')
+  return `<section class="simp"><h2>${numero}. Em andamento <span class="n">(uma linha por mesa de trabalho)</span></h2>${acao('Nada para você fazer aqui.')}<ul>${itens || '<li class="vazio">Nenhuma mesa de trabalho aberta.</li>'}</ul></section>`
+}
+
+function prontoSimples(d, v, numero, link) {
+  if (d.prs.erro) return `<section class="simp"><h2>${numero}. Pronto</h2><p class="nota aviso">O GitHub não respondeu agora; a lista volta na próxima atualização.</p></section>`
+  if (d.prs.semGithub) return ''
+  const normais = v.prontoPRs.filter((p) => !ehAtualizacaoAutomatica(p.titulo))
+  const auto = v.prontoPRs.length - normais.length
+  const itens = normais.map((p) => `<li><span class="quando">${data(p.quando)}</span> ${esc(frasePronto(p.titulo))}${link(p.url, 'ver')}</li>`).join('')
+    + (auto ? `<li><span class="quando"></span> ${auto} atualização${auto === 1 ? '' : 'ões'} automática${auto === 1 ? '' : 's'} de segurança</li>` : '')
+  return `<section class="simp"><h2>${numero}. Pronto <span class="n">(entrou na versão oficial nos últimos ${DIAS_PRONTO} dias)</span></h2>${acao('Nada para você fazer aqui.')}
+<ul>${itens || '<li class="vazio">Nada novo nesse período.</li>'}</ul></section>`
+}
 
 function html(d, v, geradoEm, opc = {}) {
   opc = { servidor: false, ...opc }
@@ -835,6 +946,7 @@ function html(d, v, geradoEm, opc = {}) {
     : `<p class="nota">Decisões lidas de ${esc(d.controle.fonte)}.</p>`)
     + (imp.vazio ? '' : imp.erroDecisoes ? `<p class="nota aviso">Não deu para ler as decisões da página do painel de implantação (${esc(imp.erroDecisoes)}).</p>`
       : `<p class="nota">E ${imp.decisoes.length} decisões de ${esc(imp.fonte)} (lista DECISOES), da mais antiga para a mais nova.</p>`)
+  const emTesteTec = v.emTeste.length ? `<h3>Ainda em teste (não é pedido de push: a tarefa está aberta ou o commit é “wip”)</h3><ul>${v.emTeste.map((x) => `<li class="esp"><span class="chip pen">em teste</span><div><b>${x.naoEnviados} commit(s) em ${esc(x.branch)}</b> — Pasta ${esc(x.pasta)}. Último: “${esc(x.assunto)}”.</div></li>`).join('')}</ul>` : ''
   const decididoNota = v.jaDecidido.length
     ? `<p class="nota">Já decidido (não pendente): ${v.jaDecidido.map((j) => `${esc(j.alvo)} — ${esc(j.motivo)}`).join('; ')}.</p>` : ''
   const alertasSessoes = itensAlerta(d.atividade, { comProjeto: false })
@@ -867,8 +979,10 @@ function html(d, v, geradoEm, opc = {}) {
 <title>${esc(Pj.nome)} — o que fazer agora</title>
 <meta name="gerado-por" content="painel/gerar_painel.mjs — não edite: este arquivo é refeito a cada abertura">
 <style>${CSS}</style>
+<script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT_MODO_CEDO}</script>
 <noscript><meta http-equiv="refresh" content="30"></noscript></head><body>
 ${opc.servidor ? barraTopo(opc.projetos, Pj, 'agora', v.roboGeral, linhaEstado) : `<div class="linha-topo"><span></span>${linhaEstado}</div>`}
+<div class="modo-linha"><span class="simp mut">Modo simples</span><span class="tec mut">Modo técnico</span><button id="modo" class="btn" type="button"><span class="simp">Detalhes técnicos</span><span class="tec">Voltar ao modo simples</span></button></div>
 ${d.prs.erro ? `<div class="aviso-topo">GitHub indisponível: ${esc(d.prs.erro)}. PRs, CI e conflitos com a main não estão nesta tela. Nada antigo foi mostrado no lugar.</div>` : ''}
 ${d.prs.semGithub ? '<p class="nota aviso" style="margin:0 0 12px">Este projeto não tem “github” no projetos.json: PRs e CI não aparecem.</p>' : ''}
 ${particular(Pj) ? `<p class="nota aviso" style="margin:0 0 12px">${esc(Pj.github ? `${NOTA_PARTICULAR} (${Pj.github})` : 'A pasta local é particular e não é comparada com o GitHub.')} ${esc(TXT_SEM_BUSCA[0].toUpperCase() + TXT_SEM_BUSCA.slice(1))}.</p>` : ''}
@@ -876,29 +990,34 @@ ${d.wt.erro ? `<div class="aviso-topo">Não consegui ler as pastas de trabalho d
 
 ${barraFases(imp)}
 
+${trabalhandoSimples(d)}
 ${trabalhando}
 
-<section id="esperando"><h2>1. Esperando por você <span class="n">(${nEsperando})</span></h2><ul>${esperando}</ul>${controleNota}${decididoNota}</section>
+${esperandoSimples(v, aprov, nEsperando, 1, link)}
+<section id="esperando" class="tec"><h2>1. Esperando por você <span class="n">(${nEsperando})</span></h2><ul>${esperando}</ul>${emTesteTec}${controleNota}${decididoNota}</section>
 
-<section id="alertas"><h2>2. Alertas <span class="n">(${nAlertas})</span></h2><ul>${alertas}${emTrabalho}</ul></section>
+${alertasSimples(v, alertasSessoes, nAlertas, link)}
+<section id="alertas" class="tec"><h2>2. Alertas <span class="n">(${nAlertas})</span></h2><ul>${alertas}${emTrabalho}</ul></section>
 
 ${secaoFilaRobo(v.robo, '3. Painel Robô (serviço separado) — tarefas deste projeto', NOTA_ROBO_PROJETO)}
 
-<section><h2>${num(3)}. Em andamento <span class="n">(uma linha por pasta de trabalho)</span></h2>
+${andamentoSimples(v, num(3))}
+<section class="tec"><h2>${num(3)}. Em andamento <span class="n">(uma linha por pasta de trabalho)</span></h2>
 <div class="rolar"><table><thead><tr><th>Pasta</th><th>Branch</th><th>O que está fazendo</th><th>Situação</th></tr></thead><tbody>${andamento}</tbody></table></div></section>
 
-<section><h2>${num(4)}. Pronto <span class="n">(entrou na ${esc(REF())} nos últimos ${DIAS_PRONTO} dias)</span></h2>
+${prontoSimples(d, v, num(4), link)}
+<section class="tec"><h2>${num(4)}. Pronto <span class="n">(entrou na ${esc(REF())} nos últimos ${DIAS_PRONTO} dias)</span></h2>
 ${d.prs.erro ? '<p class="nota aviso">PRs juntados: indisponível (GitHub fora).</p>' : d.prs.semGithub ? '' : `${particular(Pj) ? `<p class="nota">PRs juntados na main do repositório público (${esc(Pj.github)}), não na pasta local:</p>` : ''}<ul>${pronto || '<li class="vazio">Nenhum PR juntado nesse período.</li>'}</ul>`}
 <details><summary>Commits da ${esc(REF())} nesse período (${d.main.commits.length})</summary><ul>${commits}</ul></details>
 <p class="nota">${esc(fetchTxt)} ${esc(fetchNota)}</p></section>
 
-<section><h2>${num(5)}. Fases do plano <span class="n">${d.plano.fonte ? `(de ${esc(d.plano.fonte)})` : ''}</span></h2>
+<section><h2>${num(5)}. Fases do plano <span class="n tec">${d.plano.fonte ? `(de ${esc(d.plano.fonte)})` : ''}</span></h2><p class="acao simp">Nada para você fazer aqui.</p>
 ${d.plano.vazio ? '<p class="nota">Este projeto não tem plano no projetos.json (campo “plano”).</p>'
     : d.plano.erro ? `<p class="nota aviso">${esc(d.plano.erro)}</p>`
     : d.plano.fases.length ? `<details><summary>Ver as ${d.plano.fases.length} fases</summary>${fases}</details>`
     : '<p class="nota">O plano não tem fases no formato “### Fase N — título”.</p>'}</section>
 
-<p class="nota" style="text-align:center">Gerado por painel/gerar_painel.mjs a partir do git, do GitHub, do plano, da página de gráficos, do CONTROLE.md, dos arquivos de progresso, do Painel Robô e da atividade das sessões em ${((opc.ms || 0) / 1000).toFixed(1)} s${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? ` (git e GitHub guardados de ${dataHora(d.lidoEm)}; a leitura levou ${((opc.msComandos || 0) / 1000).toFixed(1)} s)` : ''}. Não edite: é refeito a cada abertura (o git e o GitHub ficam guardados por até ${PAGINA_MS / 1000} s e são lidos de novo depois de cada “git fetch” e pelo botão “Atualizar”). Esta página só mostra; não tem botão que execute comando.</p>
+<p class="nota tec" style="text-align:center">Gerado por painel/gerar_painel.mjs a partir do git, do GitHub, do plano, da página de gráficos, do CONTROLE.md, dos arquivos de progresso, do Painel Robô e da atividade das sessões em ${((opc.ms || 0) / 1000).toFixed(1)} s${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? ` (git e GitHub guardados de ${dataHora(d.lidoEm)}; a leitura levou ${((opc.msComandos || 0) / 1000).toFixed(1)} s)` : ''}. Não edite: é refeito a cada abertura (o git e o GitHub ficam guardados por até ${PAGINA_MS / 1000} s e são lidos de novo depois de cada “git fetch” e pelo botão “Atualizar”). Esta página só mostra; não tem botão que execute comando.</p>
 <script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT}</script>
 </body></html>`
 }

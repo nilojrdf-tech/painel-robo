@@ -52,6 +52,12 @@ test('projeto com tarefas no robô: seção de serviço separado só com as dele
   assert.doesNotMatch(html, /parou no meio/)   // o "morreu" é de outra pasta: fica na aba /robo
   assert.match(html, /4\. Em andamento/)
   assert.match(html, /6\. Fases do plano/)
+  // Modo simples é o padrão; o técnico fica atrás do botão "Detalhes técnicos".
+  assert.match(html, /<button id="modo"[^>]*>.*Detalhes técnicos/)
+  assert.match(html, /html:not\(\.tecnico\) \.tec\{display:none!important\}/)
+  assert.match(html, /<section id="esperando-s" class="simp">/)
+  assert.match(html, /<section id="esperando" class="tec">/)
+  assert.match(html, /<p class="nota tec" style="text-align:center">Gerado por/)
 })
 
 test('projeto sem tarefas no robô: a seção some e a numeração se ajusta', async () => {
