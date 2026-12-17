@@ -73,7 +73,20 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 | **v2: robô na nuvem** | Tarefas disparadas por issue com etiqueta nas GitHub Actions (`claude-code-action`), com a branch principal protegida, aprovação pelo celular e modelo escolhido pela etiqueta | planejado |
 | **v3: escopo no CI** | Check que reprova o PR se ele alterar arquivos fora do escopo declarado na issue; o robô local passa a criar as issues a partir da fila | planejado |
 | **v4: servidor próprio** | Opcional: rodar em VPS, com o painel acessível só por VPN (por exemplo, Tailscale) | só se precisar |
+| **Botão de tema** | Escolha de tema no painel: claro, escuro ou automático (ver a Fase 1 abaixo) | planejado; vem antes do front moderno |
 | **v5: front moderno (última etapa)** | O motor vira uma API local que só lê; tela nova e moderna, aprovada em desenho antes de construir; abre em menos de 2 segundos | desenho das telas aprovado em 17/12/2026; falta a API (etapa 2) e construir |
+
+### Fase 1 — Botão de tema no painel (claro / escuro / automático): planejada
+
+Hoje o painel já tem tema escuro, mas ele só segue o tema do computador. A tarefa põe um botão para escolher. Não começou. Vem depois da correção do topo e das tarefas já em andamento, e antes do front moderno.
+
+1. Botão pequeno, só com ícone (sol / lua / automático), na barra de cima, à direita, junto de "O que fazer agora", "Gráficos" e "Robô".
+2. Três opções: Claro, Escuro e Automático (segue o computador). O padrão continua Automático.
+3. A escolha fica guardada naquele navegador e vale para todas as páginas e todos os projetos do painel.
+4. Os logos acompanham o tema (versão escura do logo do PainelRobô e dos projetos, quando existir), como já acontece no automático.
+5. Usa as cores claras e escuras da identidade (`painel/marca/IDENTIDADE.md`).
+
+**Saída:** funciona nas páginas dos projetos e na de gráficos, em tela larga e no celular; o verificador e os testes passam; prints dos três modos em `local/prints/`.
 
 ## 8. Fora do escopo
 
