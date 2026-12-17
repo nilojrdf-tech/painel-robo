@@ -117,6 +117,20 @@ A fila fica em `local/robo/FILA_ATUAL.md` (dá para editar pela tela):
 - Prioridade: `CRITICA` > `ALTA` > `MEDIA` > `NORMAL` > `BAIXA`; no empate, vale a ordem da fila.
 - `Pasta:` é uma pasta de trabalho (de preferência uma `git worktree`) numa branch própria, fora da main,
   dentro da `pastaBase`.
+- **Robô dentro dos projetos (recomendado):** com `projetos` no `config.json` do robô, cada projeto tem a
+  sua pasta de trabalho e a sua pasta de progresso:
+
+  ```json
+  "projetos": {
+    "loja": { "trabalho": "C:/projetos/loja/.trabalho", "progresso": "C:/projetos/loja/local/progresso" }
+  }
+  ```
+
+  A tarefa diz `Projeto: loja | Pasta: carrinho` e o robô trabalha em `C:/projetos/loja/.trabalho/carrinho`.
+  Ele recusa tarefa sem `Projeto:`, projeto que não está na lista, nome de pasta com barra ou `..` e
+  atalhos (junção ou link) que apontam para fora do `.trabalho`. O progresso ("etapa N de 3 | ...") vai
+  para a pasta `progresso` do projeto, que é a mesma que o painel lê. Sem `projetos`, vale o modo antigo
+  (pastas direto na `pastaBase`).
 - Opcionais: `Escopo:` (caminhos que podem mudar), `MaxArquivos: N`, `Merge: main`, `Permite: caminho`.
 
 Na tela do robô: **Ativar / Pausar**, criar e reordenar tarefas, ver a prontidão de cada uma, **revisar o
@@ -124,7 +138,7 @@ diff** e *devolver com um ajuste*, e aprovar as **lições** que o robô propõe
 aprovar). Quando o commit de uma tarefa aparece na branch principal, ela é concluída sozinha e libera as
 que dependiam dela. Para ver a ordem sem executar nada: `npm run simular`.
 
-Campos do `config.json` do robô: veja `robo/config.mjs` (todos têm padrão). Os principais: `pastaBase`,
+Campos do `config.json` do robô: veja `robo/config.mjs` (todos têm padrão). Os principais: `pastaBase`, `projetos`,
 `porta`, `tolerancias` (por prioridade: `minutos`, `maxArquivos`, `rodadasVigia`, `maxTurnos`),
 `maxAguardandoHumano` (limite de tarefas esperando revisão), `exigencias`, `instrucoesProjeto`,
 `permitirEnvio`, `somenteTela` (só mostra, não executa nada) e `detectarMergeMinutos`.

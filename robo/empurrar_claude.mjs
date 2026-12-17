@@ -16,7 +16,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  FILA_PADRAO, PASTA_ESTADO, ARQ_STATUS, ARQ_PAUSAR, PASTA_DIARIO, PASTA_PROGRESSO, RAIZ_ROBO, PASTA_DADOS,
+  FILA_PADRAO, PASTA_ESTADO, ARQ_STATUS, ARQ_PAUSAR, PASTA_DIARIO, pastaProgressoDe, RAIZ_ROBO, PASTA_DADOS,
   CONFIG, lerFila, marcar, avaliar, caminhoPasta, git, lerVigia, lerStatusRobo, processoVivo, toleranciaDe,
 } from "./escalonador.mjs";
 import { dentroDoEscopo } from "./escopo.mjs";
@@ -62,11 +62,13 @@ function gravarStatus(mudancas = {}) {
   fs.writeFileSync(ARQ_STATUS, JSON.stringify(status, null, 2));
 }
 
+// Progresso na pasta de progresso do PROJETO da tarefa (o painel mostra a barra); sem projeto, na geral.
 function gravarProgresso(t, etapa, texto) {
-  if (SIMULAR || !PASTA_PROGRESSO || !/^[\w.-]+$/.test(t.pasta)) return;
-  fs.mkdirSync(PASTA_PROGRESSO, { recursive: true });
+  const pasta = pastaProgressoDe(t);
+  if (SIMULAR || !pasta || !/^[\w.-]+$/.test(t.pasta)) return;
+  fs.mkdirSync(pasta, { recursive: true });
   const linha = `etapa ${etapa} de ${ETAPAS} | robô ${t.id}: ${texto}`.slice(0, 200);
-  fs.writeFileSync(path.join(PASTA_PROGRESSO, `${t.pasta}.txt`), linha + "\n");
+  fs.writeFileSync(path.join(pasta, `${t.pasta}.txt`), linha + "\n");
 }
 
 function gravarDiario(t, dados) {

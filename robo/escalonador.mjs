@@ -4,6 +4,7 @@
 //
 // Formato de cada linha da fila:
 //   - [ ] T1 | CRITICA | Area: banco | Depende: nenhuma | Pasta: meu_projeto | descrição
+//   Com "projetos" no config.json: "Projeto: <nome> | Pasta: <tarefa>" = <trabalho do projeto>/<tarefa>.
 //   Opcionais: "Permite: <arquivo>" (exceção à regra de não mexer em docs/painel),
 //              "Entrega: direto" (conclui como [x] em vez de [~]) e "(diagnóstico)" na descrição.
 // Estados: [ ] pendente | [~] commit feito, aguardando você/CI/merge | [!] travou | [x] concluída.
@@ -61,6 +62,7 @@ export function lerFila(caminho = FILA_PADRAO) {
       prioridade: (partes[1] || "NORMAL").toUpperCase(),
       area: campo("Area").toLowerCase() || "geral",
       depende: !depende || /^nenhuma$/i.test(depende) ? [] : depende.split(/[,\s]+/).filter(Boolean),
+      projeto: campo("Projeto"),
       pasta: campo("Pasta"),
       permite: campo("Permite"),
       escopo, erroEscopo,
@@ -109,6 +111,16 @@ function blocoDe(linhas, indice) {
 
 /** Pastas que podem receber tarefa: subpastas da pasta base que são checkout git. */
 export function pastasDisponiveis() {
+  const projetos = Object.entries(CONFIG.projetos || {});
+  if (projetos.length) {
+    const r = [];
+    for (const [nome, p] of projetos) {
+      let ds = [];
+      try { ds = fs.readdirSync(p.trabalho, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch {}
+      for (const n of ds) if (/^[\w.-]+$/.test(n) && !n.startsWith(".") && fs.existsSync(path.join(p.trabalho, n, ".git"))) r.push(`${nome}/${n}`);
+    }
+    return r.sort();
+  }
   let nomes = [];
   try { nomes = fs.readdirSync(BASE_PASTAS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch {}
   return nomes.filter((n) => /^[\w.-]+$/.test(n) && !n.startsWith(".") && fs.existsSync(path.join(BASE_PASTAS, n, ".git"))).sort();
@@ -132,6 +144,8 @@ export function adicionarTarefa(caminho, { prioridade, area, depende = [], pasta
   if (!PRIORIDADES.includes(prioridade)) throw new Error("prioridade inválida");
   if (!RE_AREA.test(area)) throw new Error("área: use letras minúsculas, números, - ou _ (até 30)");
   if (!pastasDisponiveis().includes(pasta)) throw new Error("pasta inválida");
+  let projeto = "";
+  if (pasta.includes("/")) [projeto, pasta] = pasta.split("/");
   if (descricao.length < 10 || descricao.length > 800) throw new Error("descrição: de 10 a 800 caracteres");
   if (/[|]/.test(descricao)) throw new Error('a descrição não pode ter o caractere "|"');
   if (permite && !RE_PERMITE.test(permite)) throw new Error("Permite: informe um caminho de arquivo simples");
@@ -140,7 +154,7 @@ export function adicionarTarefa(caminho, { prioridade, area, depende = [], pasta
   const maxArq = String(maxArquivos || "").trim();
   if (maxArq && !/^\d{1,3}$/.test(maxArq)) throw new Error("MaxArquivos: número de 1 a 999");
   const id = proximoId(tarefas);
-  const campos = [id, prioridade, `Area: ${area}`, `Depende: ${depende.length ? depende.join(", ") : "nenhuma"}`, `Pasta: ${pasta}`];
+  const campos = [id, prioridade, `Area: ${area}`, `Depende: ${depende.length ? depende.join(", ") : "nenhuma"}`, ...(projeto ? [`Projeto: ${projeto}`] : []), `Pasta: ${pasta}`];
   if (permite) campos.push(`Permite: ${permite}`);
   if (padroes.length) campos.push(`Escopo: ${padroes.join(", ")}`);
   if (maxArq && Number(maxArq) > 0) campos.push(`MaxArquivos: ${Number(maxArq)}`);
@@ -159,7 +173,7 @@ export function impedeLiberar(t) {
   const ultNota = t.anotacoes.find((a) => a.tipo === "NOTA");
   if (ultNota && /^enviada/.test(ultNota.texto)) return null;
   const nota = t.anotacoes.find((a) => a.tipo === "NOTA" && /^commit [0-9a-f]{7,}/.test(a.texto));
-  if (nota && t.pasta && /^[\w.-]+$/.test(t.pasta) && fs.existsSync(caminhoPasta(t))) {
+  if (nota && pastaExiste(t)) {
     const hash = nota.texto.split(" ")[1];
     const r = spawnSync("git", ["merge-base", "--is-ancestor", hash, CONFIG.branchPrincipal], { cwd: caminhoPasta(t), windowsHide: true });
     if (r.status === 0) return null;
@@ -176,7 +190,7 @@ export function detectarMerges(caminho = FILA_PADRAO) {
   const liberadas = [];
   const buscadas = new Set();
   for (const t of tarefas.filter((x) => x.status === "~")) {
-    if (!t.pasta || !/^[\w.-]+$/.test(t.pasta) || !fs.existsSync(caminhoPasta(t))) continue;
+    if (!pastaExiste(t)) continue;
     const dir = caminhoPasta(t);
     if (!buscadas.has(dir)) {
       spawnSync("git", ["fetch", "-q", "origin"], { cwd: dir, timeout: 60000, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
@@ -219,14 +233,44 @@ export function moverTarefa(caminho, id, direcao) {
   fs.writeFileSync(caminho, novo.join("\n"));
 }
 
-export const caminhoPasta = (t) => path.join(BASE_PASTAS, t.pasta);
+/**
+ * Onde a tarefa trabalha: { dir } ou { erro }. Com "projetos" no config.json, só dentro do <trabalho> do
+ * projeto da tarefa ("Projeto:"); sem projetos, na pastaBase (modo antigo). O nome da pasta é uma palavra
+ * simples (sem barra, sem ".."), e o caminho real (junções e links resolvidos) precisa ficar dentro do <trabalho>.
+ */
+export function pastaDaTarefa(t) {
+  if (!t.pasta) return { erro: "sem campo Pasta" };
+  if (!/^[\w.-]+$/.test(t.pasta) || t.pasta.startsWith(".")) return { erro: `nome de pasta inválido: ${t.pasta} (use só o nome da pasta dentro do .trabalho)` };
+  const nomes = Object.keys(CONFIG.projetos || {});
+  if (!t.projeto) {
+    if (nomes.length) return { erro: `falta "Projeto:" na tarefa: o robô só trabalha no .trabalho de um projeto (${nomes.join(", ")})` };
+    return { dir: path.join(BASE_PASTAS, t.pasta) };
+  }
+  const p = CONFIG.projetos[t.projeto];
+  if (!p) return { erro: `projeto ${t.projeto} não está em "projetos" do config.json do robô` };
+  const dir = path.join(p.trabalho, t.pasta);
+  if (fs.existsSync(dir)) {
+    let real, base;
+    try { real = fs.realpathSync(dir); base = fs.realpathSync(p.trabalho); } catch { return { erro: `não consegui conferir a pasta ${t.pasta}` }; }
+    const rel = path.relative(base, real);
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return { erro: `pasta ${t.pasta} está fora do .trabalho do projeto ${t.projeto}` };
+  }
+  return { dir };
+}
+export const caminhoPasta = (t) => pastaDaTarefa(t).dir || null;
+const pastaExiste = (t) => { const d = caminhoPasta(t); return !!d && fs.existsSync(d); };
+
+/** Pasta de progresso da tarefa: a do projeto dela; sem projeto, a geral (pastaProgresso). */
+export function pastaProgressoDe(t) {
+  return (t.projeto && CONFIG.projetos?.[t.projeto]?.progresso) || PASTA_PROGRESSO || null;
+}
 
 /* ---------- revisão de tarefa [~] (diff, devolver, enviar) ---------- */
 const LIMITE_DIFF = 250_000;
 
 /** Tudo o que a tela precisa para revisar uma tarefa [~]: branch, o que vai subir, diff e diário. */
 export function dadosRevisao(t, diario = null) {
-  const imp = !t.pasta || !/^[\w.-]+$/.test(t.pasta) || !fs.existsSync(caminhoPasta(t)) ? `pasta ${t.pasta || "?"} não existe` : null;
+  const imp = pastaExiste(t) ? null : (pastaDaTarefa(t).erro || `pasta ${t.pasta || "?"} não existe`);
   if (imp) return { erro: imp };
   const dir = caminhoPasta(t);
   const branch = git(dir, "branch", "--show-current").out;
@@ -272,7 +316,7 @@ export function enviarTarefa(caminho, id) {
   const t = tarefas.find((x) => x.id === id);
   if (!t) throw new Error(`tarefa ${id} não existe`);
   if (t.status !== "~") throw new Error(`${id} não está em [~]`);
-  if (!t.pasta || !/^[\w.-]+$/.test(t.pasta) || !fs.existsSync(caminhoPasta(t))) throw new Error(`pasta ${t.pasta} não existe`);
+  if (!pastaExiste(t)) throw new Error(pastaDaTarefa(t).erro || `pasta ${t.pasta} não existe`);
   const dir = caminhoPasta(t);
   const branch = git(dir, "branch", "--show-current").out;
   if (!branch) throw new Error(`${t.pasta} não está numa branch`);
@@ -357,9 +401,8 @@ export function impedimentoDaPasta(t) {
 }
 
 function impedimentoBasico(t) {
-  if (!t.pasta) return "sem campo Pasta";
-  if (!/^[\w.-]+$/.test(t.pasta) || t.pasta.startsWith(".")) return `nome de pasta inválido: ${t.pasta}`;
-  const dir = caminhoPasta(t);
+  const { dir, erro } = pastaDaTarefa(t);
+  if (erro) return erro;
   if (!fs.existsSync(dir)) return `pasta ${t.pasta} não existe`;
   const branch = git(dir, "branch", "--show-current").out;
   if (!branch) return `pasta ${t.pasta} não está numa branch`;

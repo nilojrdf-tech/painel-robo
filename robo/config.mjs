@@ -55,6 +55,13 @@ export const PADRAO = {
   painelOrigens: [],
   // Pasta onde gravar "etapa N de 3 | ..." para outros painéis lerem (null = não grava).
   pastaProgresso: null,
+  // Projetos em que o robô trabalha, cada um com a SUA pasta de trabalho das tarefas e a SUA pasta de
+  // progresso (caminhos absolutos ou relativos à pasta de dados):
+  //   "projetos": { "loja": { "trabalho": "C:/projetos/loja/.trabalho", "progresso": "C:/projetos/loja/local/progresso" } }
+  // Uma tarefa diz "Projeto: loja | Pasta: carrinho" e o robô trabalha em <trabalho>/carrinho. Com algum
+  // projeto aqui, tarefa sem "Projeto:" (ou com pasta fora do <trabalho> do projeto) é recusada.
+  // Sem projetos: vale o modo antigo, pastas direto na pastaBase.
+  projetos: {},
   // Instruções do projeto acrescentadas ao prompt de cada tarefa (como provar com testes etc.).
   instrucoesProjeto: [
     "Prove o que fez rodando os testes do projeto ligados ao que você mudou, e diga quais rodou.",
@@ -69,7 +76,24 @@ export function lerConfig() {
   c.tolerancias = Object.fromEntries(Object.entries(PADRAO.tolerancias).map(([k, v]) => [k, { ...v, ...(arquivo.tolerancias?.[k] || {}) }]));
   c.pastaBase = path.resolve(AQUI, c.pastaBase);
   if (c.pastaProgresso) c.pastaProgresso = path.resolve(AQUI, c.pastaProgresso);
+  c.projetos = normalizarProjetos(arquivo.projetos);
   return c;
+}
+
+export const RE_NOME_PROJETO = /^[\p{L}\p{N}_.-]{1,40}$/u;
+
+/** { nome: { trabalho, progresso } } com caminhos absolutos; entradas inválidas ficam de fora. */
+export function normalizarProjetos(bruto) {
+  const r = {};
+  if (!bruto || typeof bruto !== "object" || Array.isArray(bruto)) return r;
+  for (const [nome, v] of Object.entries(bruto)) {
+    if (!RE_NOME_PROJETO.test(nome) || !v || typeof v.trabalho !== "string" || !v.trabalho.trim()) continue;
+    r[nome] = {
+      trabalho: path.resolve(AQUI, v.trabalho.trim()),
+      progresso: typeof v.progresso === "string" && v.progresso.trim() ? path.resolve(AQUI, v.progresso.trim()) : null,
+    };
+  }
+  return r;
 }
 
 export const CONFIG = lerConfig();

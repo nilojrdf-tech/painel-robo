@@ -6,6 +6,12 @@
   "maxCiclos": 6,
   "maxTurnos": 40,
   "pastaProgresso": null,
+  "projetos": {
+    "exemplo": {
+      "trabalho": "C:/caminho/do/projeto/.trabalho",
+      "progresso": "C:/caminho/do/projeto/local/progresso"
+    }
+  },
   "instrucoesProjeto": [
     "Prove o que fez rodando os testes do projeto ligados ao que você mudou, e diga quais rodou."
   ],
