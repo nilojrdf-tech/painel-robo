@@ -1,0 +1,81 @@
+/*
+ * A lista de projetos do seletor: local/projetos.json na raiz do PainelRobô
+ * (pasta local, fora do git; outro lugar com a variável PAINEL_PROJETOS). Lida de novo a cada pedido: acrescentar um projeto não
+ * exige reiniciar o painel. Só lê.
+ *
+ * Cada campo é conferido antes de ser usado: o apelido vira endereço (/p/<apelido>), a pasta vira
+ * "cwd" dos comandos de leitura e o "github" vira "-R dono/repo" do gh. Projeto com campo inválido
+ * não entra no seletor; o motivo aparece na visão geral.
+ */
+import { readFileSync, existsSync } from 'node:fs'
+import { join, dirname, resolve, relative, isAbsolute, extname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const aqui = dirname(fileURLToPath(import.meta.url))
+export const ARQ_PROJETOS = resolve(process.env.PAINEL_PROJETOS || join(aqui, '..', 'local', 'projetos.json'))
+export const PASTA_PAINEL = dirname(ARQ_PROJETOS)   // onde ficam os logos (logos/...)
+
+const APELIDO = /^[a-z0-9][a-z0-9-]{0,30}$/
+const REPO = /^[\w.-]+\/[\w.-]+$/
+const COR = /^#[0-9a-fA-F]{3,8}$/
+const TIPOS_LOGO = { '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' }
+
+/* Caminho de logo relativo à pasta do projetos.json, sem sair dela. */
+function logoOk(rel) {
+  if (!rel) return null
+  if (typeof rel !== 'string' || isAbsolute(rel) || !TIPOS_LOGO[extname(rel).toLowerCase()]) return undefined
+  const abs = resolve(PASTA_PAINEL, rel)
+  const r = relative(PASTA_PAINEL, abs)
+  if (!r || r.startsWith('..') || isAbsolute(r)) return undefined
+  return existsSync(abs) ? r.replace(/\\/g, '/') : undefined
+}
+
+export function lerProjetos() {
+  let bruto
+  try { bruto = JSON.parse(readFileSync(ARQ_PROJETOS, 'utf8').replace(/^\uFEFF/, '')) }
+  catch (e) { return { erro: `não consegui ler ${ARQ_PROJETOS}: ${e.message}`, lista: [], recusados: [] } }
+  const lista = [], recusados = []
+  for (const p of Array.isArray(bruto?.projetos) ? bruto.projetos : []) {
+    const nome = typeof p?.nome === 'string' ? p.nome.trim() : ''
+    const motivo = !nome ? 'sem nome'
+      : !APELIDO.test(p.apelido || '') || p.apelido === 'geral' ? `apelido inválido (“${p.apelido}”)`
+      : lista.some((x) => x.apelido === p.apelido) ? `apelido repetido (“${p.apelido}”)`
+      : typeof p.pasta !== 'string' || !isAbsolute(p.pasta) ? 'pasta precisa ser um caminho completo'
+      : p.github && !REPO.test(p.github) ? `github inválido (“${p.github}”; use dono/repositorio)`
+      : p.buscarNovidades !== undefined && typeof p.buscarNovidades !== 'boolean' ? `buscarNovidades precisa ser true ou false (“${p.buscarNovidades}”)`
+      : logoOk(p.logo) === undefined ? `logo não encontrado ou fora de ${PASTA_PAINEL} (“${p.logo}”)`
+      : logoOk(p.logoEscuro) === undefined ? `logoEscuro não encontrado ou fora de ${PASTA_PAINEL} (“${p.logoEscuro}”)`
+      : null
+    if (motivo) { recusados.push({ nome: nome || '(sem nome)', motivo }); continue }
+    const texto = (v) => (typeof v === 'string' && v.trim() ? v.trim() : '')
+    lista.push({
+      nome, apelido: p.apelido, pasta: resolve(p.pasta), github: texto(p.github),
+      controle: texto(p.controle), plano: texto(p.plano), painelBonito: texto(p.graficos || p.painelBonito).replace(/\\/g, '/'),
+      logo: logoOk(p.logo), logoEscuro: logoOk(p.logoEscuro) || logoOk(p.logo),
+      cor: COR.test(p.cor || '') ? p.cor : '#5b6778',
+      // false: pasta particular. O servidor não roda "git fetch" nela e a página não compara a pasta
+      // com o GitHub (PRs e CI do "github" são de outro repositório, o público). Padrão: true.
+      buscarNovidades: p.buscarNovidades !== false,
+    })
+  }
+  return { lista, recusados }
+}
+
+/* Projetos em que o servidor roda "git fetch origin": todos, menos os com "buscarNovidades": false. */
+export const projetosParaBuscar = (lista) => lista.filter((p) => p.buscarNovidades !== false)
+
+/* Os arquivos de logo que podem ser servidos em /logos/...: só os citados no projetos.json. */
+export function arquivoLogo(rel) {
+  const { lista } = lerProjetos()
+  if (!lista.some((p) => p.logo === rel || p.logoEscuro === rel)) return null
+  return { abs: resolve(PASTA_PAINEL, rel), tipo: TIPOS_LOGO[extname(rel).toLowerCase()] }
+}
+
+/* Caminho "rel" de um arquivo dentro da pasta do projeto (para ler da origin/main), ou null. */
+export function relativoAoProjeto(projeto, caminho) {
+  if (!caminho) return null
+  const abs = isAbsolute(caminho) ? resolve(caminho) : resolve(projeto.pasta, caminho)
+  const r = relative(projeto.pasta, abs)
+  return !r || r.startsWith('..') || isAbsolute(r) ? null : r.replace(/\\/g, '/')
+}
+export const absolutoNoProjeto = (projeto, caminho) => (!caminho ? null : isAbsolute(caminho) ? resolve(caminho) : resolve(projeto.pasta, caminho))

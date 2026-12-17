@@ -1,0 +1,25 @@
+name: verificar
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Dados pessoais (termos do segredo TERMOS_PROIBIDOS + padrões genéricos + histórico)
+        env:
+          TERMOS_PROIBIDOS: ${{ secrets.TERMOS_PROIBIDOS }}
+        run: node ferramentas/verificar.mjs --tudo --sem-gitleaks
+      - name: Segredos (gitleaks, código e histórico)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest git /repo --no-banner --redact
+      - name: Testes
+        run: npm test

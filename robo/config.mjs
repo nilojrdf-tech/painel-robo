@@ -9,8 +9,8 @@ const AQUI = PASTA_DADOS;
 
 export const PADRAO = {
   // Pasta onde ficam as pastas de trabalho citadas no campo "Pasta:" da fila. Relativa à pasta de dados:
-  // com os dados em <código>/dados, "../.." é a pasta que contém a pasta do robô (o robô ao lado dos projetos).
-  pastaBase: "../..",
+  // com os dados em <PainelRobô>/local/robo, "../../.." é a pasta que contém o PainelRobô (ao lado dos projetos).
+  pastaBase: "../../..",
   // Tela do robô (só escuta em 127.0.0.1).
   porta: 8770,
   // Modo automático: de quanto em quanto tempo olha a fila (também reage na hora quando a fila muda).

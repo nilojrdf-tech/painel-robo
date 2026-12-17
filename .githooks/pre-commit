@@ -1,0 +1,3 @@
+#!/bin/sh
+# Verificador de dados pessoais antes de cada commit (ligado por: git config core.hooksPath .githooks).
+exec node "$(git rev-parse --show-toplevel)/ferramentas/verificar.mjs" --staged

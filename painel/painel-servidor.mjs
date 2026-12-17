@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+/*
+ * PainelRobô: o painel de vários projetos (lista no projetos.json, fora do git;
+ * veja projetos.mjs).
+ * Todas as páginas são geradas de novo a cada abertura (nunca ficam velhas):
+ *   "/" (ou "/painel")             visão geral: um cartão por projeto e o robô. Recarrega a cada 30 s.
+ *   "/p/<apelido>"                  o painel ÚTIL do projeto: o que fazer agora. Recarrega a cada 30 s.
+ *   "/p/<apelido>/graficos"         a página de GRÁFICOS do projeto (campo "graficos"; "painelBonito" e
+ *                                   "/implantacao" são nomes antigos que continuam valendo); pergunta
+ *                                   a cada 30 s em ".../implantacao/versao" se mudou e só então recarrega.
+ *   "/robo"                         a aba do robô: estado e fila lidos dos arquivos do robô, e a tela do
+ *                                   app do robô num iframe quando o robô aceita esta origem.
+ *   "/logo/<arquivo>"               os logos citados no projetos.json (só esses).
+ *   "/implantacao"                  atalho: leva aos gráficos do primeiro projeto que tem página bonita.
+ *
+ *   $env:PAINEL_PORTA=8777; node painel/painel-servidor.mjs     (sem PAINEL_PORTA, a porta é 8765)
+ *
+ * Segurança: só escuta em 127.0.0.1, confere o cabeçalho Host (403 se for outro), só aceita GET nas
+ * rotas acima (o resto: 404), CSP com nonce em todo script, sem biblioteca nova (Node 18+). Endereço,
+ * parâmetros e corpo do pedido não viram parâmetro de comando: o apelido só escolhe um projeto da lista.
+ * Todo comando passa por leitura.mjs (só leitura). O único que escreve em .git é "git fetch origin
+ * --quiet" (só baixa), que este servidor roda a cada 5 min em cada projeto do projetos.json.
+ */
+import http from 'node:http'
+import { randomBytes } from 'node:crypto'
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { gerarPainel, paginaGeral, paginaRobo, buscarOrigem } from './gerar_painel.mjs'
+import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
+import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
+
+const aqui = dirname(fileURLToPath(import.meta.url))
+const PORTA = Number(process.env.PAINEL_PORTA || 8765)
+const ORIGEM = `http://127.0.0.1:${PORTA}`
+const FETCH_MS = 5 * 60_000
+const hostOk = (h) => h === `127.0.0.1:${PORTA}` || h === `localhost:${PORTA}`
+const BASE = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
+const csp = (nonce, extra = '') => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'${extra}`
+
+function texto(res, codigo, t) { res.writeHead(codigo, { ...BASE, 'content-type': 'text/plain; charset=utf-8' }); res.end(t) }
+function pagina(res, html, cabecalho) { res.writeHead(200, { ...BASE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': cabecalho }); res.end(html) }
+
+http.createServer(async (req, res) => {
+  if (!hostOk(req.headers.host)) return texto(res, 403, 'host não permitido')
+  let rota
+  try { rota = decodeURIComponent(new URL(req.url, 'http://x').pathname) } catch { rota = null }
+  if (req.method !== 'GET' || !rota) return texto(res, 404, 'não encontrado')
+  const { lista } = lerProjetos()
+  try {
+    if (rota === '/' || rota === '/painel') {
+      const nonce = randomBytes(16).toString('base64')
+      return pagina(res, await paginaGeral({ nonce, arquivo: ARQ_PROJETOS }), csp(nonce, "; connect-src 'none'"))
+    }
+    if (rota === '/robo') {
+      const { html, porta } = await paginaRobo({ projetos: lista, origem: ORIGEM })
+      return pagina(res, html, `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; frame-src http://127.0.0.1:${porta}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`)
+    }
+    if (rota.startsWith('/logo/')) {
+      const l = arquivoLogo(rota.slice('/logo/'.length))
+      if (!l) return texto(res, 404, 'não encontrado')
+      res.writeHead(200, { 'cache-control': 'max-age=300', 'x-content-type-options': 'nosniff', 'content-type': l.tipo,
+        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:" })
+      return res.end(readFileSync(l.abs))
+    }
+    if (rota === '/implantacao' || rota === '/graficos') {
+      const p = lista.find((x) => x.painelBonito)
+      if (!p) return texto(res, 404, 'nenhum projeto tem página de gráficos')
+      res.writeHead(302, { ...BASE, location: `/p/${p.apelido}/graficos` }); return res.end()
+    }
+    const m = /^\/p\/([a-z0-9-]+)(\/(?:graficos|implantacao)(\/versao)?)?\/?$/.exec(rota)
+    const projeto = m && lista.find((p) => p.apelido === m[1])
+    if (!projeto) return texto(res, 404, 'não encontrado')
+    if (m[3]) return texto(res, 200, await versaoImplantacao(projeto))
+    if (m[2]) {
+      if (!projeto.painelBonito) return texto(res, 404, `${projeto.nome} não tem página de gráficos no projetos.json`)
+      const nonce = randomBytes(16).toString('base64')
+      return pagina(res, await paginaImplantacao(projeto, nonce), csp(nonce, "; connect-src 'self'"))
+    }
+    const nonce = randomBytes(16).toString('base64')
+    const { html } = await gerarPainel(projeto, { nonce, servidor: true, projetos: lista })
+    try { mkdirSync(join(aqui, 'saida'), { recursive: true }); writeFileSync(join(aqui, 'saida', `${projeto.apelido}.html`), html) } catch { /* cópia em disco é opcional */ }
+    return pagina(res, html, csp(nonce, "; connect-src 'none'"))
+  } catch (e) {
+    return texto(res, 500, 'Não consegui montar a página: ' + e.message)
+  }
+}).listen(PORTA, '127.0.0.1', () => {
+  console.log(`PainelRobô em ${ORIGEM}/  (Ctrl+C para desligar)`)
+  // git fetch a cada 5 min em cada projeto do projetos.json (lido de novo a cada rodada), um por vez.
+  // Projetos com "buscarNovidades": false (pasta particular) ficam de fora.
+  const rodada = async () => { for (const p of projetosParaBuscar(lerProjetos().lista)) await buscarOrigem(p) }
+  setTimeout(rodada, 5_000)
+  setInterval(rodada, FETCH_MS)
+})

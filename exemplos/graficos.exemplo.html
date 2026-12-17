@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gráficos: Loja Exemplo</title>
+<style>
+:root{--bg:#f6f8fb;--card:#fff;--tx:#1d2433;--mut:#5c6678;--ok:#1e8e5a;--and:#d9822b;--pen:#8a94a6;--blq:#d64545}
+@media(prefers-color-scheme:dark){:root{--bg:#0f131a;--card:#171c26;--tx:#e8ecf2;--mut:#9aa6b8}}
+body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+main{max-width:900px;margin:0 auto;padding:24px}
+section{background:var(--card);border-radius:12px;padding:16px 20px;margin:16px 0}
+.fase{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #8882}
+.s{font-weight:600}.ok{color:var(--ok)}.and{color:var(--and)}.pen{color:var(--pen)}.blq{color:var(--blq)}
+.mapa{display:flex;flex-wrap:wrap;gap:3px}.mapa i{width:10px;height:10px;border-radius:2px;background:var(--ok)}
+</style>
+</head>
+<body>
+<main>
+<h1>Loja Exemplo: fases</h1>
+<!--
+  Página de gráficos de EXEMPLO. O painel lê três listas, cada uma começando numa linha "const NOME = [" e
+  terminando numa linha "];". O painel NÃO executa esta página para ler: lê o texto.
+    FASES     uma fase por linha iniciada por { n:"..." — n (número ou sigla), t (título), s (estado):
+              ok = concluída, and = em andamento, pen = a fazer, blq = depende de decisão.
+    DECISOES  uma decisão por linha: t (título), frase, desde (AAAA-MM-DD) e trava (lista de fases que ela trava).
+    ENTREGAS  datas (AAAA-MM-DD); o painel troca esta lista pelas datas dos commits da branch principal.
+-->
+<section><h2>Fases</h2><div id="fases"></div></section>
+<section><h2>Decisões paradas</h2><ul id="decisoes"></ul></section>
+<section><h2>Entregas (26 semanas)</h2><div class="mapa" id="mapa"></div></section>
+</main>
+<script>
+const FASES = [
+  { n:"1", t:"Catálogo de produtos", s:"ok" },
+  { n:"2", t:"Carrinho e cupom", s:"and" },
+  { n:"3", t:"Pagamento", s:"blq" },
+  { n:"4", t:"Lançamento", s:"pen" },
+];
+const DECISOES = [
+  { t:"Meio de pagamento", frase:"Cartão e boleto, ou só cartão no começo?", desde:"2026-01-10", trava:["3"] },
+];
+const ENTREGAS = [
+  "2026-01-05",
+  "2026-01-12",
+];
+const ROTULO = { ok:"Concluída", and:"Em andamento", pen:"A fazer", blq:"Depende de decisão" };
+const el = (tag, cls, texto) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = texto; return e; };
+for (const f of FASES) { const d = el("div", "fase", ""); d.append(el("span", "", f.n + ". " + f.t), el("span", "s " + f.s, ROTULO[f.s])); document.getElementById("fases").append(d); }
+for (const x of DECISOES) document.getElementById("decisoes").append(el("li", "", x.t + ": " + x.frase + " (desde " + x.desde + ")"));
+for (const _ of ENTREGAS) document.getElementById("mapa").append(el("i", "", ""));
+</script>
+</body>
+</html>

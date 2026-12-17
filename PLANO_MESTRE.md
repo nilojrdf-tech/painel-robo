@@ -1,0 +1,86 @@
+# PainelRobô: plano mestre
+
+> Plano público do projeto. O plano pessoal de cada pessoa fica em `local/`, fora do git.
+
+## 1. O que é
+
+O PainelRobô é um conjunto local para quem trabalha com várias sessões do Claude Code em vários projetos ao mesmo tempo. Ele junta três peças:
+
+| Peça | O que faz |
+|---|---|
+| **Robô** (`robo/`) | Fila de tarefas que dispara sessões do Claude Code, uma de cada vez, com travas de escopo, tempo e quantidade de arquivos. Tem tela própria. |
+| **Painel** (`painel/`) | Central de acompanhamento de vários projetos, com seletor de projeto (logo, nome e pendências), "Esperando por você", alertas, andamento, entregas, fases e a fila do robô. |
+| **Ganchos** (`ganchos/`) | Registram a atividade de todas as sessões e subagentes do Claude Code num arquivo local, para o painel mostrar quem está fazendo o quê. |
+
+## 2. Princípios
+
+1. **A pessoa decide.** Nada sai do computador sem conferência: o robô só faz commit local, e envio, PR e merge são feitos por uma sessão de controle ou pela própria pessoa.
+2. **Uma sessão de controle por projeto.** É a única que envia ao GitHub, liga e desliga o painel e prepara as pastas das tarefas do robô.
+3. **O painel só lê.** Pode buscar novidades no GitHub (`git fetch`), mas nunca executa nada que mude um projeto (checkout, merge, push, commit, reset, clean ou apagar arquivos).
+4. **Nada pessoal no repositório.** Configuração, projetos, logos, fila, lições, logs e eventos ficam numa pasta local fora do git. No repositório vão só arquivos de exemplo.
+5. **Não reinventar o agente.** Quem executa o trabalho é o próprio Claude Code (`claude -p`, Agent SDK ou `anthropics/claude-code-action`). O robô cuida da fila e da governança.
+6. **Cada pessoa usa a própria conta do Claude.** O custo e os limites são de quem roda.
+
+## 3. Robô: governança
+
+- **Fila** em arquivo Markdown, com prioridade (CRÍTICA, ALTA, MÉDIA, NORMAL, BAIXA), área, pasta de trabalho, dependências entre tarefas e campos `Escopo:` (caminhos permitidos), `MaxArquivos:` e `Permite:`.
+- **Escopo conferido duas vezes:** durante a execução, por um gancho que bloqueia edições fora do escopo, e depois do commit, comparando o que mudou.
+- **Tolerâncias por prioridade:** tempo, arquivos, turnos e rodadas de correção. Estourou: a tarefa para, o trabalho parcial fica na pasta e sai um relatório de exceção.
+- **Limite de trabalho esperando revisão (WIP):** no máximo 3 tarefas paradas esperando a pessoa.
+- **Prontidão antes de rodar:** Claude Code disponível, pasta limpa e na branch certa, ambiente pronto, conflito previsto com a branch principal e escopo válido.
+- **Fim automático:** a tarefa termina como "esperando revisão". Quando o commit aparece na branch principal, o robô marca como concluída e libera as dependentes.
+- **Memória do projeto (lições):** o robô só **propõe** lições. Elas entram só depois de aprovadas na tela, filtradas por área, sem duplicatas, sem nada com cara de senha ou token, com teto de 40 linhas e guardadas fora do git do projeto.
+
+## 4. Painel
+
+- **Vários projetos** definidos num `projetos.json` local: nome, pasta, repositório, arquivo de controle, plano e logo. Sem logo, mostra a inicial colorida.
+- **Seletor no topo**, com "Visão geral" (todas as pendências de todos os projetos) e uma página por projeto.
+- **Blocos:** Esperando por você, Alertas, Trabalhando agora, Em andamento por pasta, Pronto, Fases do plano e Fila do robô.
+- **Decisões já tomadas** ficam numa seção "Já decidido" e deixam de aparecer como pendentes.
+- Funciona nos temas claro e escuro e no celular.
+
+## 5. Ganchos de atividade
+
+- Configurados no nível do usuário do Claude Code, valem para todas as sessões.
+- Cada evento acrescenta uma linha num arquivo local (`eventos.jsonl`): hora, evento, sessão, subagente, pasta, projeto e descrição curta.
+- **Nunca gravam** conteúdo de arquivos, texto digitado, senhas, tokens nem comandos completos. De comandos git, só o tipo (push, merge, pr create) e a branch.
+- Nunca travam a sessão: se falharem, a sessão nem percebe. Os registros são apagados depois de 30 dias.
+- **O painel mostra:**
+  - sessões esperando aprovação, no topo;
+  - alerta de duas sessões ou subagentes na mesma pasta;
+  - alerta de push, PR ou merge feito fora da sessão de controle;
+  - árvore sessão → subagentes, com tempo decorrido;
+  - "fantasmas" (sem atividade há 30 minutos ou sessão encerrada) marcados como interrompidos;
+  - "terminados hoje" recolhidos numa linha.
+
+## 6. Segurança do repositório público
+
+- **Verificador antes de cada commit** (pre-commit): roda o gitleaks e uma lista local de termos proibidos (definida por cada pessoa, fora do git). Se achar algo, bloqueia o commit.
+- O mesmo verificador roda no CI a cada push e PR.
+- Licença MIT.
+- README com aviso claro: o robô faz o Claude executar comandos sozinho; explica as travas existentes e que cada pessoa usa a própria conta.
+
+## 7. Roteiro
+
+| Versão | O que entra | Situação |
+|---|---|---|
+| **v1: unificação** | Robô, painel e ganchos num projeto só, genérico, com exemplos, verificador, README e teste do zero (alguém de fora consegue instalar só pelo README) | em andamento |
+| **v2: robô na nuvem** | Tarefas disparadas por issue com etiqueta nas GitHub Actions (`claude-code-action`), com a branch principal protegida, aprovação pelo celular e modelo escolhido pela etiqueta | planejado |
+| **v3: escopo no CI** | Check que reprova o PR se ele alterar arquivos fora do escopo declarado na issue; o robô local passa a criar as issues a partir da fila | planejado |
+| **v4: servidor próprio** | Opcional: rodar em VPS, com o painel acessível só por VPN (por exemplo, Tailscale) | só se precisar |
+| **v5: front moderno (última etapa)** | O motor vira uma API local que só lê; tela nova e moderna, aprovada em desenho antes de construir; abre em menos de 2 segundos | planejado |
+
+## 8. Fora do escopo
+
+- Juntar PRs sozinho.
+- Guardar dados reais de clientes ou credenciais no repositório.
+- Substituir a revisão humana em decisões de negócio, jurídicas ou de segurança.
+
+## 9. Ideias para depois (sem ordem)
+
+- **Andon:** a mesma falha duas vezes na mesma área para a área e chama a pessoa; indicadores de primeira passada sem retrabalho, tempo de ciclo contra espera e Pareto dos motivos de exceção.
+- **Custo visível:** ler a saída `stream-json` do Claude (linha do tempo, ferramentas, limite de uso); orçamento por tarefa e por dia com avisos em 50%, 80% e 100%.
+- **Caminho crítico:** grafo de dependências da fila, com ciclos e dependências ausentes apontados, e "o que destrava mais coisas" no topo.
+- **Revisor independente:** um segundo Claude, sem o contexto do primeiro, dá nota ao diff com uma rubrica antes da pessoa.
+- **Paralelismo seguro:** uma `git worktree` por tarefa, com várias tarefas ao mesmo tempo quando áreas e escopos não se cruzam.
+- **Para qualquer pessoa:** instalação em um comando, inicialização automática em Windows, Mac e Linux, documentação em inglês.

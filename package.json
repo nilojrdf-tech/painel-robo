@@ -1,15 +1,19 @@
 {
-  "name": "painel-robo",
-  "version": "0.1.0",
-  "description": "Robô que toca uma fila de tarefas de software com o Claude Code, uma por vez, com tela de controle local.",
+  "name": "painelrobo",
+  "version": "0.2.0",
+  "description": "PainelRobô: painel dos seus projetos + robô que toca uma fila de tarefas com o Claude Code + ganchos de atividade das sessões.",
   "license": "MIT",
   "private": true,
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "start": "node robo_app.mjs",
-    "simular": "node empurrar_claude.mjs --simular",
-    "test": "node testes/rodar_todos.mjs"
+    "start": "node iniciar.mjs",
+    "painel": "node painel/painel-servidor.mjs",
+    "robo": "node robo/robo_app.mjs",
+    "simular": "node robo/empurrar_claude.mjs --simular",
+    "test": "node robo/testes/rodar_todos.mjs && node --test painel/atividade.test.mjs painel/projetos.test.mjs ganchos/testes/registrar.test.mjs",
+    "verificar": "node ferramentas/verificar.mjs --tudo",
+    "preparar": "node ferramentas/preparar.mjs"
   }
 }

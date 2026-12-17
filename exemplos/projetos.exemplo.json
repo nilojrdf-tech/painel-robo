@@ -1,0 +1,55 @@
+{
+  "_leia": [
+    "Projetos do seletor do PainelRobô. Copie este arquivo para local/projetos.json e troque os valores.",
+    "local/ fica fora do git: nada daqui vai para o repositório.",
+    "COMO ACRESCENTAR UM PROJETO: copie um bloco da lista \"projetos\", troque os valores e salve. O painel relê o arquivo a cada atualização.",
+    "Campos de cada projeto:",
+    "  nome      — como aparece no seletor.",
+    "  apelido   — curto, letras minúsculas, números e '-': vira o endereço /p/<apelido>. 'geral' é reservado.",
+    "  pasta     — pasta do projeto (o git dele). Caminho absoluto.",
+    "  github    — 'dono/repositorio'. Pode ficar vazio.",
+    "  buscarNovidades — opcional, padrão true. false: o painel não roda git fetch nessa pasta.",
+    "  controle  — caminho do CONTROLE.md (ver exemplos/CONTROLE.exemplo.md). Pode ficar vazio.",
+    "  plano     — caminho do plano do projeto. Pode ficar vazio.",
+    "  graficos  — página de gráficos, relativa à pasta do projeto (ver exemplos/graficos.exemplo.html). Pode ficar vazio.",
+    "  logo, logoEscuro — arquivo do logo (PNG, SVG ou JPG), relativo a esta pasta (local/). Vazio: a inicial na cor abaixo.",
+    "  cor       — cor da inicial quando não há logo.",
+    "Bloco robo: código e dados do robô (padrão: robo/ e local/robo/).",
+    "Bloco atividade: pasta dos eventos dos ganchos (padrão: local/atividade/), minutos para 'sem resposta' e qual é a sessão de controle."
+  ],
+  "robo": {
+    "codigo": "",
+    "dados": ""
+  },
+  "atividade": {
+    "pasta": "",
+    "fantasmaMin": 30,
+    "controle": { "session_ids": [], "cwdPrefixos": [] }
+  },
+  "projetos": [
+    {
+      "nome": "Loja Exemplo",
+      "apelido": "loja",
+      "pasta": "C:/caminho/para/loja-exemplo",
+      "github": "",
+      "controle": "C:/caminho/para/loja-exemplo/CONTROLE.md",
+      "plano": "",
+      "graficos": "docs/graficos.html",
+      "logo": "logos/loja.svg",
+      "logoEscuro": "",
+      "cor": "#1565C0"
+    },
+    {
+      "nome": "App Exemplo",
+      "apelido": "app",
+      "pasta": "C:/caminho/para/app-exemplo",
+      "github": "",
+      "controle": "",
+      "plano": "",
+      "graficos": "",
+      "logo": "",
+      "logoEscuro": "",
+      "cor": "#2E7D32"
+    }
+  ]
+}

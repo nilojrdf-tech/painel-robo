@@ -1,0 +1,123 @@
+// Verificador de dados pessoais: roda antes de cada commit (.githooks/pre-commit) e no CI.
+//
+//   node ferramentas/verificar.mjs --staged         só o que vai entrar no commit (pre-commit)
+//   node ferramentas/verificar.mjs --tudo           todos os arquivos do repositório E o histórico (CI)
+//   opções: --sem-gitleaks (o gitleaks roda à parte, como no CI)
+//
+// Barra o commit (sai com 1) e diz o porquê quando acha:
+//   1. arquivo que nunca deve entrar: qualquer coisa em local/, fila, lições, eventos, projetos.json de verdade...;
+//   2. padrão genérico: pasta de usuário do Windows, CNPJ, CPF, e-mail (fora os anônimos e os de exemplo);
+//   3. TERMO PROIBIDO seu (nome de cliente, de projeto, caminho da sua máquina...). Os termos NÃO ficam no
+//      repositório (ele é público): vêm de local/termos-proibidos.txt (um por linha; # comenta; "=Termo" = só com as mesmas maiúsculas) e da variável
+//      TERMOS_PROIBIDOS (uma linha ou vírgula por termo; no CI, um segredo do GitHub). Maiúsculas e acentos
+//      não importam;
+//   4. segredo, pelo gitleaks (programa "gitleaks" ou a imagem Docker zricethezav/gitleaks).
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const args = new Set(process.argv.slice(2));
+const MODO = args.has("--tudo") ? "tudo" : "staged";
+
+const git = (a, opc = {}) => spawnSync("git", a, { cwd: RAIZ, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, ...opc });
+const semAcento = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+// 1. Arquivos que nunca entram (o .gitignore já os deixa de fora; isto pega o "git add -f").
+export const PROIBIDOS = [
+  /^local\//, /(^|\/)dados\//, /\.jsonl$/i, /(^|\/)eventos[^/]*\.json$/i, /(^|\/)projetos\.json$/,
+  /(^|\/)FILA_ATUAL\.md$/, /(^|\/)DESCOBERTAS\.md$/, /(^|\/)CONTROLE\.md$/, /(^|\/)PASSAGEM\.md$/,
+  /(^|\/)config\.json$/, /(^|\/)robo_settings\.json$/, /(^|\/)termos-proibidos\.txt$/, /\.env(\..*)?$/,
+];
+
+// 2. Padrões genéricos. Os "permitidos" são exemplos e endereços anônimos.
+export const PADROES = [
+  { nome: "pasta de usuário do Windows", re: /\b[A-Za-z]:[\\/]{1,2}Users[\\/]{1,2}(?![.<]|(exemplo|usuario|voce|nome|x)\b)[^\\/\s"'`]+/gi },
+  { nome: "pasta de usuário do Mac/Linux", re: /(?<![\w.])\/(Users|home)\/(?![.<]|(exemplo|usuario|voce|nome|runner|x)\b)[a-z0-9._-]+/gi },
+  { nome: "CNPJ", re: /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g },
+  { nome: "CPF", re: /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g },
+  { nome: "e-mail", re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/g,
+    permitido: (m) => /@(users\.noreply\.github\.com|github\.com|anthropic\.com|example\.(com|org)|exemplo\.(com|com\.br))$/i.test(m) },
+];
+
+// 3. Termos proibidos (fora do repositório).
+export function lerTermos(raiz = RAIZ, env = process.env) {
+  const termos = [];
+  const arq = path.join(raiz, "local", "termos-proibidos.txt");
+  if (fs.existsSync(arq)) for (const l of fs.readFileSync(arq, "utf8").split(/\r?\n/)) { const t = l.trim(); if (t && !t.startsWith("#")) termos.push(t); }
+  for (const t of String(env.TERMOS_PROIBIDOS || "").split(/[\n,]/)) if (t.trim()) termos.push(t.trim());
+  return [...new Set(termos)].filter((t) => t.length >= 3);
+}
+
+export function achados(texto, termos, onde) {
+  const r = [];
+  for (const p of PADROES)
+    for (const m of texto.matchAll(p.re)) if (!p.permitido?.(m[0])) r.push(`${onde}: ${p.nome} (${resumo(m[0])})`);
+  const plano = semAcento(texto);
+  for (const t of termos) {
+    // Palavra inteira: "lua" não barra "luar". Termo começando com "=" vale só com as mesmas
+    // maiúsculas e acentos ("=Lua" barra "Lua", mas não "lua").
+    if (t.startsWith("=")) {
+      const exato = t.slice(1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (exato && new RegExp(`(?<![\\p{L}\\p{N}])${exato}(?![\\p{L}\\p{N}])`, "u").test(texto)) r.push(`${onde}: termo proibido "${resumo(t.slice(1))}"`);
+      continue;
+    }
+    const re = new RegExp(`(?<![a-z0-9])${semAcento(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z0-9])`);
+    if (re.test(plano)) r.push(`${onde}: termo proibido "${resumo(t)}"`);
+  }
+  return r;
+}
+// Mostra só o começo: a mensagem de erro não deve espalhar o dado de novo.
+const resumo = (s) => (s.length <= 6 ? s[0] + "…" : s.slice(0, 4) + "…");
+
+function arquivosParaOlhar() {
+  if (MODO === "tudo") return git(["ls-files", "-z"]).stdout.split("\0").filter(Boolean).map((f) => ({ f, texto: () => lerSeguro(path.join(RAIZ, f)) }));
+  return git(["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"]).stdout.split("\0").filter(Boolean)
+    .map((f) => ({ f, texto: () => { const r = git(["show", `:${f}`]); return r.status === 0 ? r.stdout : ""; } }));
+}
+function lerSeguro(abs) { try { const b = fs.readFileSync(abs); return b.includes(0) ? "" : b.toString("utf8"); } catch { return ""; } }
+
+function gitleaks() {
+  const alvo = MODO === "tudo" ? ["git", "--no-banner", "--redact"] : ["git", "--pre-commit", "--staged", "--no-banner", "--redact"];
+  let r = spawnSync("gitleaks", [...alvo, RAIZ], { encoding: "utf8" });
+  if (r.error) {
+    // Sem o programa: tenta a imagem Docker oficial (só leitura).
+    r = spawnSync("docker", ["run", "--rm", "-v", `${RAIZ}:/repo:ro`, "zricethezav/gitleaks:latest", ...alvo, "/repo"], { encoding: "utf8", env: { ...process.env, MSYS_NO_PATHCONV: "1" } });
+    if (r.error || /Cannot connect|error during connect|not found/i.test(r.stderr || "")) return { ok: null, msg: "gitleaks não encontrado (instale o gitleaks ou ligue o Docker)" };
+  }
+  return { ok: r.status === 0, msg: ((r.stdout || "") + (r.stderr || "")).trim().split("\n").slice(-6).join("\n") };
+}
+
+export function main() {
+  const termos = lerTermos();
+  const problemas = [];
+  for (const { f, texto } of arquivosParaOlhar()) {
+    const norm = f.replace(/\\/g, "/");
+    if (PROIBIDOS.some((re) => re.test(norm)) && !/\.exemplo\./.test(norm)) { problemas.push(`${norm}: este arquivo é local e nunca vai para o repositório`); continue; }
+    problemas.push(...achados(norm + "\n" + texto(), termos, norm));
+  }
+  if (MODO === "tudo") {
+    const hist = git(["log", "--all", "-p", "--format=%an%n%ae%n%cn%n%ce%n%B"]).stdout || "";
+    for (const a of achados(hist, termos, "histórico do git")) problemas.push(a);
+  }
+  if (!args.has("--sem-gitleaks")) {
+    const g = gitleaks();
+    if (g.ok === false) problemas.push(`gitleaks achou possível segredo:\n${g.msg}`);
+    if (g.ok === null) {
+      if (process.env.VERIFICAR_SEM_GITLEAKS === "1") console.error(`aviso: ${g.msg}; seguindo sem ele (VERIFICAR_SEM_GITLEAKS=1).`);
+      else problemas.push(`${g.msg}. Para seguir assim mesmo: VERIFICAR_SEM_GITLEAKS=1`);
+    }
+  }
+  if (!termos.length) console.error("aviso: nenhum termo proibido configurado (local/termos-proibidos.txt ou TERMOS_PROIBIDOS).");
+  if (problemas.length) {
+    console.error(`\nVERIFICADOR: commit barrado (${problemas.length} problema(s)):`);
+    for (const p of [...new Set(problemas)].slice(0, 50)) console.error("  - " + p);
+    console.error("\nTire o dado do arquivo (ou o arquivo do commit) e tente de novo.");
+    return 1;
+  }
+  console.log(`VERIFICADOR: ok (${MODO === "tudo" ? "repositório e histórico" : "arquivos do commit"}, ${termos.length} termo(s) proibido(s) conferido(s)).`);
+  return 0;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main());

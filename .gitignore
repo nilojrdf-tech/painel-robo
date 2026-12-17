@@ -1,13 +1,31 @@
-# DADOS de quem usa: nunca vão para o repositório (ver caminhos.mjs e README).
+# Tudo o que é de quem usa fica em local/ e nunca vai para o repositório.
+local/
+# Nomes antigos e arquivos de dados, caso apareçam fora de local/:
 dados/
+projetos.json
+logos/
 config.json
 robo_settings.json
 FILA_ATUAL.md
 DESCOBERTAS.md
 PASSAGEM.md
+CONTROLE.md
 PAUSAR
 estado/
 diario/
+_atividade/
+_progresso/
+*.jsonl
+eventos*.json
+termos-proibidos.txt
 atalho_inicializacao.vbs
+painel/saida/
 *.log
+.env
+.env.*
 node_modules/
+
+# Cópias pessoais de planos e prompts (as versões em uso ficam em local/):
+/PLANO_MESTRE_PESSOAL.md
+/PLANO_MESTRE_PUBLICO.md
+/PROMPT_*.md

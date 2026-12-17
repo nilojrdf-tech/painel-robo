@@ -1,0 +1,138 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"CAMINHO/DO/PainelRobo/ganchos/registrar.mjs\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"CAMINHO/DO/PainelRobo/ganchos/registrar.mjs\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"CAMINHO/DO/PainelRobo/ganchos/registrar.mjs\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"CAMINHO/DO/PainelRobo/ganchos/registrar.mjs\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"CAMINHO/DO/PainelRobo/ganchos/registrar.mjs\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"CAMINHO/DO/PainelRobo/ganchos/registrar.mjs\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"CAMINHO/DO/PainelRobo/ganchos/registrar.mjs\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"CAMINHO/DO/PainelRobo/ganchos/registrar.mjs\"",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"CAMINHO/DO/PainelRobo/ganchos/registrar.mjs\"",
+            "timeout": 5,
+            "async": true
+          }
+        ],
+        "matcher": "Bash|PowerShell|Agent"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"CAMINHO/DO/PainelRobo/ganchos/registrar.mjs\"",
+            "timeout": 5,
+            "async": true
+          }
+        ],
+        "matcher": "Bash|PowerShell|Agent"
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"CAMINHO/DO/PainelRobo/ganchos/registrar.mjs\"",
+            "timeout": 5,
+            "async": true
+          }
+        ],
+        "matcher": "Bash|PowerShell|Agent"
+      }
+    ]
+  }
+}

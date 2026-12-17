@@ -11,15 +11,13 @@
   ],
   "painelOrigens": [],
   "maxAguardandoHumano": 3,
-  "exigencias": [
-    "backend/.venv/Scripts/python.exe"
-  ],
+  "exigencias": [],
   "tolerancias": {
     "ALTA": {
       "minutos": 60
     }
   },
-  "permitirEnvio": true,
+  "permitirEnvio": false,
   "somenteTela": false,
   "detectarMergeMinutos": 5
 }
