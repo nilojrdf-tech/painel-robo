@@ -743,21 +743,23 @@ function barraFases(imp) {
 }
 
 const CSS_TOPO = `
-.topo{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 6px;padding:8px 12px;background:var(--card);border:1px solid var(--bd);border-radius:12px}
-.topo .marca-topo{margin:0}.topo .marca-topo img{height:26px}
-.topo .traco{width:1px;height:24px;background:var(--bd);flex:none}
-.abas{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.btn.atual{background:var(--marca);color:var(--card);border-color:var(--marca)}
-.seletor{position:relative;border:0;padding:0}.seletor>summary{list-style:none;display:flex;gap:8px;align-items:center;cursor:pointer;padding:3px 10px 3px 6px;border-radius:99px;border:1px solid var(--bd);background:var(--card);font-size:13px;font-weight:600;min-height:30px}
-.seletor>summary::-webkit-details-marker{display:none}.seletor>summary::after{content:"▾";color:var(--mut);font-size:12px}
-.seletor>summary .logo{height:20px;max-width:110px}.seletor>summary .inicial{width:20px;height:20px;font-size:11px;border-radius:6px}
-.seletor ul{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:260px;max-width:calc(100vw - 32px);background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:6px;list-style:none;margin:0}
+.topo{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin:0;padding:8px 12px;background:var(--card);border:1px solid var(--bd);border-radius:12px}
+.topo .marca-topo{grid-column:2;margin:0}.topo .marca-topo img{height:26px}
+.abas{grid-column:3;justify-self:end;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.btn.atual{background:var(--marca);color:var(--card);border-color:var(--marca)}
+.linha-topo{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}
+.seletor{position:relative;border:0;padding:0}.seletor>summary{list-style:none;display:flex;gap:10px;align-items:center;cursor:pointer;padding:5px 12px 5px 10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);font-size:15px;font-weight:600;min-height:40px}
+.seletor>summary::-webkit-details-marker{display:none}.seletor>summary::after{content:"▾";color:var(--mut);font-size:13px}
+.seletor>summary .inicial{width:28px;height:28px;font-size:14px;border-radius:7px}.seletor>summary img.logo{height:28px;max-width:none}
+.corte{display:block;height:28px;overflow:hidden}.seletor .corte img.logo{height:calc(28px / var(--cc,1));max-width:none}
+@media(prefers-color-scheme:dark){.seletor .corte img.logo{height:calc(28px / var(--ce,1))}}
+.seletor ul{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:max(100%,260px);max-width:calc(100vw - 32px);background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:6px;list-style:none;margin:0}
 .seletor li{border:0;padding:0}.seletor li a{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;color:var(--tx);text-decoration:none;white-space:nowrap}.seletor li a:hover,.seletor li a.atual{background:var(--acbg)}
 .logo{height:30px;width:auto;max-width:150px;object-fit:contain;display:block}.logo.mini{height:24px;max-width:110px}.logo.grande{height:44px;max-width:200px}
 .inicial{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;color:#fff;font-weight:700}.inicial.mini{width:24px;height:24px;font-size:12px}.inicial.grande{width:44px;height:44px;font-size:20px}
 @media not all and (prefers-color-scheme:dark){.nome-logo-claro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 @media(prefers-color-scheme:dark){.nome-logo-escuro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
-.linha-estado{display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:0 2px 14px}.linha-estado .btn{white-space:nowrap}
-@media(max-width:600px){.abas{margin-left:0;width:100%}.linha-estado{justify-content:flex-start}}`
+.linha-estado{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut)}.linha-estado .btn{white-space:nowrap}
+@media(max-width:600px){.topo{grid-template-columns:1fr}.topo .marca-topo{grid-column:1;justify-self:center}.abas{grid-column:1;justify-self:center;justify-content:center}.linha-topo{flex-direction:column;align-items:flex-start}}`
 const CSS = `
 ${CSS_TEMA}
 *{box-sizing:border-box}body{margin:0 auto;max-width:1100px;padding:16px;font-size:14px;line-height:1.5;background:var(--bg);color:var(--tx)}
@@ -859,14 +861,14 @@ function html(d, v, geradoEm, opc = {}) {
   // A seção 3 (Painel Robô) só existe quando o robô tem tarefa numa pasta deste projeto; as seguintes se ajustam.
   const num = (i) => (v.robo && !v.robo.ausente ? i + 1 : i)
 
+  const linhaEstado = `<div class="linha-estado" title="Os dados do git e do GitHub ficam guardados em memória e são renovados por trás depois de ${PAGINA_MS / 1000} s; “Atualizar” lê tudo agora."><span>Atualizado às ${horaMin(geradoEm)} · git e GitHub lidos ${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? haCurto(d.lidoEm) : 'agora'} · <span id="recarga">atualiza a cada 30 s</span></span><a class="btn" href="${opc.servidor ? '?atualizar=1' : ''}" title="Lê tudo de novo, sem usar o que estava guardado">Atualizar</a></div>`
   return `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
 <title>${esc(Pj.nome)} — o que fazer agora</title>
 <meta name="gerado-por" content="painel/gerar_painel.mjs — não edite: este arquivo é refeito a cada abertura">
 <style>${CSS}</style>
 <noscript><meta http-equiv="refresh" content="30"></noscript></head><body>
-${opc.servidor ? barraTopo(opc.projetos, Pj, 'agora', v.roboGeral) : ''}
-<div class="linha-estado" title="Os dados do git e do GitHub ficam guardados em memória e são renovados por trás depois de ${PAGINA_MS / 1000} s; “Atualizar” lê tudo agora."><span>Atualizado às ${horaMin(geradoEm)} · git e GitHub lidos ${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? haCurto(d.lidoEm) : 'agora'} · <span id="recarga">atualiza a cada 30 s</span></span><a class="btn" href="${opc.servidor ? '?atualizar=1' : ''}" title="Lê tudo de novo, sem usar o que estava guardado">Atualizar</a></div>
+${opc.servidor ? barraTopo(opc.projetos, Pj, 'agora', v.roboGeral, linhaEstado) : `<div class="linha-topo"><span></span>${linhaEstado}</div>`}
 ${d.prs.erro ? `<div class="aviso-topo">GitHub indisponível: ${esc(d.prs.erro)}. PRs, CI e conflitos com a main não estão nesta tela. Nada antigo foi mostrado no lugar.</div>` : ''}
 ${d.prs.semGithub ? '<p class="nota aviso" style="margin:0 0 12px">Este projeto não tem “github” no projetos.json: PRs e CI não aparecem.</p>' : ''}
 ${particular(Pj) ? `<p class="nota aviso" style="margin:0 0 12px">${esc(Pj.github ? `${NOTA_PARTICULAR} (${Pj.github})` : 'A pasta local é particular e não é comparada com o GitHub.')} ${esc(TXT_SEM_BUSCA[0].toUpperCase() + TXT_SEM_BUSCA.slice(1))}.</p>` : ''}
@@ -912,25 +914,32 @@ function logoHtml(p, cls = 'logo') {
   return `<picture>${escuro !== claro ? `<source srcset="${esc(escuro)}" media="(prefers-color-scheme: dark)">` : ''}<img class="${cls}" src="${esc(claro)}" alt="${esc(p.nome)}"></picture>`
 }
 /* Nome ao lado do logo: some (fica só para leitor de tela) no tema em que o logo já traz o nome. */
+/* Logo do seletor: só a parte principal (o subtítulo pequeno de baixo fica de fora), em cada tema. */
+function logoSeletor(p) {
+  if (!p.logo) return logoHtml(p)
+  const c = p.corte || {}, cc = c.claro || 1, ce = c.escuro || 1
+  if (cc === 1 && ce === 1) return logoHtml(p)
+  return `<span class="corte" style="--cc:${cc};--ce:${ce}">${logoHtml(p)}</span>`
+}
 function nomeAoLado(p) {
   const n = p.nomeNoLogo || {}
   const cls = [n.claro && p.logo ? 'nome-logo-claro' : '', n.escuro && p.logo ? 'nome-logo-escuro' : ''].filter(Boolean).join(' ')
   return `<span${cls ? ` class="${cls}"` : ''}>${esc(p.nome)}</span>`
 }
 /* projetos: lista do projetos.json; atual: projeto da página (ou null na visão geral e no robô). */
-function barraTopo(projetos = [], atual, aba, robo) {
+function barraTopo(projetos = [], atual, aba, robo, direita = '') {
   const item = (href, conteudo, ativo) => `<li><a href="${esc(href)}"${ativo ? ' class="atual"' : ''}>${conteudo}</a></li>`
   const geralIcone = '<span class="inicial mini" style="background:var(--marca);color:var(--card)">★</span>'
   const lista = item('/', `${geralIcone}<span>Visão geral</span>`, !atual && aba === 'geral')
     + projetos.map((p) => item(`/p/${p.apelido}`, `${logoHtml(p, 'logo mini')}${nomeAoLado(p)}`, atual?.apelido === p.apelido)).join('')
-  const resumo = atual ? `${logoHtml(atual)}${nomeAoLado(atual)}` : aba === 'robo' ? `${geralIcone}<span>Robô</span>` : `${geralIcone}<span>Visão geral</span>`
+  const resumo = atual ? `${logoSeletor(atual)}${nomeAoLado(atual)}` : aba === 'robo' ? `${geralIcone}<span>Robô</span>` : `${geralIcone}<span>Visão geral</span>`
   const abas = atual
     ? `<a class="btn${aba === 'agora' ? ' atual' : ''}" href="/p/${esc(atual.apelido)}">O que fazer agora</a>`
       + (atual.painelBonito ? `<a class="btn${aba === 'graficos' ? ' atual' : ''}" href="/p/${esc(atual.apelido)}/graficos">Gráficos</a>` : '')
     : `<a class="btn${aba === 'geral' ? ' atual' : ''}" href="/">Todos os projetos</a>`
   const trabalhando = !!(robo && !robo.ausente && !robo.erro && robo.appVivo !== false && robo.status?.estado === 'rodando')
-  return `<nav class="topo">${marcaTopo({ trabalhando })}<span class="traco" aria-hidden="true"></span><details class="seletor"><summary title="Trocar de projeto">${resumo}</summary><ul>${lista}</ul></details>
-<div class="abas">${abas}${botaoRobo(robo, aba === 'robo')}</div></nav>`
+  return `<nav class="topo">${marcaTopo({ trabalhando })}<div class="abas">${abas}${botaoRobo(robo, aba === 'robo')}</div></nav>
+<div class="linha-topo"><details class="seletor"><summary title="Trocar de projeto">${resumo}</summary><ul>${lista}</ul></details>${direita}</div>`
 }
 
 /* ---------------- aba "Robô" ---------------- */

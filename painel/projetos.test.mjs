@@ -53,3 +53,13 @@ test('nome no logo: logo largo já traz o nome (por tema); "logoComNome" manda m
   assert.deepEqual(por.beta, { claro: false, escuro: false })
   assert.deepEqual(por.particular, { claro: false, escuro: false })
 })
+
+test('corte do logo: subtítulo pequeno embaixo sai; acento e logo sem subtítulo não', async () => {
+  const { fracaoDasLinhas } = await import('./logo-corte.mjs')
+  const linhas = (h, faixas) => Array.from({ length: h }, (_, y) => faixas.some(([a, b]) => y >= a && y < b))
+  assert.equal(fracaoDasLinhas(linhas(100, [[5, 70], [80, 95]])), 0.75)       // subtítulo: corta no meio do vão
+  assert.equal(fracaoDasLinhas(linhas(100, [[5, 95]])), 1)                    // uma faixa só
+  assert.equal(fracaoDasLinhas(linhas(100, [[5, 30], [40, 95]])), 1)          // parte de baixo grande: não é subtítulo
+  assert.equal(fracaoDasLinhas(linhas(100, [[5, 70], [71, 95]])), 1)          // vão de acento não separa
+  assert.equal(fracaoDasLinhas(linhas(100, [[5, 30], [40, 50]])), 1)          // faixa de cima: não é subtítulo
+})

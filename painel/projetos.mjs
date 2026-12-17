@@ -32,6 +32,7 @@ function logoOk(rel) {
 
 /* O logo já traz o nome escrito? Logo bem mais largo que alto (2,2 por 1 ou mais) é logo com nome.
    Lê só o tamanho: cabeçalho do PNG, ou viewBox/width/height do SVG. Sem saber, responde false. */
+import { fracaoPrincipal } from './logo-corte.mjs'
 export function logoTemNome(rel) {
   if (!rel) return false
   try {
@@ -74,6 +75,11 @@ export function lerProjetos() {
       // tema). "logoComNome": true ou false no projetos.json manda mais que a conta automática.
       nomeNoLogo: typeof p.logoComNome === 'boolean' ? { claro: p.logoComNome, escuro: p.logoComNome }
         : { claro: logoTemNome(logoOk(p.logo)), escuro: logoTemNome(logoOk(p.logoEscuro) || logoOk(p.logo)) },
+      // Parte principal do logo (sem o subtítulo pequeno de baixo), em fração da altura, para o seletor.
+      corte: {
+        claro: logoOk(p.logo) ? fracaoPrincipal(resolve(PASTA_PAINEL, logoOk(p.logo))) : 1,
+        escuro: logoOk(p.logoEscuro) || logoOk(p.logo) ? fracaoPrincipal(resolve(PASTA_PAINEL, logoOk(p.logoEscuro) || logoOk(p.logo))) : 1,
+      },
       cor: COR.test(p.cor || '') ? p.cor : '#5b6778',
       // false: pasta particular. O servidor não roda "git fetch" nela e a página não compara a pasta
       // com o GitHub (PRs e CI do "github" são de outro repositório, o público). Padrão: true.
