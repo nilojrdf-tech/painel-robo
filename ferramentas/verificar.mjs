@@ -84,7 +84,10 @@ function gitleaks() {
   if (r.error) {
     // Sem o programa: tenta a imagem Docker oficial (só leitura).
     r = spawnSync("docker", ["run", "--rm", "-v", `${RAIZ}:/repo:ro`, "zricethezav/gitleaks:latest", ...alvo, "/repo"], { encoding: "utf8", env: { ...process.env, MSYS_NO_PATHCONV: "1" } });
-    if (r.error || /Cannot connect|error during connect|not found/i.test(r.stderr || "")) return { ok: null, msg: "gitleaks não encontrado (instale o gitleaks ou ligue o Docker)" };
+    // Docker fora do ar ou sem a imagem: o "docker run" sai com 125 (o gitleaks, quando acha segredo, sai com 1).
+    // Isso é "gitleaks indisponível", nunca "segredo encontrado".
+    if (r.error || r.status === 125 || /docker API|daemon|Cannot connect|error during connect|not found/i.test(r.stderr || ""))
+      return { ok: null, msg: "gitleaks indisponível: instale o gitleaks ou ligue o Docker" };
   }
   return { ok: r.status === 0, msg: ((r.stdout || "") + (r.stderr || "")).trim().split("\n").slice(-6).join("\n") };
 }

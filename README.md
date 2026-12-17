@@ -87,7 +87,7 @@ Painel em http://127.0.0.1:8765 e robô em http://127.0.0.1:8770 (só escutam no
 | Sistema | Ligar agora | Ligar junto com o computador |
 |---|---|---|
 | **Todos** | `npm start` (os dois juntos; `Ctrl+C` desliga) | — |
-| **Windows** | dois cliques em `iniciar.vbs` (sem janela) | atalho para `iniciar.vbs` na pasta `shell:startup` (Win+R → `shell:startup`) |
+| **Windows** | dois cliques em `iniciar.vbs` (sem janela) | `powershell -NoProfile -ExecutionPolicy Bypass -File ferramentas\inicio-windows.ps1` (tarefa agendada que roda logo ao entrar no Windows; `-Remover` desfaz). Um atalho na pasta `shell:startup` também funciona, mas o Windows só o roda depois dos outros programas de inicialização, o que pode levar minutos |
 | **Mac** | `sh iniciar.sh` | Ajustes do Sistema → Geral → Itens de Início, ou um LaunchAgent que rode `iniciar.sh` |
 | **Linux** | `sh iniciar.sh` | `crontab -e` e a linha `@reboot sh /caminho/do/PainelRobo/iniciar.sh` |
 
