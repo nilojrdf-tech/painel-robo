@@ -153,6 +153,24 @@ a cada push e PR**, e barra o commit, dizendo o porquê, quando acha:
 - qualquer termo do seu `local/termos-proibidos.txt` (no CI: o segredo `TERMOS_PROIBIDOS` do repositório);
 - segredos, pelo **gitleaks** (programa instalado ou a imagem Docker `zricethezav/gitleaks`).
 
+### Verificador sem Docker (gitleaks local)
+
+Com o Docker desligado, o verificador não tem como rodar a imagem do gitleaks. Para não depender dele,
+baixe o gitleaks uma vez para dentro do projeto:
+
+```sh
+npm run baixar-gitleaks
+```
+
+- Ele baixa uma versão fixa do GitHub oficial do gitleaks, confere a soma SHA-256 e grava em
+  `local/ferramentas/gitleaks/`, que fica fora do git. Não instala nada no sistema e não mexe no PATH.
+- Ordem que o verificador usa: o gitleaks de `local/ferramentas/gitleaks/`, depois o `gitleaks` do PATH e,
+  por último, o Docker.
+- Sem nenhum dos três, ele **não** acusa segredo por engano: barra com "gitleaks indisponível" e diz como
+  resolver. Para seguir assim mesmo, uma vez: `VERIFICAR_SEM_GITLEAKS=1 git commit ...`.
+- Numa pasta de trabalho (`.trabalho/<tarefa>`, uma git worktree), os termos proibidos e o gitleaks vêm
+  do `local/` da pasta principal.
+
 Fluxo normal:
 
 ```sh

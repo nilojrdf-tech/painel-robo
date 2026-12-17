@@ -11,11 +11,17 @@
 //      repositório (ele é público): vêm de local/termos-proibidos.txt (um por linha; # comenta; "=Termo" = só com as mesmas maiúsculas) e da variável
 //      TERMOS_PROIBIDOS (uma linha ou vírgula por termo; no CI, um segredo do GitHub). Maiúsculas e acentos
 //      não importam;
-//   4. segredo, pelo gitleaks (programa "gitleaks" ou a imagem Docker zricethezav/gitleaks).
+//   4. segredo, pelo gitleaks. Ordem: o baixado no projeto (local/ferramentas/gitleaks, por
+//      "npm run baixar-gitleaks"), o "gitleaks" do PATH e, por último, a imagem Docker zricethezav/gitleaks.
+//      Sem nenhum dos três (por exemplo, Docker desligado), avisa "gitleaks indisponível" em vez de
+//      acusar segredo.
+// Numa pasta do .trabalho (git worktree), os termos e o gitleaks vêm do local/ da pasta principal.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { EXE_GITLEAKS } from "./baixar-gitleaks.mjs";
+import { pastaLocal } from "./pasta-local.mjs";
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = new Set(process.argv.slice(2));
@@ -44,7 +50,7 @@ export const PADROES = [
 // 3. Termos proibidos (fora do repositório).
 export function lerTermos(raiz = RAIZ, env = process.env) {
   const termos = [];
-  const arq = path.join(raiz, "local", "termos-proibidos.txt");
+  const arq = path.join(pastaLocal(raiz), "termos-proibidos.txt");
   if (fs.existsSync(arq)) for (const l of fs.readFileSync(arq, "utf8").split(/\r?\n/)) { const t = l.trim(); if (t && !t.startsWith("#")) termos.push(t); }
   for (const t of String(env.TERMOS_PROIBIDOS || "").split(/[\n,]/)) if (t.trim()) termos.push(t.trim());
   return [...new Set(termos)].filter((t) => t.length >= 3);
@@ -80,14 +86,17 @@ function lerSeguro(abs) { try { const b = fs.readFileSync(abs); return b.include
 
 function gitleaks() {
   const alvo = MODO === "tudo" ? ["git", "--no-banner", "--redact"] : ["git", "--pre-commit", "--staged", "--no-banner", "--redact"];
-  let r = spawnSync("gitleaks", [...alvo, RAIZ], { encoding: "utf8" });
+  // 1º o baixado no projeto; 2º o do PATH; 3º o Docker.
+  let r = { error: true };
+  if (fs.existsSync(EXE_GITLEAKS)) r = spawnSync(EXE_GITLEAKS, [...alvo, RAIZ], { encoding: "utf8" });
+  if (r.error) r = spawnSync("gitleaks", [...alvo, RAIZ], { encoding: "utf8" });
   if (r.error) {
     // Sem o programa: tenta a imagem Docker oficial (só leitura).
     r = spawnSync("docker", ["run", "--rm", "-v", `${RAIZ}:/repo:ro`, "zricethezav/gitleaks:latest", ...alvo, "/repo"], { encoding: "utf8", env: { ...process.env, MSYS_NO_PATHCONV: "1" } });
     // Docker fora do ar ou sem a imagem: o "docker run" sai com 125 (o gitleaks, quando acha segredo, sai com 1).
     // Isso é "gitleaks indisponível", nunca "segredo encontrado".
     if (r.error || r.status === 125 || /docker API|daemon|Cannot connect|error during connect|not found/i.test(r.stderr || ""))
-      return { ok: null, msg: "gitleaks indisponível: instale o gitleaks ou ligue o Docker" };
+      return { ok: null, msg: "gitleaks indisponível: rode \"npm run baixar-gitleaks\" (fica em local/, fora do git) ou ligue o Docker" };
   }
   return { ok: r.status === 0, msg: ((r.stdout || "") + (r.stderr || "")).trim().split("\n").slice(-6).join("\n") };
 }
