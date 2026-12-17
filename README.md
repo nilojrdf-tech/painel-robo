@@ -171,18 +171,73 @@ npm run baixar-gitleaks
 - Numa pasta de trabalho (`.trabalho/<tarefa>`, uma git worktree), os termos proibidos e o gitleaks vêm
   do `local/` da pasta principal.
 
-Fluxo normal:
+### Passo a passo: fazer uma mudança e enviar (git push)
 
-```sh
-git switch -c minha-mudanca
-# ... edite ...
-npm test
-git add -A
-git commit -m "o que mudou"      # o verificador roda aqui
-git push -u origin minha-mudanca
-```
+Tudo acontece dentro da pasta do projeto. A mudança é feita numa pasta de trabalho em `.trabalho/`, e a
+pasta principal fica limpa e em uso pelo painel e pelo robô.
+
+1. **Uma vez só, na pasta do projeto:** ligue o gancho do verificador (o `npm run preparar` já faz isso)
+   e, se não usa Docker, baixe o gitleaks:
+
+   ```sh
+   git config core.hooksPath .githooks
+   npm run baixar-gitleaks
+   ```
+
+2. **Crie a pasta de trabalho da mudança**, com uma branch nova a partir da main do GitHub:
+
+   ```sh
+   git fetch origin
+   git worktree add .trabalho/minha-mudanca -b minha-mudanca origin/main
+   cd .trabalho/minha-mudanca
+   ```
+
+3. **Edite** os arquivos nessa pasta.
+4. **Rode os testes:** `npm test`. Tudo precisa passar.
+5. **Faça o commit.** O verificador roda sozinho aqui e, se achar dado pessoal ou segredo, barra o commit e diz
+   o arquivo e o motivo. Nesse caso, tire o dado e repita o commit; nunca use `--no-verify`.
+
+   ```sh
+   git add -A
+   git commit -m "o que mudou"
+   ```
+
+6. **Envie e abra o PR:**
+
+   ```sh
+   git push -u origin minha-mudanca
+   ```
+
+   Abra o PR no GitHub. O CI roda o verificador (com o histórico inteiro), o gitleaks e os testes.
+   Só junte com tudo verde.
+7. **Depois que entrar na main**, atualize a pasta principal e apague a pasta de trabalho:
+
+   ```sh
+   cd ../..
+   git pull --ff-only
+   git worktree remove .trabalho/minha-mudanca
+   git branch -d minha-mudanca
+   ```
+
+8. Se a mudança for no painel ou no robô, religue o que mudou para valer (veja "Ligar").
 
 Para conferir tudo, inclusive o histórico: `npm run verificar`.
+
+### Como conferir que o verificador barra dado pessoal
+
+Numa pasta de trabalho, crie um arquivo de teste com dados **inventados**: um CPF
+(11 números com pontos e traço), um e-mail qualquer de um provedor que não existe e um caminho `C:\Users\<alguém>\...`.
+Depois faça `git add` e `git commit`. O resultado esperado é:
+
+```
+VERIFICADOR: commit barrado (3 problema(s)):
+  - teste-dado-pessoal.txt: pasta de usuário do Windows (C:\U…)
+  - teste-dado-pessoal.txt: CPF (123.…)
+  - teste-dado-pessoal.txt: e-mail (fula…)
+```
+
+O commit não acontece. A mensagem mostra só o começo do dado, para não espalhá-lo de novo. No fim, apague
+o arquivo: `git reset teste-dado-pessoal.txt` e depois apague o arquivo.
 
 ## Testes
 
