@@ -604,6 +604,8 @@ const ha = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m <
 
 /* Bloco "Trabalhando agora". Tempos com data-desde são atualizados no navegador a cada segundo. */
 const desde = (ms, txt) => `<span data-desde="${Math.round(ms)}">${esc(txt ?? haCurto(ms))}</span>`
+/* "14:05" (hora e minuto, horário do computador). */
+function horaMin(ms) { const x = new Date(ms); return `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}` }
 function haCurto(ms) {
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000))
   if (s < 60) return `há ${s} s`
@@ -741,21 +743,21 @@ function barraFases(imp) {
 }
 
 const CSS_TOPO = `
-.topo{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:-4px 0 0;padding:8px 12px;background:var(--card);border:1px solid var(--bd);border-radius:12px}
-.topo .marca-topo{grid-column:2;margin:0}
-.abas{grid-column:3;justify-self:end;display:flex;gap:6px;flex-wrap:wrap}.btn.atual{background:var(--marca);color:var(--card);border-color:var(--marca)}
-.lugar-seletor{display:flex;justify-content:center;margin:24px 0 16px}
-.seletor{position:relative;border:0;padding:0}.seletor>summary{list-style:none;display:flex;gap:12px;align-items:center;justify-content:center;cursor:pointer;padding:8px 16px 8px 10px;border-radius:12px;border:1px solid var(--bd);background:var(--card);font-family:"Space Grotesk","Segoe UI",system-ui,sans-serif;font-size:18px;font-weight:600;min-height:54px}
-.seletor>summary::-webkit-details-marker{display:none}.seletor>summary::after{content:"▾";color:var(--mut);font-size:18px;margin-left:2px}
-.seletor>summary .logo{height:36px;max-width:190px}.seletor>summary .inicial{width:36px;height:36px;font-size:17px}
-.seletor ul{position:absolute;z-index:20;top:calc(100% + 6px);left:50%;transform:translateX(-50%);min-width:max(100%,280px);max-width:calc(100vw - 32px);background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:6px;list-style:none;margin:0}
+.topo{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 6px;padding:8px 12px;background:var(--card);border:1px solid var(--bd);border-radius:12px}
+.topo .marca-topo{margin:0}.topo .marca-topo img{height:26px}
+.topo .traco{width:1px;height:24px;background:var(--bd);flex:none}
+.abas{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}.btn.atual{background:var(--marca);color:var(--card);border-color:var(--marca)}
+.seletor{position:relative;border:0;padding:0}.seletor>summary{list-style:none;display:flex;gap:8px;align-items:center;cursor:pointer;padding:3px 10px 3px 6px;border-radius:99px;border:1px solid var(--bd);background:var(--card);font-size:13px;font-weight:600;min-height:30px}
+.seletor>summary::-webkit-details-marker{display:none}.seletor>summary::after{content:"▾";color:var(--mut);font-size:12px}
+.seletor>summary .logo{height:20px;max-width:110px}.seletor>summary .inicial{width:20px;height:20px;font-size:11px;border-radius:6px}
+.seletor ul{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:260px;max-width:calc(100vw - 32px);background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:6px;list-style:none;margin:0}
 .seletor li{border:0;padding:0}.seletor li a{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;color:var(--tx);text-decoration:none;white-space:nowrap}.seletor li a:hover,.seletor li a.atual{background:var(--acbg)}
 .logo{height:30px;width:auto;max-width:150px;object-fit:contain;display:block}.logo.mini{height:24px;max-width:110px}.logo.grande{height:44px;max-width:200px}
 .inicial{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;color:#fff;font-weight:700}.inicial.mini{width:24px;height:24px;font-size:12px}.inicial.grande{width:44px;height:44px;font-size:20px}
-
 @media not all and (prefers-color-scheme:dark){.nome-logo-claro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 @media(prefers-color-scheme:dark){.nome-logo-escuro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
-@media(max-width:600px){.topo{grid-template-columns:1fr}.topo .marca-topo{grid-column:1;justify-self:center}.abas{grid-column:1;justify-self:center;justify-content:center}.lugar-seletor{margin-top:16px}.seletor{width:100%}.seletor>summary{width:100%}.seletor ul{min-width:100%;width:100%}}`
+.linha-estado{display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:0 2px 14px}.linha-estado .btn{white-space:nowrap}
+@media(max-width:600px){.abas{margin-left:0;width:100%}.linha-estado{justify-content:flex-start}}`
 const CSS = `
 ${CSS_TEMA}
 *{box-sizing:border-box}body{margin:0 auto;max-width:1100px;padding:16px;font-size:14px;line-height:1.5;background:var(--bg);color:var(--tx)}
@@ -864,8 +866,7 @@ function html(d, v, geradoEm, opc = {}) {
 <style>${CSS}</style>
 <noscript><meta http-equiv="refresh" content="30"></noscript></head><body>
 ${opc.servidor ? barraTopo(opc.projetos, Pj, 'agora', v.roboGeral) : ''}
-<header><h1>${esc(Pj.nome)} — o que fazer agora</h1>
-<div class="atual">Montada em <b>${dataHora(geradoEm)}</b> · git e GitHub lidos ${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? `${haCurto(d.lidoEm)} (guardados em memória e renovados por trás depois de ${PAGINA_MS / 1000} s; “Atualizar” lê agora)` : 'agora'}</div><span id="recarga">atualiza a cada 30 s</span><a class="btn" href="${opc.servidor ? '?atualizar=1' : ''}" title="Lê tudo de novo, sem usar o que estava guardado">Atualizar</a></header>
+<div class="linha-estado" title="Os dados do git e do GitHub ficam guardados em memória e são renovados por trás depois de ${PAGINA_MS / 1000} s; “Atualizar” lê tudo agora."><span>Atualizado às ${horaMin(geradoEm)} · git e GitHub lidos ${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? haCurto(d.lidoEm) : 'agora'} · <span id="recarga">atualiza a cada 30 s</span></span><a class="btn" href="${opc.servidor ? '?atualizar=1' : ''}" title="Lê tudo de novo, sem usar o que estava guardado">Atualizar</a></div>
 ${d.prs.erro ? `<div class="aviso-topo">GitHub indisponível: ${esc(d.prs.erro)}. PRs, CI e conflitos com a main não estão nesta tela. Nada antigo foi mostrado no lugar.</div>` : ''}
 ${d.prs.semGithub ? '<p class="nota aviso" style="margin:0 0 12px">Este projeto não tem “github” no projetos.json: PRs e CI não aparecem.</p>' : ''}
 ${particular(Pj) ? `<p class="nota aviso" style="margin:0 0 12px">${esc(Pj.github ? `${NOTA_PARTICULAR} (${Pj.github})` : 'A pasta local é particular e não é comparada com o GitHub.')} ${esc(TXT_SEM_BUSCA[0].toUpperCase() + TXT_SEM_BUSCA.slice(1))}.</p>` : ''}
@@ -928,8 +929,8 @@ function barraTopo(projetos = [], atual, aba, robo) {
       + (atual.painelBonito ? `<a class="btn${aba === 'graficos' ? ' atual' : ''}" href="/p/${esc(atual.apelido)}/graficos">Gráficos</a>` : '')
     : `<a class="btn${aba === 'geral' ? ' atual' : ''}" href="/">Todos os projetos</a>`
   const trabalhando = !!(robo && !robo.ausente && !robo.erro && robo.appVivo !== false && robo.status?.estado === 'rodando')
-  return `<nav class="topo">${marcaTopo({ trabalhando })}<div class="abas">${abas}${botaoRobo(robo, aba === 'robo')}</div></nav>
-<div class="lugar-seletor"><details class="seletor"><summary title="Trocar de projeto">${resumo}</summary><ul>${lista}</ul></details></div>`
+  return `<nav class="topo">${marcaTopo({ trabalhando })}<span class="traco" aria-hidden="true"></span><details class="seletor"><summary title="Trocar de projeto">${resumo}</summary><ul>${lista}</ul></details>
+<div class="abas">${abas}${botaoRobo(robo, aba === 'robo')}</div></nav>`
 }
 
 /* ---------------- aba "Robô" ---------------- */
