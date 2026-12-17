@@ -15,7 +15,16 @@ const ondeEsta = (cmd) => {
   return r.status === 0 ? path.dirname(r.stdout.split(/\r?\n/)[0].trim()) : null
 }
 // PATH só com o git e o node: nem docker nem gitleaks do sistema (simula "Docker desligado").
-const PATH_SEM_DOCKER = [ondeEsta('git'), path.dirname(process.execPath)].filter(Boolean).join(path.delimiter)
+// No Linux o git, o docker e o gitleaks costumam estar juntos em /usr/bin: lá, uma pasta só com links.
+function pathSemDocker() {
+  const git = ondeEsta('git')
+  if (process.platform === 'win32') return [git, path.dirname(process.execPath)].filter(Boolean).join(path.delimiter)
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'bin-'))
+  fs.symlinkSync(path.join(git, 'git'), path.join(bin, 'git'))
+  fs.symlinkSync(process.execPath, path.join(bin, 'node'))
+  return bin
+}
+const PATH_SEM_DOCKER = pathSemDocker()
 
 function repoDeTeste() {
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'verif-'))
