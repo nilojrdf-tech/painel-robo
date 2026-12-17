@@ -69,11 +69,11 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 | Versão | O que entra | Situação |
 |---|---|---|
 | **v1: unificação** | Robô, painel e ganchos num projeto só, genérico, com exemplos, verificador, README e teste do zero (alguém de fora consegue instalar só pelo README) | em andamento: unificado, em uso, robô dentro dos projetos, controle por projeto, verificador sem Docker e início automático no Windows prontos; falta o teste do zero pelo README |
-| **v1.5: robô gerente de projeto** | Lê o plano de cada projeto, propõe o plano do dia e mostra no painel; a pessoa aprova antes de qualquer tarefa entrar na fila | em desenho (só o desenho; nada construído) |
+| **v1.5: robô gerente de projeto** | Lê o plano de cada projeto, propõe o plano do dia e mostra no painel; a pessoa aprova antes de qualquer tarefa entrar na fila | desenho aprovado em 17/12/2026; construção não começou |
 | **v2: robô na nuvem** | Tarefas disparadas por issue com etiqueta nas GitHub Actions (`claude-code-action`), com a branch principal protegida, aprovação pelo celular e modelo escolhido pela etiqueta | planejado |
 | **v3: escopo no CI** | Check que reprova o PR se ele alterar arquivos fora do escopo declarado na issue; o robô local passa a criar as issues a partir da fila | planejado |
 | **v4: servidor próprio** | Opcional: rodar em VPS, com o painel acessível só por VPN (por exemplo, Tailscale) | só se precisar |
-| **v5: front moderno (última etapa)** | O motor vira uma API local que só lê; tela nova e moderna, aprovada em desenho antes de construir; abre em menos de 2 segundos | em desenho (telas para aprovar antes de construir) |
+| **v5: front moderno (última etapa)** | O motor vira uma API local que só lê; tela nova e moderna, aprovada em desenho antes de construir; abre em menos de 2 segundos | desenho das telas aprovado em 17/12/2026; falta a API (etapa 2) e construir |
 
 ## 8. Fora do escopo
 
