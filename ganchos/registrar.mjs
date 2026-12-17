@@ -82,18 +82,51 @@ export function nomeProjeto(cwd, raiz = RAIZ_PADRAO) {
   return path.win32.basename(c) || c;
 }
 
+// Destino de um envio ou junção (git push/merge, gh pr create/merge): a pasta do "git -C <pasta>" ou do
+// "cd <pasta> &&" anterior (relativa à pasta da sessão), e o "-R dono/repo" do gh. Serve para o painel saber
+// de QUAL projeto é o envio, mesmo quando a sessão roda em outra pasta. Nunca grava URL nem token.
+export function destinoComando(cmd, cwd) {
+  if (typeof cmd !== 'string') return null;
+  let dir = null;
+  const abs = (d) => { try { d = d.replace(/^['"]|['"]$/g, ''); return typeof cwd === 'string' && !path.win32.isAbsolute(d) && !/^\//.test(d) ? path.win32.resolve(cwd, d) : d; } catch { return null; } };
+  for (const trecho of cmd.split(/&&|\|\||[;|\n]/)) {
+    const bruto = trecho.trim();
+    const t = bruto.match(/"[^"]*"|'[^']*'|\S+/g) || [];
+    while (t.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(t[0])) t.shift();
+    if (!t.length) continue;
+    const prog = path.basename(t[0].replace(/^['"&]+|['"]+$/g, '')).toLowerCase().replace(/\.exe$/, '');
+    if ((prog === 'cd' || prog === 'set-location' || prog === 'pushd') && t[1]) { dir = abs(t[1]); continue; }
+    if (prog === 'git') {
+      let i = 1, pastaC = null;
+      while (i < t.length && t[i].startsWith('-')) { if (t[i] === '-C') pastaC = abs(t[i + 1] || ''); i += (t[i] === '-C' || t[i] === '-c') ? 2 : 1; }
+      const sub = (t[i] || '').toLowerCase();
+      if (sub === 'push' || sub === 'merge') return { alvo: pastaC || dir || cwd || null, alvoRepo: null };
+    }
+    if (prog === 'gh' && (t[1] || '').toLowerCase() === 'pr' && /^(create|merge)$/i.test(t[2] || '')) {
+      const iR = t.findIndex((a) => a === '-R' || a === '--repo');
+      const repo = iR >= 0 ? (t[iR + 1] || '').replace(/^['"]|['"]$/g, '') : null;
+      return { alvo: dir || cwd || null, alvoRepo: repo && /^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : null };
+    }
+  }
+  return null;
+}
+
 // Transforma o JSON do gancho em uma linha de registro (sem nada sensível).
 export function montarLinha(e, agora = new Date(), raiz = RAIZ_PADRAO) {
   const ev = e.hook_event_name;
   const ti = e.tool_input && typeof e.tool_input === 'object' ? e.tool_input : {};
   const ferramenta = typeof e.tool_name === 'string' ? e.tool_name : null;
   let descricao = null;
+  let destino = null;
   if (ev === 'SessionStart') descricao = corta(e.source, 20);
   else if (ev === 'SessionEnd') descricao = corta(e.reason, 30);
   else if (ev === 'Notification') descricao = corta(e.notification_type, 40);
   else if (ev === 'PermissionRequest') descricao = ferramenta;
   else if (ev === 'PreToolUse' || ev === 'PostToolUse' || ev === 'PostToolUseFailure') {
-    if (ferramenta === 'Bash' || ferramenta === 'PowerShell') descricao = resumirComando(ti.command);
+    if (ferramenta === 'Bash' || ferramenta === 'PowerShell') {
+      descricao = resumirComando(ti.command);
+      if (/(^| \+ )(git push|git merge|gh pr create|gh pr merge)\b/.test(descricao)) destino = destinoComando(ti.command, e.cwd);
+    }
     else if (ferramenta === 'Agent' || ferramenta === 'Task') descricao = corta(ti.description, 80);
   }
   return {
@@ -107,6 +140,7 @@ export function montarLinha(e, agora = new Date(), raiz = RAIZ_PADRAO) {
     pasta: typeof e.cwd === 'string' ? e.cwd : null,
     projeto: nomeProjeto(e.cwd, raiz),
     descricao,
+    ...(destino ? { alvo: destino.alvo, alvoRepo: destino.alvoRepo } : {}),
   };
 }
 

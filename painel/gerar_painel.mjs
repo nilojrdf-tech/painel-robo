@@ -36,11 +36,12 @@ import { rodar as rodarLista, git as gitLista, gh, pastaSegura, ARGS_PYTEST, ARG
 import { lerPagina, lerFasesEDecisoes, principal } from './implantacao.mjs'
 import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
 import { lerRobo } from './robo.mjs'
-import { lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, CSS_ATIVIDADE } from './atividade.mjs'
+import { configAtividade, lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, CSS_ATIVIDADE } from './atividade.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 // Onde cada subagente grava o próprio progresso (um arquivo por pasta). O painel só lê.
-const PASTA_PROGRESSO = process.env.PAINEL_PROGRESSO || join(aqui, '..', 'local', 'progresso')
+// Pasta do progresso dos subagentes: "atividade.progresso" do projetos.json, PAINEL_PROGRESSO ou local/progresso.
+const pastaProgresso = () => configAtividade().progresso
 // Seção do CONTROLE.md com o que espera uma decisão humana: "## Esperando por você", "## Esperando pelo <nome>"...
 const SECAO_ESPERA = 'Esperando\\s+p(?:or|elo|ela)\\s+[^\\n]+?'
 const MIN_SEM_NOVIDADE = 15
@@ -192,12 +193,12 @@ async function lerImplantacao() {
   return { fonte: `${p.fonte}:${p.rel}`, fases: r.fases, decisoes, erroFases: r.erroFases, erroDecisoes: r.erroDecisoes }
 }
 
-/* Progresso de cada subagente: <PASTA_PROGRESSO>/<Pasta>.txt, uma linha "etapa 3 de 7 | o que faz".
+/* Progresso de cada subagente: <pasta de progresso>/<Pasta>.txt, uma linha "etapa 3 de 7 | o que faz".
    Só lê (arquivo pequeno, nunca executado). Nome de pasta estranho, arquivo grande ou formato
    inválido contam como "sem progresso informado". A data de alteração do arquivo é o "atualizado há". */
 function lerProgresso(pasta) {
   if (!/^[\w.-]+$/.test(pasta) || pasta.startsWith('.')) return null
-  const arq = join(PASTA_PROGRESSO, pasta + '.txt')
+  const arq = join(pastaProgresso(), pasta + '.txt')
   try {
     const st = statSync(arq)
     if (!st.isFile() || st.size > 4096) return { invalido: true }

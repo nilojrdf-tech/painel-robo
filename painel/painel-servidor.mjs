@@ -34,7 +34,9 @@ import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
-const PORTA = Number(process.env.PAINEL_PORTA || 8765)
+// Porta: PAINEL_PORTA; senão "painel.porta" do projetos.json; senão 8765.
+const portaDoJson = () => { try { return Number(JSON.parse(readFileSync(ARQ_PROJETOS, 'utf8').replace(/^\uFEFF/, '')).painel?.porta) || 0 } catch { return 0 } }
+const PORTA = Number(process.env.PAINEL_PORTA) || portaDoJson() || 8765
 const ORIGEM = `http://127.0.0.1:${PORTA}`
 const FETCH_MS = 5 * 60_000
 const hostOk = (h) => h === `127.0.0.1:${PORTA}` || h === `localhost:${PORTA}`

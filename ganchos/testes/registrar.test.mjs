@@ -120,3 +120,15 @@ test('processo real grava e sai 0 sem stdout', () => {
   const l = JSON.parse(fs.readFileSync(path.join(d, 'eventos.jsonl'), 'utf8'));
   assert.equal(l.agent_id, 'a1');
 });
+
+test('destino do envio: git -C, cd antes e gh -R; nunca a URL', async () => {
+  const { destinoComando, montarLinha } = await import('../registrar.mjs');
+  assert.equal(destinoComando('git -C "C:/trabalho/loja_b1" push origin b1', 'C:\\temp\\x').alvo, 'C:/trabalho/loja_b1');
+  assert.equal(destinoComando('cd ../kit && git push origin main', 'C:\\trabalho\\loja').alvo, 'C:\\trabalho\\kit');
+  assert.equal(destinoComando('gh pr create -R dono/kit --fill', 'C:\\temp\\x').alvoRepo, 'dono/kit');
+  assert.equal(destinoComando('git status', 'C:\\x'), null);
+  const l = montarLinha({ hook_event_name: 'PreToolUse', session_id: 's', cwd: 'C:\\temp\\x', tool_name: 'Bash',
+    tool_input: { command: 'git -C C:/trabalho/kit push https://x:segredo@github.com/a/b main' } });
+  assert.equal(l.alvo, 'C:/trabalho/kit');
+  assert.ok(!JSON.stringify(l).includes('segredo'));
+});

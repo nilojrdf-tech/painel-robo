@@ -124,6 +124,16 @@ opcional); senão `local/atividade/` na raiz do PainelRobô. Sem arquivo de even
 mostra “sem dados de atividade”. **Os eventos nunca vão para o git** (valem para todas as sessões e podem ter nome
 de cliente): o `.gitignore` barra `local/` e `*.jsonl`.
 
+### Uma sessão de controle por projeto
+
+Por padrão, `atividade.controle` diz qual é a sessão de controle (a que pode enviar e juntar), valendo para tudo.
+Para ter uma por projeto, use `atividade.controlePorProjeto` no projetos.json: uma regra por projeto, com
+`pastas` (começo do caminho das pastas dele), `repos` (`dono/repo`, para o `gh -R`), `session_ids` e/ou
+`cwdPrefixos` (quem é a sessão de controle dele). O gancho grava o **destino** de cada envio (`git -C <pasta>`,
+`cd <pasta> &&` ou `gh ... -R dono/repo`; sem isso, a pasta da sessão). Envio para um projeto com regra feito por
+outra sessão é alerta vermelho, mesmo que ela seja a de controle de outro projeto. Projeto sem regra: vale o
+`atividade.controle` geral.
+
 ## O que ele faz e não faz
 
 - **Só lê.** Todo comando passa por `painel/leitura.mjs`, que confere comando, subcomando e argumentos

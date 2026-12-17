@@ -154,3 +154,27 @@ test('atividade.mjs só lê: não usa child_process nem escreve arquivo', () => 
   const fonte = readFileSync(new URL('./atividade.mjs', import.meta.url), 'utf8')
   assert.ok(!/child_process|writeFile|appendFile|mkdir|unlink|rmSync|renameSync/.test(fonte))
 })
+
+test('controle por projeto: cada sessão de controle só envia no próprio projeto', async () => {
+  const { analisar } = await import('./atividade.mjs')
+  const agora = new Date()
+  const h = (min) => new Date(agora.getTime() - min * 60000).toISOString()
+  const ev = (sid, pasta, id, desc, alvo, alvoRepo) => [
+    { hora: h(5), evento: 'UserPromptSubmit', session_id: sid, pasta },
+    { hora: h(4), evento: 'PreToolUse', session_id: sid, pasta, id_uso: id, descricao: desc, ...(alvo ? { alvo } : {}), ...(alvoRepo ? { alvoRepo } : {}) },
+    { hora: h(4), evento: 'PostToolUse', session_id: sid, pasta, id_uso: id, descricao: desc, ...(alvo ? { alvo } : {}), ...(alvoRepo ? { alvoRepo } : {}) },
+  ]
+  const regras = [
+    { nome: 'Kit', pastas: ['C:\\trabalho\\kit'], repos: ['dono/kit'], session_ids: ['sKit'], cwdPrefixos: [] },
+    { nome: 'Loja', pastas: ['C:\\trabalho\\loja_'], repos: ['dono/loja'], session_ids: [], cwdPrefixos: ['C:\\temp\\controle\\'] },
+  ]
+  const eventos = [
+    ...ev('sKit', 'C:\\trabalho\\kit', 'u1', 'git push main'),                                   // ok: kit pelo kit
+    ...ev('sLoja', 'C:\\temp\\controle\\x', 'u2', 'git push b1', 'C:\\trabalho\\loja_b1'),       // ok: loja pela loja (git -C)
+    ...ev('sKit', 'C:\\trabalho\\kit', 'u3', 'git push b2', 'C:\\trabalho\\loja_b2'),           // alerta: kit enviando na loja
+    ...ev('sLoja', 'C:\\temp\\controle\\x', 'u4', 'gh pr create', null, 'dono/kit'),             // alerta: loja abrindo PR no kit
+    ...ev('sOutra', 'C:\\trabalho\\outro', 'u5', 'git push'),                                     // alerta: sem regra e sem controle geral
+  ]
+  const r = analisar(eventos, { agora, controle: {}, controlePorProjeto: regras })
+  assert.deepEqual(r.gitAlertas.map((g) => g.id_uso || g.acao + '@' + g.sessao).sort(), ['gh pr create@sLoja', 'git push b2@sKit', 'git push@sOutra'])
+})

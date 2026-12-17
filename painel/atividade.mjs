@@ -49,6 +49,8 @@ export function configAtividade(arquivo = ARQ_PROJETOS) {
     progresso: resolve(doJson(cfg.progresso) || process.env.PAINEL_PROGRESSO || join(aqui, '..', 'local', 'progresso')),
     fantasmaMin: Number.isFinite(min) && min > 0 ? min : 30,
     controle: { session_ids: lista(c.session_ids), cwdPrefixos: lista(c.cwdPrefixos) },
+    controlePorProjeto: (Array.isArray(cfg.controlePorProjeto) ? cfg.controlePorProjeto : []).filter((r) => r && typeof r === 'object')
+      .map((r) => ({ nome: typeof r.nome === 'string' ? r.nome : '', pastas: lista(r.pastas), repos: lista(r.repos), session_ids: lista(r.session_ids), cwdPrefixos: lista(r.cwdPrefixos) })),
   }
 }
 
@@ -72,6 +74,14 @@ export function lerEventos(pasta, agora = new Date()) {
   }
   eventos.sort((a, b) => (a.hora < b.hora ? -1 : a.hora > b.hora ? 1 : 0))
   return { eventos, achou }
+}
+
+/* Regra de controle do projeto que RECEBE o envio: a primeira cujo "pastas" é prefixo do destino (git -C,
+   cd ou a pasta da sessão) ou cujo "repos" tem o "-R dono/repo" do gh. Sem regra: vale o controle geral. */
+export function regraDoDestino(g, regras = []) {
+  const alvo = normPasta(g.alvo || g.pasta)
+  return regras.find((r) => (g.alvoRepo && r.repos.some((x) => x.toLowerCase() === g.alvoRepo.toLowerCase()))
+    || (alvo && r.pastas.some((p) => p && (alvo === normPasta(p) || alvo.startsWith(normPasta(p)))))) || null
 }
 
 export function ehControle(sessao, controle = {}) {
@@ -132,7 +142,7 @@ export function analisar(eventos, opcoes = {}) {
       const partes = e.descricao.split(' + ').filter((x) => GIT_ALERTA.test(x))
       if (partes.length) {
         const k = e.id_uso || `${e.session_id}|${e.hora}`
-        const g = gits.get(k) || { sessao: e.session_id, agente: e.agent_id, acao: partes.join(' + '), t, estado: 'tentado (negado ou sem retorno)' }
+        const g = gits.get(k) || { sessao: e.session_id, agente: e.agent_id, acao: partes.join(' + '), t, estado: 'tentado (negado ou sem retorno)', alvo: e.alvo || e.pasta || null, alvoRepo: e.alvoRepo || null }
         if (e.evento === 'PostToolUse') g.estado = 'feito'
         if (e.evento === 'PostToolUseFailure') g.estado = 'falhou'
         gits.set(k, g)
@@ -156,7 +166,7 @@ export function analisar(eventos, opcoes = {}) {
     else if (s.ultimoPrincipal && s.ultimoPrincipal.evento === 'Stop') estado = 'parada'
     else if (tAgora - s.ultimo > limFantasma) estado = 'sem resposta / interrompido'
     else estado = 'trabalhando'
-    return { id: s.id, pasta: s.pasta, projeto: s.projeto, inicio: s.inicio, ultimo: s.ultimo, fim: s.encerrada || ((estado === 'trabalhando' || estado === 'esperando você') ? tAgora : s.ultimo), estado, controle: ehControle(s, controle), esperando, subagentes: subs }
+    return { id: s.id, pasta: s.pasta, projeto: s.projeto, inicio: s.inicio, ultimo: s.ultimo, fim: s.encerrada || ((estado === 'trabalhando' || estado === 'esperando você') ? tAgora : s.ultimo), estado, controle: ehControle(s, controle) || (opcoes.controlePorProjeto || []).some((r) => ehControle(s, r)), esperando, subagentes: subs }
   })
 
   // (a) esperando aprovação (a mais antiga primeiro)
@@ -187,7 +197,9 @@ export function analisar(eventos, opcoes = {}) {
   // (c) push/PR/merge fora da sessão de controle (hoje)
   const gitAlertas = [...gits.values()].filter((g) => diaLocal(new Date(g.t)) === hoje).map((g) => {
     const s = lista.find((x) => x.id === g.sessao)
-    return { ...g, projeto: s?.projeto, pasta: s?.pasta, controle: !!s?.controle }
+    const regra = regraDoDestino(g, opcoes.controlePorProjeto || [])
+    const controleOk = regra ? !!s && ehControle(s, regra) : !!s?.controle
+    return { ...g, projeto: regra?.nome || s?.projeto, pasta: s?.pasta, controle: controleOk, regra: regra?.nome || null }
   }).filter((g) => !g.controle).sort((a, b) => b.t - a.t)
 
   // (d) trabalhando agora (árvore) e (e) fantasmas
@@ -237,7 +249,7 @@ export function lerAtividade({ agora = new Date(), arquivo } = {}) {
   try {
     const { eventos, achou } = lerEventos(cfg.pasta, agora)
     if (!achou) return { ausente: true, pasta: cfg.pasta }
-    return { ...analisar(eventos, { agora, fantasmaMin: cfg.fantasmaMin, controle: cfg.controle, pastaProgresso: cfg.progresso }), pasta: cfg.pasta, fantasmaMin: cfg.fantasmaMin }
+    return { ...analisar(eventos, { agora, fantasmaMin: cfg.fantasmaMin, controle: cfg.controle, controlePorProjeto: cfg.controlePorProjeto, pastaProgresso: cfg.progresso }), pasta: cfg.pasta, fantasmaMin: cfg.fantasmaMin }
   } catch (e) { return { erro: e.message, pasta: cfg.pasta } }
 }
 

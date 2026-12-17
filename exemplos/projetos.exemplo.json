@@ -15,8 +15,14 @@
     "  logo, logoEscuro — arquivo do logo (PNG, SVG ou JPG), relativo a esta pasta (local/). Vazio: a inicial na cor abaixo.",
     "  cor       — cor da inicial quando não há logo.",
     "Bloco robo: código e dados do robô (padrão: robo/ e local/robo/).",
-    "Bloco atividade: pasta dos eventos dos ganchos (padrão: local/atividade/), minutos para 'sem resposta' e qual é a sessão de controle."
+    "Bloco atividade: pasta dos eventos dos ganchos (padrão: local/atividade/), minutos para 'sem resposta' e qual é a sessão de controle.",
+    "Bloco painel: \"porta\" do painel (padrão 8765; a variável PAINEL_PORTA manda mais).",
+    "atividade.progresso: pasta das linhas de progresso dos subagentes (padrão local/progresso).",
+    "atividade.controlePorProjeto: uma regra por projeto dizendo qual sessão é a de controle DELE (session_ids e/ou cwdPrefixos) e como reconhecer um envio para ele (pastas = começo do caminho; repos = dono/repo do gh). Envio para um projeto feito por outra sessão vira alerta vermelho. Projeto sem regra: vale atividade.controle."
   ],
+  "painel": {
+    "porta": 8765
+  },
   "robo": {
     "codigo": "",
     "dados": ""
@@ -24,7 +30,24 @@
   "atividade": {
     "pasta": "",
     "fantasmaMin": 30,
-    "controle": { "session_ids": [], "cwdPrefixos": [] }
+    "controle": {
+      "session_ids": [],
+      "cwdPrefixos": []
+    },
+    "progresso": "",
+    "controlePorProjeto": [
+      {
+        "nome": "Loja Exemplo",
+        "pastas": [
+          "C:/caminho/para/loja-exemplo"
+        ],
+        "repos": [
+          "dono/loja-exemplo"
+        ],
+        "session_ids": [],
+        "cwdPrefixos": []
+      }
+    ]
   },
   "projetos": [
     {
