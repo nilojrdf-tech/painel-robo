@@ -17,6 +17,7 @@ import { join, isAbsolute, resolve } from 'node:path'
 import { readdirSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { resumoGerente } from './gerente.mjs'
+import { entregasDoProjeto } from './entregas.mjs'
 import { lerProjetos, PASTA_PAINEL, absolutoNoProjeto } from './projetos.mjs'
 import { escolher, argsClaude, registrarGasto } from '../robo/modelos.mjs'
 
@@ -204,7 +205,7 @@ async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta 
   let r
   if (resumo.aviso) r = { ...base, ok: false, aviso: resumo.aviso }
   else {
-    const e = await executar(montarPedido(projeto, resumo, fontes.perguntas, arquivosDoProjeto(projeto.pasta), (await import('./pergunta_feita.mjs')).entregasDoProjeto(projeto.pasta, Date.now() - 3 * 86400000)), projeto.pasta, { modelo: process.env.GERENTE_MODELO || escolha.modelo, esforco: escolha.esforco, nivel: escolha.nivel, minutos: escolha.minutos, turnos: escolha.turnos, tarefa: anterior ? 'gerente_repeticao' : 'gerente_planejamento' })
+    const e = await executar(montarPedido(projeto, resumo, fontes.perguntas, arquivosDoProjeto(projeto.pasta), entregasDoProjeto(projeto.pasta, Date.now() - 3 * 86400000)), projeto.pasta, { modelo: process.env.GERENTE_MODELO || escolha.modelo, esforco: escolha.esforco, nivel: escolha.nivel, minutos: escolha.minutos, turnos: escolha.turnos, tarefa: anterior ? 'gerente_repeticao' : 'gerente_planejamento' })
     const obj = e.ok ? extrairJSON(e.texto) : null
     r = obj ? { ...base, ok: true, ...conferirResposta(obj, resumo) }
       : { ...base, ok: false, aviso: e.ok ? 'a resposta não veio no formato combinado' : `o Claude falhou: ${e.erro}` }
