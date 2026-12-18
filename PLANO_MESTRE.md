@@ -76,8 +76,8 @@ Já feito antes das fases (base): painel, fila de tarefas e ganchos num projeto 
 1. Percentual nas fases do plano. **Feito.**
 2. Chat com o robô, em 3 etapas: conversar e responder; agir; puxar conversa (Fase 3).
 3. Tela nova (Fase 6), já com o logo dos 4 estados e o chat. **Montada em /novo, em teste; a troca espera o OK do dono.**
-4. Robô na VPS (Fase 7), com parada obrigatória antes de subir qualquer coisa.
-5. App instalável apontando para a VPS (Fase 8).
+4. Robô na VPS (Fase 7): decidido esperar (18/12/2026). O robô continua no computador do dono.
+5. App instalável (Fase 8): feito no computador; no celular, espera a VPS.
 
 ### Fase 1 — Botão de tema: feita (18/12/2026)
 
@@ -192,9 +192,11 @@ Para que serve: deixar o painel mais bonito e rápido, no mesmo padrão visual d
 - Fila: `lerLicoes()` em `painel/robo.mjs` lê só DESCOBERTAS.md e estado/descobertas_pendentes.json; Pausar, Nova tarefa e Aprovar levam à 8770. No celular a tabela da fila vira cartões. Nenhum POST novo.
 - Diferenças restantes do desenho: o robô e as lições vêm com o texto da fila real; a árvore de sessões usa o bloco já existente (mesmo texto da tela atual).
 
-### Fase 7 — Robô na VPS: vai fazer
+### Fase 7 — Robô na VPS: decidido esperar (18/12/2026)
 
 Para que serve: o robô fica ligado 24 horas num servidor alugado (VPS), e o dono fala com ele pelo chat do próprio painel, no computador e no celular.
+
+**Situação:** o estudo da parada obrigatória foi feito e entregue ao dono (fica fora do repositório). Em 18/12/2026 o dono decidiu esperar: o robô continua no computador dele. Voltamos depois.
 
 1. Painel, gerente, fila e chat rodando 24 horas, com cópias dos projetos baixadas do GitHub.
 2. Acesso fechado por VPN privada: só o computador e o celular do dono.
