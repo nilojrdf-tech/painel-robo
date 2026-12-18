@@ -37,6 +37,7 @@ import { lerPagina, lerFasesEDecisoes, principal } from './implantacao.mjs'
 import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
 import { lerEstadoFases, percentualFase, classePct, textoPct, detalhePct, NOTA_REGRA } from './fases_percentual.mjs'
 import { lerRobo } from './robo.mjs'
+import { blocoGastoHtml, CSS_GASTO } from './modelos.mjs'
 import { lerTrabalhoDoDia, HORA_GERENTE } from './gerente_rodada.mjs'
 import { comAuto, blocoPiloto } from './gerente_auto.mjs'
 import { ordensHtml } from './ordens.mjs'
@@ -1218,13 +1219,14 @@ export async function paginaRobo({ projetos = [], origem = '', nonce = '' } = {}
   const geral = `<section id="agora"><h2>Agora</h2>${blocoRoboAgora(r) || '<p class="vazio">Sem estado da fila de tarefas.</p>'}</section>`
   return { porta, html: `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
-<title>${esc(tituloAba(est))}</title><style>${CSS}
+<title>${esc(tituloAba(est))}</title><style>${CSS}${CSS_GASTO}
 iframe{display:block;width:100%;height:80vh;border:1px solid var(--bd);border-radius:12px;background:var(--card)}</style>
 <script${nonce ? ` nonce="${esc(nonce)}"` : ''}>${SCRIPT_TEMA}</script>
 <noscript><meta http-equiv="refresh" content="30"></noscript></head><body>
 ${barraTopo(projetos, null, 'robo', r, '', est)}
 <header><h1>Fila de tarefas</h1><div class="atual">Atualizado em <b>${dataHora(Date.now())}</b></div><a class="btn" href="">Atualizar</a></header>
 ${geral}
+${blocoGastoHtml()}
 ${secaoFilaRobo(r)}
 <section><h2>Tela de controle da fila de tarefas</h2>${app}</section>
 <p class="nota" style="text-align:center">Lido dos arquivos de ${esc(r.pasta || '')} (fila, estado e diário), sem rodar nada. Esta página só mostra.</p>

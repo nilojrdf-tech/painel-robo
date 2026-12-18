@@ -1,0 +1,22 @@
+{
+  "_leia": "Copie para local/modelos.json (fora do git) e troque o que quiser. Campo ausente ou invalido volta ao padrao.",
+  "passarEsforco": true,
+  "metaDiariaUSD": 8,
+  "niveis": {
+    "sem_ia": { "modelo": null, "esforco": null, "turnos": 0, "minutos": 0 },
+    "leve": { "modelo": "haiku", "esforco": "low", "turnos": 5, "minutos": 3 },
+    "padrao": { "modelo": "sonnet", "esforco": "medium", "turnos": 40, "minutos": 60 },
+    "forte": { "modelo": "opus", "esforco": "high", "turnos": 60, "minutos": 90 }
+  },
+  "tarefas": {
+    "gerente_planejamento": { "nivel": "forte", "turnos": 10, "minutos": 5 },
+    "gerente_repeticao": { "nivel": "padrao", "turnos": 10, "minutos": 5 },
+    "chat": { "nivel": "padrao", "turnos": 8, "minutos": 4 },
+    "fila_comum": "padrao",
+    "fila_critica": "forte",
+    "resumo_logs": "leve",
+    "triagem_avisos": "leve",
+    "resumo_fim_do_dia": "leve",
+    "checagem_rotina": "sem_ia"
+  }
+}

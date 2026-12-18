@@ -155,11 +155,30 @@ O que **pede confirmação** (aparece um cartão com a ação descrita e os bot�
 
 Tudo fica registrado com o motivo em `local/chat/registro.jsonl` (e as tarefas postas, também em `local/gerente/decisoes.jsonl`).
 
-**Onde guarda:** a conversa inteira em `local/chat/<projeto>.jsonl` (visão geral: `geral.jsonl`), mais o resumo do que foi combinado (`.resumo.md`) e um registro de cada pergunta e resposta (`registro.jsonl`). Fica fora do git. Para o Claude vão só as 12 mensagens mais recentes e o resumo.
+**Onde guarda:** a conversa inteira em `local/chat/<projeto>.jsonl` (visão geral: `geral.jsonl`), mais o resumo do que foi combinado (`.resumo.md`) e um registro de cada pergunta e resposta (`registro.jsonl`). Fica fora do git. Para o Claude vão só as 8 mensagens mais recentes e o resumo.
 
-**Custo:** usa a sua assinatura do Claude (como o gerente), modelo `sonnet` (troque com a variável `CHAT_MODELO`). O painel mostra o custo estimado do dia no topo da conversa. Uma pergunta por vez.
+**Custo:** usa a sua assinatura do Claude (como o gerente), modelo do nível "padrão" (Sonnet; ver "Economia de IA"). O painel mostra o custo estimado do dia no topo da conversa. Uma pergunta por vez.
 
 **Só no seu computador:** o painel só escuta em 127.0.0.1; o envio da mensagem só vale vindo da própria página.
+
+## Economia de IA
+
+O robô escolhe sozinho a opção **mais barata que dá conta** de cada trabalho, para gastar menos da cota do plano (limite de 5 horas) sem perder qualidade onde importa.
+
+| Nível | Modelo (padrão) | Esforço | Para quê |
+| --- | --- | --- | --- |
+| sem IA | nenhum | — | rotina: regras fixas, não chama o Claude |
+| leve | Haiku | low | resumir logs, triagem de avisos, resumo curto do fim do dia (sem editar código) |
+| padrão | Sonnet | medium | tarefas comuns da fila (telas, consertos, testes) e a conversa do Chat_IA |
+| forte | Opus | high | planejamento do gerente (1ª rodada do dia), tarefas **críticas** (segurança, banco, migração, separação entre empresas, LGPD, senha, ou prioridade CRITICA) e quando o padrão **falhou uma vez** |
+
+- **Sobe de nível com motivo:** tarefa comum roda no padrão. Se ela travar (ou o Claude der erro), a próxima tentativa roda no forte e o diário da tarefa registra "subiu para forte: falhou no padrão em <data>". Tarefa crítica já começa no forte. As rodadas extras do gerente no mesmo dia rodam no padrão.
+- **Esforço:** o Claude Code desta máquina aceita `--effort low|medium|high|xhigh|max` (conferido no `claude --help`), então o esforço é passado de verdade. Se uma versão futura não aceitar, ponha `"passarEsforco": false` no arquivo de configuração: o campo continua guardado e só deixa de ir para o Claude.
+- **Contra desperdício:** a fila manda só a tarefa, o escopo, os ajustes pedidos e as lições da área (nunca o projeto inteiro); o Chat_IA manda as 8 mensagens mais recentes, o resumo e um contexto curto (até 9000 caracteres). Cada nível tem limite de voltas (`--max-turns`) e de minutos; passou do tempo, o processo é encerrado. Na fila vale o **menor** entre a tolerância da prioridade e o limite do nível.
+- **O que roda sem IA:** checagens de rotina; conferir se uma entrega entrou (git); limpar avisos resolvidos; rodar testes; ler o status e traduzir para o Modo Simples; o Stop hook do empurrador; os avisos do chat; e as perguntas de status do Chat_IA ("o que está rodando?", "o que espera por mim?", "quanto gastou hoje?"), que saem marcadas "(respondido sem IA)".
+- **Onde trocar tudo:** um arquivo só, `local/modelos.json` (fora do git). Modelo, esforço, turnos e minutos de cada nível, o mapa tarefa → nível e a **meta diária** (`metaDiariaUSD`). Sem o arquivo valem os padrões; um exemplo está em `docs/modelos.exemplo.json`. As variáveis `CHAT_MODELO` e `GERENTE_MODELO` ainda valem por cima, se existirem.
+- **No painel:** a aba **Fila de tarefas** (`/robo`) tem o bloco **Gasto de IA**: quanto gastou em cada um dos últimos 7 dias, quantas chamadas em cada nível, e qual modelo e esforço rodou em cada tarefa da fila. Passou da meta do dia: aviso âmbar. Os valores são estimativas (o custo que o Claude informa); servem para comparar dias. O registro fica em `local/gasto.jsonl`. A fila passou a rodar com `--output-format json` só para ler o custo.
+- **Meta sugerida: US$ 8 por dia.** Nos dados reais de 18/12 o gerente (16 rodadas) e o chat somaram cerca de US$ 5; com a regra, cerca de US$ 3,3; o resto da meta é folga para as tarefas da fila, que ainda não tinham custo medido.
 
 ## Tela nova (em teste)
 

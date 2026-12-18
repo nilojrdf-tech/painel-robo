@@ -20,6 +20,7 @@ import {
   CONFIG, lerFila, marcar, avaliar, caminhoPasta, git, lerVigia, lerStatusRobo, processoVivo, toleranciaDe,
 } from "./escalonador.mjs";
 import { dentroDoEscopo } from "./escopo.mjs";
+import { escolherFila, argsClaude, registrarGasto } from "./modelos.mjs";
 import { blocoMemoria, extrairAprendizados, proporDescobertas } from "./memoria.mjs";
 
 const FILA = process.env.FILA || FILA_PADRAO;
@@ -125,6 +126,14 @@ ${t.escopo.length ? `4a. ESCOPO desta tarefa: só altere arquivos em ${t.escopo.
 `.trim();
 }
 
+/** Diário mais recente de uma tarefa (para saber se a última tentativa travou). */
+function ultimoDiarioDe(id) {
+  try {
+    const arqs = fs.readdirSync(PASTA_DIARIO).filter((f) => f.startsWith(id + "_") && f.endsWith(".json")).sort();
+    return arqs.length ? JSON.parse(fs.readFileSync(path.join(PASTA_DIARIO, arqs.at(-1)), "utf8")) : null;
+  } catch { return null; }
+}
+
 /** Encerra o processo e TODOS os filhos (pytest, hooks...), para não sobrar nada segurando arquivos. */
 function matarArvore(pid) {
   if (!pid) return;
@@ -133,10 +142,10 @@ function matarArvore(pid) {
 }
 
 /** Roda o Claude na pasta da tarefa. Estourou o tempo da tolerância: derruba a árvore e devolve estourou=true. */
-function executar(t, tol) {
+function executar(t, tol, sel) {
   const turnos = MAX_TURNOS_FIXO || tol.maxTurnos;
   return new Promise((resolve) => {
-    const filho = spawn(`${CLAUDE_CMD} -p --max-turns ${turnos} --permission-mode acceptEdits --settings "${SETTINGS}"`, {
+    const filho = spawn(`${CLAUDE_CMD} -p --output-format json${argsClaude(sel)} --max-turns ${turnos} --permission-mode acceptEdits --settings "${SETTINGS}"`, {
       cwd: caminhoPasta(t),
       windowsHide: true,
       shell: true,
@@ -152,9 +161,21 @@ function executar(t, tol) {
     filho.on("error", (err) => { clearTimeout(relogio); resolve({ status: null, error: err, stdout, stderr, estourou }); });
     filho.on("close", (status) => {
       clearTimeout(relogio);
+      // --output-format json: o texto da resposta fica em "result" e o custo em "total_cost_usd". Fora desse formato
+      // (Claude falso dos testes, processo morto no meio), vale a saída crua, como antes.
+      let custoUSD = null, tokens = null;
+      try {
+        const j = JSON.parse(stdout.trim());
+        if (j && typeof j === "object" && !Array.isArray(j) && ("result" in j || "total_cost_usd" in j)) {
+          custoUSD = Number(j.total_cost_usd) || 0;
+          const u = j.usage || {};
+          tokens = (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+          stdout = typeof j.result === "string" ? j.result : "";
+        }
+      } catch {}
       process.stdout.write(stdout);
       process.stderr.write(stderr);
-      resolve({ status, stdout, stderr, estourou });
+      resolve({ status, stdout, stderr, estourou, custoUSD, tokens });
     });
     filho.stdin.end(montarPrompt(t));
   });
@@ -225,8 +246,14 @@ for (let ciclo = 1; ciclo <= MAX_CICLOS; ciclo++) {
   gravarStatus({ ciclo, tarefa: t.id, pasta: t.pasta, descricao: t.descricao.slice(0, 160), etapa: 1, inicioTarefa });
   gravarProgresso(t, 1, "Claude trabalhando na tarefa");
 
-  const tol = toleranciaDe(t);
-  const res = await executar(t, tol);
+  // Economia: modelo e esforço pela regra (padrão; crítica já no forte; falhou uma vez no padrão: sobe para forte).
+  // O tempo e os turnos valem o MENOR entre a tolerância da prioridade e o limite do nível.
+  const sel = escolherFila(t, ultimoDiarioDe(t.id));
+  const tol0 = toleranciaDe(t);
+  const tol = { ...tol0, minutos: Math.min(tol0.minutos, sel.minutos || tol0.minutos), maxTurnos: Math.min(tol0.maxTurnos, sel.turnos || tol0.maxTurnos) };
+  console.log(`IA: ${sel.nivel} (${sel.modelo}, esforço ${sel.esforco})${sel.motivo ? " — " + sel.motivo : ""}; até ${tol.maxTurnos} turnos e ${tol.minutos} min`);
+  const res = await executar(t, tol, sel);
+  registrarGasto({ origem: "fila", tarefa: t.id, nivel: sel.nivel, modelo: sel.modelo, esforco: sel.esforco, custoUSD: res.custoUSD, tokens: res.tokens, ok: !res.error && res.status === 0 });
   const saida = res.stdout || "";
 
   // Falha de ambiente (login, limite, rede) não é culpa da tarefa: para sem mexer na fila.
@@ -289,6 +316,7 @@ for (let ciclo = 1; ciclo <= MAX_CICLOS; ciclo++) {
     aprendizados,
     aprendizadosRecusados,
     tolerancia: tol,
+    ia: { nivel: sel.nivel, modelo: sel.modelo, esforco: sel.esforco, motivo: sel.motivo || "", custoUSD: res.custoUSD, tokens: res.tokens },
     arquivosTarefa: tocados.slice(0, 200),
     descontouMerge: descontou,
     vigiaBarrou: vigia.filter((v) => v.resultado === "barrou").length,

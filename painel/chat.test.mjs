@@ -42,12 +42,12 @@ test('guarda e lê a conversa, só acrescentando', () => {
   assert.throws(() => chat.guardarMensagem('teste', { tipo: 'outro', texto: 'a' }, { pasta }))
 })
 
-test('só as 12 mensagens recentes e o resumo vão no pedido', () => {
+test('só as 8 mensagens recentes e o resumo vão no pedido', () => {
   const recentes = Array.from({ length: 30 }, (_, i) => ({ tipo: i % 2 ? 'robo' : 'dono', texto: `mensagem-${i}` })).slice(-chat.MAX_RECENTES)
   const p = chat.montarPedido({ conversa: 'teste', nome: 'Teste', contexto: 'ctx', resumo: 'combinamos X', recentes, pedirResumo: true })
   assert.match(p, /combinamos X/)
   assert.match(p, /mensagem-29/)
-  assert.match(p, /mensagem-18/)
+  assert.match(p, /mensagem-22/)
   assert.doesNotMatch(p, /mensagem-17\b/)
   assert.match(p, /até 15 linhas/)
   assert.match(p, /"acoes"/)
