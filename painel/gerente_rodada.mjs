@@ -5,7 +5,7 @@
  * local/gerente/AAAA-MM-DD/<apelido>.json (fora do git). O painel só lê esse arquivo.
  *
  * Nada entra na fila, nada é escrito nos projetos, nada é enviado: o Claude roda só com leitura
- * (Read, Grep, Glob), no máximo 10 turnos e 5 minutos. Resposta fora do formato: sem plano do dia
+ * (Read, Grep, Glob), no máximo 16 turnos e 6 minutos (com a lista dos arquivos no pedido, para não gastar voltas procurando). Resposta fora do formato: sem plano do dia
  * para o projeto e um aviso; não tenta de novo sozinho.
  *
  * Uso: node painel/gerente_rodada.mjs [apelido]      (sem apelido: todos os projetos com "gerente": true)
@@ -42,11 +42,26 @@ export function lerFontes(projeto) {
 }
 
 /** O pedido ao Claude: o resumo (não o repositório inteiro), as regras e o formato fixo da resposta. */
-export function montarPedido(projeto, resumo, perguntasTexto) {
+/** Lista curta dos arquivos do projeto (git ls-files), para o gerente não gastar voltas procurando. */
+export function arquivosDoProjeto(pasta, max = 150) {
+  if (!pasta || !existsSync(pasta)) return []
+  try {
+    const r = spawnSync('git', ['-C', pasta, 'ls-files'], { encoding: 'utf8', windowsHide: true, timeout: 10000 })
+    if (r.status !== 0) return []
+    const todos = r.stdout.split(/\r?\n/).filter((l) => l && !/^(local|\.trabalho|\.arquivo|node_modules)\//.test(l) && !/\.(png|jpe?g|gif|ico|svg|webp|pdf|lock)$/i.test(l))
+    return todos.length > max ? [...todos.slice(0, max), `(... e mais ${todos.length - max} arquivos)`] : todos
+  } catch { return [] }
+}
+
+export function montarPedido(projeto, resumo, perguntasTexto, arquivos = []) {
   const pend = resumo.pendentes.slice(0, 40).map((p) => `- (Fase ${p.fase}) ${p.texto}`).join('\n') || '- (nada pendente encontrado)'
   return `Você é o gerente de projeto do PainelRobô para o projeto "${projeto.nome}". Hoje: ${hojeISO()}.
 Objetivo: a pessoa não ficar levando mensagens de uma sessão para outra. Você SÓ PROPÕE: não altere nada.
 Pode usar Read, Grep e Glob dentro desta pasta só para entender um item. Não leia dados de clientes nem segredos.
+LIMITE DE VOLTAS: leia NO MÁXIMO 4 arquivos (prefira os da lista abaixo; não use Glob para listar pastas). Se não tiver certeza de um arquivo, indique a pasta no "escopo". Responda o JSON assim que puder: é melhor propor menos tarefas do que não responder.
+
+ARQUIVOS DO PROJETO:
+${arquivos.length ? arquivos.join('\n') : '(lista indisponível)'}
 
 ITENS QUE FALTAM NO PLANO (só proponha tarefas que citem um destes, copiando o texto no campo "item"):
 ${pend}
@@ -184,7 +199,7 @@ async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta 
   let r
   if (resumo.aviso) r = { ...base, ok: false, aviso: resumo.aviso }
   else {
-    const e = await executar(montarPedido(projeto, resumo, fontes.perguntas), projeto.pasta, { modelo: process.env.GERENTE_MODELO || escolha.modelo, esforco: escolha.esforco, nivel: escolha.nivel, minutos: escolha.minutos, turnos: escolha.turnos, tarefa: anterior ? 'gerente_repeticao' : 'gerente_planejamento' })
+    const e = await executar(montarPedido(projeto, resumo, fontes.perguntas, arquivosDoProjeto(projeto.pasta)), projeto.pasta, { modelo: process.env.GERENTE_MODELO || escolha.modelo, esforco: escolha.esforco, nivel: escolha.nivel, minutos: escolha.minutos, turnos: escolha.turnos, tarefa: anterior ? 'gerente_repeticao' : 'gerente_planejamento' })
     const obj = e.ok ? extrairJSON(e.texto) : null
     r = obj ? { ...base, ok: true, ...conferirResposta(obj, resumo) }
       : { ...base, ok: false, aviso: e.ok ? 'a resposta não veio no formato combinado' : `o Claude falhou: ${e.erro}` }
@@ -192,6 +207,10 @@ async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta 
     r.nivel = escolha.nivel; r.modelo = process.env.GERENTE_MODELO || escolha.modelo; r.esforco = escolha.esforco
     r.tokens = e.tokens || 0
   }
+  // Rodada que falhou não apaga o trabalho bom de antes: o painel continua mostrando as tarefas da última
+  // rodada que deu certo, com o aviso da falha ao lado.
+  if (!r.ok && anterior?.ok) r = { ...anterior, quando: anterior.quando, origem: r.origem, ultimaFalha: { quando: base.quando, aviso: r.aviso }, custoUSD: r.custoUSD, tokens: r.tokens }
+  else if (r.ok) delete r.ultimaFalha
   r.segundos = Math.round((Date.now() - t0) / 1000)
   // Custo do dia: soma de todas as rodadas do dia (a rodada nova substitui o resultado, não o custo).
   r.rodadas = (anterior?.rodadas || (anterior ? 1 : 0)) + 1

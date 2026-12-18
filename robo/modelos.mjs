@@ -50,8 +50,8 @@ export const PADRAO = {
   },
   // tarefa -> nível (texto) ou { nivel, turnos?, minutos? } quando o limite é próprio dela.
   tarefas: {
-    gerente_planejamento: { nivel: "forte", turnos: 10, minutos: 5 },   // a 1ª rodada do dia
-    gerente_repeticao: { nivel: "padrao", turnos: 10, minutos: 5 },     // rodadas extras no mesmo dia
+    gerente_planejamento: { nivel: "forte", turnos: 16, minutos: 6 },   // a 1ª rodada do dia
+    gerente_repeticao: { nivel: "padrao", turnos: 16, minutos: 6 },     // rodadas extras no mesmo dia
     chat: { nivel: "padrao", turnos: 8, minutos: 4 },
     fila_comum: "padrao",
     fila_critica: "forte",
