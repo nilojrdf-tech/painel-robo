@@ -364,7 +364,7 @@ export function cartoesCliente(win) {
     if (r) {
       try {
         win.fetch('/acao/layout', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pagina: r.getAttribute('data-pagina'), apagar: true }) })
-          .then(function () { win.location.reload() }, function () { })
+          .then(function (resp) { if (resp && resp.ok) win.location.reload() }, function () { })
       } catch (x) { }
     }
   })

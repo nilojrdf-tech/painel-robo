@@ -96,7 +96,9 @@ http.createServer(async (req, res) => {
     for await (const c of req) { corpo += c; if (corpo.length > LIM_LAYOUT.maxCorpo) return texto(res, 413, 'pedido grande demais') }
     const v = validarPedido(corpo, lerProjetos().lista.map((x) => x.apelido))
     if (!v.ok) return texto(res, 400, v.motivo)
-    const r = v.apagar ? apagarLayout(v.pagina) : gravarLayout(v.pagina, v.layout)
+    let r
+    try { r = v.apagar ? apagarLayout(v.pagina) : gravarLayout(v.pagina, v.layout) }
+    catch (e) { return texto(res, 500, 'não consegui gravar: ' + e.message) }
     if (!r.ok) return texto(res, 400, r.motivo)
     res.writeHead(200, { ...BASE, 'content-type': 'application/json; charset=utf-8' }); return res.end('{"ok":true}')
   }
