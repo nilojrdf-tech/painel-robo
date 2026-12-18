@@ -180,6 +180,10 @@ Mostra os mesmos dados da tela atual, só leitura. Vale também no celular (a ja
 
 **Quanto está "esperando":** os números são sempre o mesmo par, "4 suas, 8 no total". "Suas" = o que só você decide (itens "Esperando" dos CONTROLE.md, perguntas do gerente, cartões do chat e aprovações das sessões). "No total" soma as tarefas da fila esperando revisão ou travadas. A tela abre no modo simples; os detalhes técnicos (repositório, branch, CI e como cada percentual foi contado) ficam no botão "Detalhes técnicos".
 
+## Tela principal e tela antiga
+
+Desde 18/12/2026 a tela nova é a principal: http://127.0.0.1:8766/ abre a visão geral nova. A tela antiga continua guardada em http://127.0.0.1:8766/antigo (e /antigo/p/<projeto>). Para voltar a ter a antiga como principal, crie o arquivo vazio `local\painel\TELA-ANTIGA` e recarregue; apague-o para voltar à nova.
+
 ## Instalar o PainelRobô como app
 
 O PainelRobô pode virar um aplicativo, com ícone próprio e janela sem a barra do navegador. Ele abre a tela nova (`/novo`), já com o chat.

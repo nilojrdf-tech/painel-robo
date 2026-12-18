@@ -105,6 +105,6 @@ test('páginas /novo: manifest, theme-color, apple-touch-icon, botão de avisos 
     assert.match(r.h['content-security-policy'], /manifest-src 'self'/); assert.match(r.h['content-security-policy'], /worker-src 'self'/)
     assert.doesNotMatch(r.h['content-security-policy'], /https?:\/\/(?!127)/)
   }
-  const velha = await pedir('/')
+  const velha = await pedir('/antigo')
   assert.doesNotMatch(velha.h['content-security-policy'], /worker-src/)
 })

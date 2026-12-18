@@ -28,7 +28,7 @@
  */
 import http from 'node:http'
 import { randomBytes } from 'node:crypto'
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ligarGanchos, desligarGanchos, guardarMensagem } from './ganchos.mjs'
@@ -169,8 +169,23 @@ http.createServer(async (req, res) => {
     if (lido) { try { marcarLido(mc[1]) } catch { /* sem como marcar */ } }
     res.writeHead(200, { ...BASE, 'content-type': 'application/json; charset=utf-8' }); return res.end(JSON.stringify(estadoDaConversa(mc[1])))
   }
+  // TELA PRINCIPAL (18/12/2026, "pode trocar" do dono): a tela nova (/novo) é a principal. A antiga fica guardada em
+  // /antigo e /antigo/p/<apelido>. Para VOLTAR à antiga como principal, sem mexer no código: crie o arquivo
+  // local/painel/TELA-ANTIGA (pode estar vazio) e recarregue; apague-o para voltar à nova.
+  const antigaPrincipal = existsSync(process.env.PAINEL_TELA_ANTIGA || join(aqui, '..', 'local', 'painel', 'TELA-ANTIGA'))
+  const ir = (destino) => { res.writeHead(302, { ...BASE, location: destino }); return res.end() }
   try {
-    if (rota === '/' || rota === '/painel') {
+    if (!antigaPrincipal) {
+      if (rota === '/' || rota === '/painel') return ir('/novo')
+      if (rota === '/robo') return ir('/novo/robo')
+      const mp = /^\/p\/([a-z0-9-]+)\/?$/.exec(rota)
+      if (mp && !atualizar) return ir(`/novo/p/${mp[1]}`)
+    }
+    if (rota === '/antigo' || rota === '/antigo/') rota = '/painel-antigo'
+    const ma = /^\/antigo\/p\/([a-z0-9-]+)\/?$/.exec(rota)
+    if (ma) rota = `/p-antigo/${ma[1]}`
+    const prefixoAntigo = ma || antigaPrincipal ? (antigaPrincipal ? '' : '/antigo') : ''
+    if (rota === '/' || rota === '/painel' || rota === '/painel-antigo') {
       const nonce = randomBytes(16).toString('base64')
       return pagina(res, await paginaGeral({ nonce, arquivo: ARQ_PROJETOS }), csp(nonce, "; connect-src 'self'"))
     }
@@ -262,7 +277,7 @@ http.createServer(async (req, res) => {
       if (!p) return texto(res, 404, 'nenhum projeto tem página de gráficos')
       res.writeHead(302, { ...BASE, location: `/p/${p.apelido}/graficos` }); return res.end()
     }
-    const m = /^\/p\/([a-z0-9-]+)(\/(?:graficos|implantacao)(\/versao)?)?\/?$/.exec(rota)
+    const m = /^\/p(?:-antigo)?\/([a-z0-9-]+)(\/(?:graficos|implantacao)(\/versao)?)?\/?$/.exec(rota)
     const projeto = m && lista.find((p) => p.apelido === m[1])
     if (!projeto) return texto(res, 404, 'não encontrado')
     if (m[3]) return texto(res, 200, await versaoImplantacao(projeto))
@@ -274,7 +289,7 @@ http.createServer(async (req, res) => {
       return pagina(res, await paginaImplantacao(projeto, nonce, barraParaPortal(lista, projeto)), csp(nonce, "; connect-src 'self'"))
     }
     // "Atualizar": esquece o guardado deste projeto e redireciona, para o F5 seguinte não forçar de novo.
-    if (atualizar) { invalidarPagina(projeto); res.writeHead(302, { ...BASE, location: `/p/${projeto.apelido}` }); return res.end() }
+    if (atualizar) { invalidarPagina(projeto); res.writeHead(302, { ...BASE, location: `${prefixoAntigo}/p/${projeto.apelido}` }); return res.end() }
     const nonce = randomBytes(16).toString('base64')
     const { html } = await gerarPainel(projeto, { nonce, servidor: true, projetos: lista })
     try { mkdirSync(join(aqui, 'saida'), { recursive: true }); writeFileSync(join(aqui, 'saida', `${projeto.apelido}.html`), html) } catch { /* cópia em disco é opcional */ }

@@ -75,7 +75,7 @@ Já feito antes das fases (base): painel, fila de tarefas e ganchos num projeto 
 **Ordem de agora (pedido do dono, 18/12/2026):**
 1. Percentual nas fases do plano. **Feito.**
 2. Chat com o robô, em 3 etapas: conversar e responder; agir; puxar conversa (Fase 3). **Feito.**
-3. Tela nova (Fase 6), já com o logo dos 4 estados e o chat. **Montada em /novo, em teste; a troca espera o OK do dono.**
+3. Tela nova (Fase 6), já com o logo dos 4 estados e o chat. **Feito** (virou a tela principal em 18/12/2026).
 4. Robô na VPS (Fase 7): vai fazer, com a assinatura Max do dono (decidido em 18/12/2026). Parada obrigatória: nada no servidor antes do OK dele.
 5. App instalável (Fase 8): feito no computador; no celular, espera a VPS.
 
@@ -170,7 +170,7 @@ Para que serve: garantir que cada entrega mexe só no que foi combinado e que a 
 - `ferramentas/fila_para_issues.mjs`: simulação por padrão; `--criar` cria as issues das tarefas com `Nuvem: sim`.
 - Para valer de verdade, o check `escopo` precisa ser obrigatório na proteção da `main` (configuração do GitHub, só o dono liga).
 
-### Fase 6 — Tela nova e moderna (última): montada em teste, troca espera o OK
+### Fase 6 — Tela nova e moderna: feita (18/12/2026)
 
 Para que serve: deixar o painel mais bonito e rápido, no mesmo padrão visual dos outros painéis do dono.
 
@@ -180,7 +180,7 @@ Para que serve: deixar o painel mais bonito e rápido, no mesmo padrão visual d
 4. Já vem com o logo dos 4 estados e o chat com o robô. **Feito.**
 5. Telas que faltavam do desenho: Atividade, Plano do dia e a fila completa (com lições), também no celular de 390 px. **Feito.**
 6. Auditoria do front corrigida (menu de projetos por cima de tudo, Gráficos e fases novos, app instalável, uma regra só para "esperando", modo simples, celular e acessibilidade). **Feito.**
-7. Trocar a tela atual pela nova: espera o OK do dono.
+7. Trocar a tela atual pela nova: o dono disse "pode trocar" em 18/12/2026. A tela nova é a principal; a antiga fica guardada em /antigo (e /antigo/p/<projeto>) e volta a ser a principal se existir o arquivo local/painel/TELA-ANTIGA. **Feito.**
 
 **Saída:** a tela nova mostra tudo o que o painel de hoje mostra, com o logo e o chat, e abre em menos de 2 segundos.
 

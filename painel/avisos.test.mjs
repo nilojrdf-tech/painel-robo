@@ -108,11 +108,11 @@ test('d) POST /acao/resolvido recusa sem Origin; com Origin grava, esconde e des
   assert.equal((await post({ ...dados1, apelido: 'nao-existe' }, { origin: base })).status, 400)
   assert.equal((await post(dados1, { origin: base })).status, 303)
   assert.ok(existsSync(join(dados, 'resolvidos.json')))
-  let pagina = await (await fetch(base + '/p/proj?atualizar=1')).text()
+  let pagina = await (await fetch(base + '/antigo/p/proj?atualizar=1')).text()
   assert.doesNotMatch(pagina, /Pedido unico<\/b>/)
   const chave = Object.keys(JSON.parse(readFileSync(join(dados, 'resolvidos.json'), 'utf8')))[0]
   assert.equal((await post({ acao: 'desfazer', chave }, { origin: base })).status, 303)
-  pagina = await (await fetch(base + '/p/proj')).text()
+  pagina = await (await fetch(base + '/antigo/p/proj')).text()
   assert.match(pagina, /Pedido unico<\/b>/)
   filho.kill()
 })
