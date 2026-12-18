@@ -163,6 +163,10 @@ Tudo fica registrado com o motivo em `local/chat/registro.jsonl` (e as tarefas p
 
 **Só no seu computador:** o painel só escuta em 127.0.0.1; o envio da mensagem só vale vindo da própria página.
 
+## Vigia do painel
+
+A cada 1 hora (e ao abrir o painel, se o resultado tiver mais de 10 min) o painel confere sozinho os próprios defeitos em todos os projetos e lista no cartão "Alertas do painel": trabalho parado ou já na main, pergunta/proposta já resolvida, gerente parado ou com erro, pasta de trabalho já na main, tarefa da fila com arquivo inexistente, tarefa travada ou recusada e painel mais velho que a main. Só lê; o que é seguro (linha já na main, pergunta resolvida) o painel já esconde e fica em `local/painel/vigia-feito.jsonl`; o resto vira alerta com sugestão. Código: `painel/vigia.mjs`.
+
 ## Economia de IA
 
 O robô escolhe sozinho a opção **mais barata que dá conta** de cada trabalho, para gastar menos da cota do plano (limite de 5 horas) sem perder qualidade onde importa.
