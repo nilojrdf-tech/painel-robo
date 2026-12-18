@@ -271,3 +271,13 @@ test('teto diário de rodadas é 10', async () => {
   const { MAX_RODADAS_DIA } = await import('./gerente_rodada.mjs')
   assert.equal(MAX_RODADAS_DIA, 10)
 })
+
+test('rodada pela linha de comando termina (sem ciclo de importação que deixa a rodada pendurada)', async () => {
+  const { spawnSync } = await import('node:child_process')
+  const { fileURLToPath } = await import('node:url')
+  const { raiz } = projetoFalso()
+  const vazio = join(raiz, 'projetos-vazio.json')
+  writeFileSync(vazio, JSON.stringify({ projetos: [] }))
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./gerente_rodada.mjs', import.meta.url)), 'nao-existe'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, PAINEL_PROJETOS: vazio, PAINEL_GERENTE_DADOS: join(raiz, 'ger-cli') } })
+  assert.doesNotMatch(`${r.stdout}${r.stderr}`, /unsettled top-level await/)
+})

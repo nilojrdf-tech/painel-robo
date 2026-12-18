@@ -11,6 +11,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { achaSensivel } from './gerente_auto.mjs'
+import { entregasDoProjeto } from './entregas.mjs'
 
 const COMUNS = new Set(('posso pode podemos devo deve vamos fazer feito faco quer queremos preciso precisa agora ainda tambem sobre para pela pelo pelos pelas como onde quando qual quais isso esse essa este esta estes estas aquele aquela tudo todos todas mais menos muito pouco outro outra outros outras entre depois antes desde seria sera sendo sido estar estou esta estao fica ficar deixar coisa coisas algo alguma algum nada nenhum nossa nosso minha meu sua seu dele dela eles elas voce voces nele nela ainda entao porque porem mesmo mesma cada docs feat chore'.split(' ')))
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -29,21 +30,7 @@ export function entregaQueCobre(pergunta, entregas, desde = 0) {
   return null
 }
 
-const memo = new Map()
-/** Assuntos dos commits que entraram em origin/main do projeto desde `desde` (ms). Guardado 60 s. */
-export function entregasDoProjeto(pasta, desde) {
-  if (!pasta || !existsSync(pasta)) return []
-  const chave = `${pasta}|${Math.floor(desde / 60000)}`
-  const m = memo.get(chave)
-  if (m && Date.now() - m.t < 60_000) return m.v
-  let v = []
-  try {
-    const out = execFileSync('git', ['-C', pasta, 'log', 'origin/main', `--since=${new Date(desde).toISOString()}`, '--format=%ct%x09%s', '-n', '200'], { encoding: 'utf8', timeout: 5000, windowsHide: true })
-    v = out.split('\n').filter(Boolean).map((l) => { const [t, ...s] = l.split('\t'); return { quando: Number(t) * 1000, titulo: s.join('\t') } })
-  } catch { v = [] }
-  memo.set(chave, { t: Date.now(), v })
-  return v
-}
+export { entregasDoProjeto }
 
 /** Tira as perguntas já feitas. perguntas: [{texto}]; quando: hora da rodada do gerente (ISO ou ms). */
 export function perguntasPendentes(perguntas, projeto, quando, { entregas } = {}) {
