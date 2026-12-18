@@ -119,7 +119,7 @@ function cabecalho({ lista, atual, aba, est, direita = '', volta }) {
 function moldura({ titulo, nonce, corpo, barra }) {
   const n = nonce ? ` nonce="${esc(nonce)}"` : ''
   return `<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}${PWA_HEAD}
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">${ICONE_ABA}${PWA_HEAD}
 <title>${esc(titulo)}</title>
 <meta name="painel-versao" content="${VERSAO.id}"><link rel="stylesheet" href="${CSS_NOVO}">
 <style>${CSS_ESTADO}</style>
