@@ -35,6 +35,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { rodar as rodarLista, git as gitLista, gh, pastaSegura, ARGS_PYTEST, ARGS_DOCKER } from './leitura.mjs'
 import { lerPagina, lerFasesEDecisoes, principal } from './implantacao.mjs'
+import { lerLigacoes } from './ligacao.mjs'
 import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
 import { lerEstadoFases, percentualFase, classePct, textoPct, detalhePct, NOTA_REGRA } from './fases_percentual.mjs'
 import { lerRobo } from './robo.mjs'
@@ -47,7 +48,7 @@ import { avaliarAviso, tarefaDeOutroDia, chaveAviso, lerResolvidos } from './avi
 import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit, SCRIPT_TEMA, BOTAO_TEMA } from './marca/tema.mjs'
 import { semPrefixo, simplificar, frasePronto, ehAtualizacaoAutomatica, juntarDecisoes, tarefaParada, situacaoSimples, fraseAcao } from './simples.mjs'
 import { estadoRobo, tituloAba, barraEstadoHtml, CSS_ESTADO } from './estado_robo.mjs'
-import { configAtividade, lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, situacaoTarefa, CSS_ATIVIDADE } from './atividade.mjs'
+import { configAtividade, lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, situacaoTarefa, MIN_PARADO, CSS_ATIVIDADE } from './atividade.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 // Onde cada subagente grava o próprio progresso (um arquivo por pasta). O painel só lê.
@@ -528,7 +529,7 @@ function lerDecidido(texto) {
 const nomePasta = (p) => basename(p)
 const diasDesde = (ms) => Math.floor((Date.now() - ms) / 86_400_000)
 
-function montar({ wt, prs, main, plano, controle, implantacao, robo, inicioPainel = Date.now() - process.uptime() * 1000 }) {
+function montar({ wt, prs, main, plano, controle, implantacao, robo, prsJuntadosGit, inicioPainel = Date.now() - process.uptime() * 1000 }) {
   const lista = wt.lista.filter((w) => !w.sumiu)
   // Pasta particular: os PRs são do repositório público; branch local com o mesmo nome não é a mesma coisa.
   const sepa = particular()
@@ -548,7 +549,7 @@ function montar({ wt, prs, main, plano, controle, implantacao, robo, inicioPaine
   // Avisos que já não valem somem da tela (nada é apagado nos arquivos): entrega já juntada, painel reiniciado
   // depois do aviso, ou marcado "Já resolvi" (local/painel/resolvidos.json). Aviso velho ganha "ainda vale?".
   const marcas = lerResolvidos()
-  const ctxAviso = { agora: Date.now(), juntados: sepa || prs.erro || prs.semGithub ? null : new Set((prs.juntados || []).map((p) => p.numero)), inicioPainel, mtime: controle.mtime }
+  const ctxAviso = { agora: Date.now(), juntados: new Set([...(sepa || prs.erro || prs.semGithub ? [] : (prs.juntados || []).map((p) => p.numero)), ...(prsJuntadosGit || [])]), inicioPainel, mtime: controle.mtime }
   for (const d of juntarDecisoes(controle.itens, daPagina)) {
     const chave = chaveAviso(P().apelido, d.titulo, d.texto || '')
     if (marcas[chave]) { resolvidosHoje.push({ chave, titulo: d.titulo, quando: marcas[chave].quando }); continue }
@@ -693,8 +694,18 @@ export function estadoTarefas(d) {
     const parado = tarefaParada({ oque: t.oque, progressoTexto: p && !p.invalido ? p.texto : '', progressoQuando: p?.quando, minSemNovidade: MIN_SEM_NOVIDADE })
     const ultima = Math.max(p?.quando || 0, s?.quando || 0, s?.ultimoCommit || 0) || t.inicio
     const sit = situacaoTarefa(t, d.atividade)
-    return { t, s, p, parado, antiga: tarefaDeOutroDia(t), sumiu: sit.sumiu, paradoQ: sit.parado && !parado, semNovidade: semNovidade && !parado, paradoDesde: ultima ? horaMin(ultima) : '?' }
+    const lig = d.vivo.ligacoes?.get(t.pasta) || null
+    const ult = Math.max(sit.ultima || 0, p?.quando || 0, s?.quando || 0, s?.ultimoCommit || 0) || null
+    const paradoQ = !parado && ult != null && Date.now() - ult > MIN_PARADO * 60_000
+    return { t, s, p, parado: parado || paradoQ, antiga: tarefaDeOutroDia(t), pronto: !!lig?.feito, motivoPronto: lig?.motivo || '', pastaSumiu: lig?.pastaExiste === false, paradoQ, ultimaAtiv: ult ? horaMin(ult) : '?', semNovidade: semNovidade && !parado, paradoDesde: ultima ? horaMin(ultima) : '?' }
   })
+}
+/* Linhas de "Trabalhando agora" ligadas a PR/branch/pasta que já está na main: saem da lista e entram em "Pronto". */
+export function linhasProntas(todas) { return (todas || []).filter((a) => a.pronto && !a.antiga) }
+function prontoDeTarefas(todas) {
+  const x = linhasProntas(todas)
+  if (!x.length) return ''
+  return `<details class="terminadas" open><summary>Pronto: saiu de “Trabalhando agora” (${x.length})</summary><ul>${x.map(({ t, motivoPronto }) => `<li class="terminada"><b>${esc(t.pasta)}</b> <span class="mut">— ${esc(t.oque)}</span> <span class="chip ok">pronto · ${esc(motivoPronto)}</span></li>`).join('')}</ul></details>`
 }
 /* Tarefas do CONTROLE.md de um dia que já passou: não contam como "trabalhando agora"; ficam numa linha recolhida. */
 function talvezTerminadas(todas, simples = false) {
@@ -725,14 +736,14 @@ function blocoTrabalhando(d, v) {
   // Cada tarefa mostra a barra de progresso que o próprio subagente grava (ver lerProgresso);
   // sem arquivo válido, a barra animada de "está rodando, sem progresso informado".
   const todas = estadoTarefas(d)
-  const lista = todas.filter((x) => !x.antiga && !x.sumiu)
-  const tarefas = lista.map(({ t, s, p, parado, paradoQ, semNovidade, paradoDesde }) => {
+  const lista = todas.filter((x) => !x.antiga && !x.pronto)
+  const tarefas = lista.map(({ t, s, p, parado, paradoQ, semNovidade, paradoDesde, ultimaAtiv }) => {
     const progHtml = p && !p.invalido
       ? `<div class="barra prog"><span style="width:${Math.round((p.n / p.total) * 100)}%"></span></div>
       <div class="lin"><b>etapa ${p.n} de ${p.total}</b> (${Math.round((p.n / p.total) * 100)}%) — ${esc(p.texto)} <span class="mut">· atualizado ${desde(p.quando)}</span></div>`
       : `<div class="indet"><span></span></div><div class="lin mut">sem progresso informado${p?.invalido ? ' (o arquivo de progresso não está no formato “etapa 3 de 7 | o que faz”)' : ''}</div>`
-    return `<li class="tarefa${parado ? ' parado' : ''}"><div class="lin"><b>${esc(t.pasta)}</b> <span class="mut">— ${esc(t.oque)}</span>${paradoQ ? ' <span class="chip pen" title="Sem atividade há mais de 1 hora">parado?</span>' : ''}</div>
-      <div class="lin mut">${parado ? `<b class="semnov">parado desde ${esc(paradoDesde)}</b>${t.inicio ? ` · começou às ${esc(t.hora)}` : ''}` : t.inicio ? `começou às ${esc(t.hora)} · rodando ${desde(t.inicio)}` : 'hora de início não informada'}${s ? '' : ' · pasta não encontrada no git'}</div>
+    return `<li class="tarefa${parado ? ' parado' : ''}"><div class="lin"><b>${esc(t.pasta)}</b> <span class="mut">— ${esc(t.oque)}</span></div>
+      <div class="lin mut">${paradoQ ? `<span class="chip pen" title="Sem atividade há mais de 1 hora">parado? (última atividade às ${esc(ultimaAtiv)})</span>` : parado ? `<b class="semnov">parado desde ${esc(paradoDesde)}</b>${t.inicio ? ` · começou às ${esc(t.hora)}` : ''}` : t.inicio ? `começou às ${esc(t.hora)} · rodando ${desde(t.inicio)}` : 'hora de início não informada'}${s ? '' : ' · pasta não encontrada no git'}</div>
       ${progHtml}${semNovidade ? `<div class="lin semnov">sem novidade ${desde(p.quando)}</div>` : ''}${vivoTxt(s)}</li>`
   }).join('')
   const nTarefas = lista.filter((x) => !x.parado).length, nParadas = lista.length - nTarefas
@@ -764,6 +775,7 @@ function blocoTrabalhando(d, v) {
 
   return `<section id="agora" class="tec"><h2>Trabalhando agora</h2>${resumo}
 ${blocoSessoes(d.atividade, { comProjeto: false })}
+${prontoDeTarefas(todas)}
 ${v.robo?.status ? blocoRoboAgora(v.robo, 'Fila de tarefas do PainelRobô — numa pasta deste projeto') : ''}
 <h3>Tarefas em andamento <span class="n">(do CONTROLE.md)</span></h3>${tarefasHtml}
 <div class="cols"><div><h3>Testes rodando neste computador</h3>${tl}<h3>Bancos de teste ligados</h3>${bl}</div>
@@ -947,22 +959,22 @@ const htmlSimples = (h) => String(h).replace(/, lidas dos ganchos/g, '').replace
 function trabalhandoSimples(d) {
   const { testes, bancos, ci } = d.vivo
   const todas = estadoTarefas(d)
-  const lista = todas.filter((x) => !x.antiga && !x.sumiu)
+  const lista = todas.filter((x) => !x.antiga && !x.pronto)
   const nAtivas = lista.filter((x) => !x.parado).length, nParadas = lista.length - nAtivas
-  const itens = lista.map(({ t, p, parado, paradoQ, paradoDesde }) => {
+  const itens = lista.map(({ t, p, parado, paradoQ, paradoDesde, ultimaAtiv }) => {
     const prog = p && !p.invalido
       ? `<div class="barra prog"><span style="width:${Math.round((p.n / p.total) * 100)}%"></span></div>
         <div class="lin">Etapa ${p.n} de ${p.total} — ${sEsc(p.texto)}</div>` : ''
     const oque = simplificar(String(t.oque).replace(/^\s*PARAD[OA]\s*(\([^)]*\))?\s*[—–-]\s*/i, ''))
     return `<li class="tarefa${parado ? ' parado' : ''}"><div class="lin"><b>${esc(oque)}</b></div>
-      <div class="lin">${parado ? `<span class="chip pen">parado desde ${esc(paradoDesde)}</span>` : `${paradoQ ? '<span class="chip pen" title="Sem atividade há mais de 1 hora">parado?</span>' : '<span class="chip ok">trabalhando</span>'} <span class="mut">${t.inicio ? `há ${desde(t.inicio, haCurto(t.inicio).replace(/^há /, ''))}` : ''}</span>`}</div>${prog}</li>`
+      <div class="lin">${parado ? `<span class="chip pen">parado desde ${esc(paradoDesde)}</span>` : `${paradoQ ? `<span class="chip pen" title="Sem atividade há mais de 1 hora">parado? (última atividade às ${esc(ultimaAtiv)})</span>` : '<span class="chip ok">trabalhando</span>'} <span class="mut">${t.inicio ? `há ${desde(t.inicio, haCurto(t.inicio).replace(/^há /, ''))}` : ''}</span>`}</div>${prog}</li>`
   }).join('')
   const nTestes = (testes.erro ? 0 : testes.lista.length) + (ci.erro ? 0 : ci.lista.length)
   const nBancos = bancos.erro ? 0 : bancos.lista.length
   const resumo = `<p class="resumo"><b>${nAtivas}</b> ajudante${nAtivas === 1 ? '' : 's'} do Claude trabalhando${nParadas ? ` · <b>${nParadas}</b> parado${nParadas === 1 ? '' : 's'}` : ''} · testes automáticos: <b>${nTestes}</b> rodando</p>`
   return `<section id="agora-s" class="simp"><h2>Trabalhando agora</h2>${acao('Nada para você fazer aqui.')}${resumo}
 ${htmlSimples(blocoSessoes(d.atividade, { comProjeto: false }))}
-<h3>Tarefas</h3>${itens ? `<ul>${itens}</ul>` : '<p class="vazio">Nenhuma tarefa aberta agora.</p>'}${talvezTerminadas(todas, true)}
+${prontoDeTarefas(todas)}<h3>Tarefas</h3>${itens ? `<ul>${itens}</ul>` : '<p class="vazio">Nenhuma tarefa aberta agora.</p>'}${talvezTerminadas(todas, true)}
 <p class="lin mut">Testes automáticos: ${nTestes ? `${nTestes} rodando agora (neste computador ou no GitHub).` : 'nenhum rodando agora.'} Banco de teste: ${nBancos ? `${nBancos} ligado(s).` : 'nenhum ligado.'}</p></section>`
 }
 
@@ -1362,8 +1374,9 @@ async function lerDadosDoContexto(projeto, geradoEm) {
     const robo = roboDoProjeto(roboGeral, wt.lista)
     const sinais = wt.lista.filter((w) => !w.sumiu).map((w) => ({ nome: nomePasta(w.pasta), branch: w.branch, ultimoCommit: w.ultimoCommit?.quando, ...sinalDeVida(w) }))
     const progresso = new Map((controle.trabalhando || []).map((t) => [t.pasta, lerProgresso(t.pasta)]))
+    const lig = await lerLigacoes(controle.trabalhando, P().pasta, { git: gitLista }).catch(() => ({ porPasta: new Map(), prsJuntados: new Set() }))
     const atividade = filtrar(lerAtividade(), doProjeto(projeto))
-    const dados = { lidoEm, wt, prs, main, plano, controle, implantacao, robo, atividade, vivo: { sinais, testes, bancos, ci, progresso } }
+    const dados = { lidoEm, wt, prs, main, plano, controle, implantacao, robo, atividade, vivo: { sinais, testes, bancos, ci, progresso, ligacoes: lig.porPasta }, prsJuntadosGit: lig.prsJuntados }
     const visao = { ...montar(dados), roboGeral }
     return { dados, visao, geradoEm, msComandos }
 }
