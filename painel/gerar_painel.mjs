@@ -36,7 +36,7 @@ import { rodar as rodarLista, git as gitLista, gh, pastaSegura, ARGS_PYTEST, ARG
 import { lerPagina, lerFasesEDecisoes, principal } from './implantacao.mjs'
 import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
 import { lerRobo } from './robo.mjs'
-import { lerTrabalhoDoDia } from './gerente_rodada.mjs'
+import { lerTrabalhoDoDia, historicoCusto, HORA_GERENTE } from './gerente_rodada.mjs'
 import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit, SCRIPT_TEMA, BOTAO_TEMA } from './marca/tema.mjs'
 import { semPrefixo, simplificar, frasePronto, ehAtualizacaoAutomatica, juntarDecisoes, tarefaParada, situacaoSimples, fraseAcao } from './simples.mjs'
 import { configAtividade, lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, CSS_ATIVIDADE } from './atividade.mjs'
@@ -190,8 +190,12 @@ function blocoGerente(Pj) {
   if (!Pj.gerente) return ''
   const r = lerTrabalhoDoDia(Pj.apelido)
   const custo = (x) => x?.custoUSD ? ` · custo desta rodada: US$ ${x.custoUSD.toFixed(2)}` : ''
-  if (!r) return '<section id="gerente"><h2>Trabalho do dia (gerente)</h2><p class="nota">O gerente ainda não rodou hoje.</p></section>'
-  if (!r.ok) return `<section id="gerente"><h2>Trabalho do dia (gerente)</h2><p class="nota aviso">Sem trabalho do dia: ${esc(r.aviso)}</p><p class="nota">Rodou às ${horaMin(Date.parse(r.quando))}${custo(r)}.</p></section>`
+  const hist = historicoCusto(Pj.apelido)
+  const dm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
+  const custos = hist.length ? `<p class="nota"><b>Custo por dia:</b> ${hist.map((h) => `${dm(h.dia)}: US$ ${h.custoUSD.toFixed(2)}${h.rodadas > 1 ? ` (${h.rodadas} rodadas)` : ''}`).join(' · ')}. Roda sozinho às ${HORA_GERENTE}h em dia útil.</p>`
+    : `<p class="nota">Roda sozinho às ${HORA_GERENTE}h em dia útil.</p>`
+  if (!r) return '<section id="gerente"><h2>Trabalho do dia (gerente)</h2><p class="nota">O gerente ainda não rodou hoje.</p>' + custos + '</section>'
+  if (!r.ok) return `<section id="gerente"><h2>Trabalho do dia (gerente)</h2><p class="nota aviso">Sem trabalho do dia: ${esc(r.aviso)}</p><p class="nota">Rodou às ${horaMin(Date.parse(r.quando))}${custo(r)}.</p>${custos}</section>`
   const tarefas = r.tarefas.map((x) => `<li><b>${esc(x.titulo)}</b> <span class="chip">${esc(x.prioridade)}</span>${x.fase ? ` <small>Fase ${esc(x.fase)}</small>` : ''}<br><small>Por quê: ${esc(x.porque || x.item)}</small><small class="tec"> · onde: ${esc(x.escopo.join(', '))} · até ${esc(x.maxArquivos)} arquivos</small></li>`).join('')
   const respostas = r.respostas.map((x) => `<li><b>${esc(x.pergunta)}</b> → ${esc(x.resposta)} <span class="chip ${x.simples ? 'ok' : 'and'}">${x.simples ? 'simples: ele decidiria' : 'precisa de você'}</span>${x.porque ? `<br><small>${esc(x.porque)}</small>` : ''}</li>`).join('')
   const perguntas = r.perguntas.map((x) => `<li><b>${esc(x.texto)}</b>${x.sugestao ? `<br><small>Sugestão: ${esc(x.sugestao)}</small>` : ''}${x.mensagem ? `<br><small>Mensagem pronta: “${esc(x.mensagem)}”</small>` : ''}</li>`).join('')
@@ -202,7 +206,7 @@ ${respostas ? `<p><b>Respostas às perguntas das sessões</b></p><ul>${respostas
 ${perguntas ? `<p><b>Perguntas para você</b></p><ul>${perguntas}</ul>` : ''}
 ${r.riscos.length ? `<p><b>Riscos</b></p><ul>${r.riscos.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
 ${r.descartes.length ? `<details class="tec"><summary>Descartado pelas regras (${r.descartes.length})</summary><ul>${r.descartes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
-<p class="nota">Rodou às ${horaMin(Date.parse(r.quando))} em ${esc(r.segundos)} s${custo(r)}.</p></section>`
+<p class="nota">Rodou às ${horaMin(Date.parse(r.quando))} (${r.origem === 'automatica' ? 'automática' : 'manual'}) em ${esc(r.segundos)} s${custo(r)}.</p>${custos}</section>`
 }
 
 /* FASES e DECISOES da página bonita do projeto ("painelBonito", lida da branch principal), lidas

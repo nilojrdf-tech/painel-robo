@@ -14,6 +14,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join, isAbsolute, resolve } from 'node:path'
+import { readdirSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { resumoGerente } from './gerente.mjs'
 import { lerProjetos, PASTA_PAINEL, absolutoNoProjeto } from './projetos.mjs'
@@ -144,11 +145,11 @@ export function executarClaude(pedido, cwd, { modelo = process.env.GERENTE_MODEL
 }
 
 /** Uma rodada para um projeto. executar é injetável (os testes usam um Claude falso). */
-export async function rodadaProjeto(projeto, { executar = executarClaude, pasta = PASTA_GERENTE, agora = new Date() } = {}) {
+export async function rodadaProjeto(projeto, { executar = executarClaude, pasta = PASTA_GERENTE, agora = new Date(), origem = 'manual' } = {}) {
   const t0 = Date.now()
   const fontes = lerFontes(projeto)
   const resumo = resumoGerente({ plano: fontes.plano, controle: fontes.controle })
-  const base = { projeto: projeto.apelido, nome: projeto.nome, quando: agora.toISOString(), modo: 'só propõe' }
+  const base = { projeto: projeto.apelido, nome: projeto.nome, quando: agora.toISOString(), modo: 'só propõe', origem }
   let r
   if (resumo.aviso) r = { ...base, ok: false, aviso: resumo.aviso }
   else {
@@ -160,6 +161,11 @@ export async function rodadaProjeto(projeto, { executar = executarClaude, pasta 
     r.tokens = e.tokens || 0
   }
   r.segundos = Math.round((Date.now() - t0) / 1000)
+  // Custo do dia: soma de todas as rodadas do dia (a rodada nova substitui o resultado, não o custo).
+  const anterior = lerTrabalhoDoDia(projeto.apelido, { pasta, agora })
+  r.rodadas = (anterior?.rodadas || (anterior ? 1 : 0)) + 1
+  r.custoDiaUSD = Math.round(((anterior?.custoDiaUSD ?? anterior?.custoUSD ?? 0) + (r.custoUSD || 0)) * 10000) / 10000
+  r.automaticaHoje = r.origem === 'automatica' || !!anterior?.automaticaHoje
   const dir = join(pasta, hojeISO(agora))
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, `${projeto.apelido}.json`), JSON.stringify(r, null, 2))
@@ -173,13 +179,35 @@ export function lerTrabalhoDoDia(apelido, { pasta = PASTA_GERENTE, agora = new D
   try { return JSON.parse(readFileSync(arq, 'utf8')) } catch { return null }
 }
 
+/** Custo de cada dia (mais recente primeiro), para o painel. */
+export function historicoCusto(apelido, { pasta = PASTA_GERENTE, dias = 7 } = {}) {
+  if (!existsSync(pasta)) return []
+  return readdirSync(pasta).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse().slice(0, dias).map((d) => {
+    const arq = join(pasta, d, `${apelido}.json`)
+    if (!existsSync(arq)) return null
+    try { const j = JSON.parse(readFileSync(arq, 'utf8')); return { dia: d, custoUSD: j.custoDiaUSD ?? j.custoUSD ?? 0, rodadas: j.rodadas || 1 } } catch { return null }
+  }).filter(Boolean)
+}
+
+/** Agenda: a rodada automática acontece uma vez por dia útil (seg a sex), a partir da hora combinada
+    (GERENTE_HORA, padrão 8) e até 4 horas depois (computador desligado às 8h: roda ao ligar, até o meio-dia). */
+export const HORA_GERENTE = Number(process.env.GERENTE_HORA) || 8
+export function deveRodarAgora(agora, jaRodouHoje, hora = HORA_GERENTE) {
+  const dia = agora.getDay()
+  if (dia === 0 || dia === 6) return false
+  const h = agora.getHours()
+  return h >= hora && h < hora + 4 && !jaRodouHoje
+}
+export const jaRodouAutomaticaHoje = (apelido, opc = {}) => !!lerTrabalhoDoDia(apelido, opc)?.automaticaHoje
+
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
-  const so = process.argv[2]
+  const so = process.argv.slice(2).find((a) => !a.startsWith('--'))
+  const origem = process.argv.includes('--automatica') ? 'automatica' : 'manual'
   const lista = lerProjetos().lista.filter((p) => so ? p.apelido === so : p.gerente === true)
   if (!lista.length) { console.log(so ? `Projeto "${so}" não encontrado.` : 'Nenhum projeto com "gerente": true no projetos.json.'); process.exit(0) }
   for (const p of lista) {
     console.log(`Gerente: ${p.nome}...`)
-    const r = await rodadaProjeto(p)
+    const r = await rodadaProjeto(p, { origem })
     console.log(r.ok ? `  ${r.tarefas.length} tarefa(s), ${r.respostas.length} resposta(s), ${r.perguntas.length} pergunta(s); custo US$ ${r.custoUSD.toFixed(2)}; ${r.segundos} s`
       : `  sem plano do dia: ${r.aviso}`)
   }
