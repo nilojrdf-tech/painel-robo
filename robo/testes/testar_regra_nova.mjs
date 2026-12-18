@@ -14,6 +14,9 @@ for (const f of fs.readdirSync(R).filter((f) => f.endsWith(".mjs"))) fs.copyFile
 fs.writeFileSync(path.join(robo, "config.json"), JSON.stringify({ pastaBase: "..", porta: PORTA, intervaloSegundos: 3600, permitirEnvio: false, detectarMergeMinutos: 0.0001 }));
 const g = (cwd, ...a) => (spawnSync("git", a, { cwd, encoding: "utf8" }).stdout || "").trim();
 const conf = (n, ok, x = "") => console.log(`${ok ? "OK    " : "FALHOU"} ${n}${ok ? "" : "  " + String(x).slice(0, 400)}`);
+// Igual à nuvem: o Claude Code liga safe.bareRepository=explicit, e aí o git não entra num repositório "bare"
+// só pela pasta. Os testes ligam o mesmo aqui e leem o remoto com --git-dir.
+{ const n = Number(process.env.GIT_CONFIG_COUNT) || 0; process.env[`GIT_CONFIG_KEY_${n}`] = "safe.bareRepository"; process.env[`GIT_CONFIG_VALUE_${n}`] = "explicit"; process.env.GIT_CONFIG_COUNT = String(n + 1); }
 const remoto = path.join(tmp, "remoto.git"); spawnSync("git", ["init", "-q", "--bare", "-b", "main", remoto]);
 const proj = path.join(tmp, "Proj"); spawnSync("git", ["clone", "-q", remoto, proj]);
 g(proj, "config", "user.name", "t"); g(proj, "config", "user.email", "t@t");
@@ -32,7 +35,7 @@ try {
   conf("sem botão Liberar antes do merge", !/acao" value="liberar"/.test(pag));
   const r = await fetch(U + "/tarefa/enviar", { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", origin: U }, body: new URLSearchParams({ token, id: "T1", conferi: "1" }) });
   pag = await (await fetch(U + "/")).text();
-  conf("envio forçado pela rota é recusado e nada sobe", /envio pela tela está desligado/.test(pag) && !g(remoto, "branch", "--list", "feat"));
+  conf("envio forçado pela rota é recusado e nada sobe", /envio pela tela está desligado/.test(pag) && !g(tmp, "--git-dir=" + remoto, "branch", "--list", "feat"));
   const esc = await import(pathToFileURL(path.join(robo, "escalonador.mjs")).href);
   conf("antes do merge: detector não marca nada", esc.detectarMerges(FILA).length === 0 && /- \[~\] T1/.test(fs.readFileSync(FILA, "utf8")));
   // a "revisão" junta por fora

@@ -14,6 +14,9 @@ fs.writeFileSync(path.join(robo, "config.json"), JSON.stringify({ pastaBase: "..
 fs.writeFileSync(path.join(robo, "PAUSAR"), "");
 const g = (cwd, ...a) => { const r = spawnSync("git", a, { cwd, encoding: "utf8" }); return (r.stdout || "").trim(); };
 // remoto bare + clone com branch de trabalho já publicada
+// Igual à nuvem: o Claude Code liga safe.bareRepository=explicit, e aí o git não entra num repositório "bare"
+// só pela pasta. Os testes ligam o mesmo aqui e leem o remoto com --git-dir.
+{ const n = Number(process.env.GIT_CONFIG_COUNT) || 0; process.env[`GIT_CONFIG_KEY_${n}`] = "safe.bareRepository"; process.env[`GIT_CONFIG_VALUE_${n}`] = "explicit"; process.env.GIT_CONFIG_COUNT = String(n + 1); }
 const remoto = path.join(tmp, "remoto.git"); spawnSync("git", ["init", "-q", "--bare", "-b", "main", remoto]);
 const proj = path.join(tmp, "Proj");
 spawnSync("git", ["clone", "-q", remoto, proj]);
@@ -78,28 +81,28 @@ try {
   conf("T3 na main: sem botão de enviar", !b3.slice(0, b3.indexOf("</tr>")).includes("Aprovar e enviar"));
 
   let r = await post("/tarefa/enviar", { id: "T1" });
-  conf("enviar sem 'Revisei o diff' é recusado", r.aviso && !r.aviso.ok && g(remoto, "rev-parse", "feature") === antes);
+  conf("enviar sem 'Revisei o diff' é recusado", r.aviso && !r.aviso.ok && g(tmp, "--git-dir=" + remoto, "rev-parse", "feature") === antes);
   r = await post("/tarefa/enviar", { id: "T3", conferi: "1" });
   conf("enviar da main é recusado", r.aviso && !r.aviso.ok && /main/.test(r.aviso.texto), JSON.stringify(r.aviso));
   fs.writeFileSync(path.join(proj, "sujo.txt"), "x");
   r = await post("/tarefa/enviar", { id: "T1", conferi: "1" });
-  conf("enviar com pasta suja é recusado", r.aviso && !r.aviso.ok && /sem commit/.test(r.aviso.texto) && g(remoto, "rev-parse", "feature") === antes);
+  conf("enviar com pasta suja é recusado", r.aviso && !r.aviso.ok && /sem commit/.test(r.aviso.texto) && g(tmp, "--git-dir=" + remoto, "rev-parse", "feature") === antes);
   fs.unlinkSync(path.join(proj, "sujo.txt"));
   r = await post("/tarefa/enviar", { id: "T1", conferi: "1" });
-  conf("enviar T1: push feito no remoto", r.aviso?.ok && g(remoto, "rev-parse", "feature") === depois, JSON.stringify(r.aviso));
+  conf("enviar T1: push feito no remoto", r.aviso?.ok && g(tmp, "--git-dir=" + remoto, "rev-parse", "feature") === depois, JSON.stringify(r.aviso));
   conf("fila anota 'enviada' e T1 segue [~]", /- \[~\] T1[^\n]*\n  - NOTA: enviada \(push\) para origin\/feature/.test(fila()));
   conf("motivo vira 'falta o merge'", /falta o merge do PR/.test(pag));
   r = await post("/tarefa/enviar", { id: "T1", conferi: "1" });
   conf("enviar de novo: 'nada a enviar'", r.aviso && !r.aviso.ok && /nada a enviar/.test(r.aviso.texto));
   r = await post("/tarefa/enviar", { id: "T2", conferi: "1" });
-  conf("T2 sem upstream: push -u cria a branch no remoto", r.aviso?.ok && g(remoto, "rev-parse", "nova") === g(proj2, "rev-parse", "HEAD") && g(proj2, "rev-parse", "--abbrev-ref", "@{u}") === "origin/nova", JSON.stringify(r.aviso));
-  conf("nenhum push forçado/main alterada", g(remoto, "rev-parse", "main") === g(proj3, "rev-parse", "HEAD"));
+  conf("T2 sem upstream: push -u cria a branch no remoto", r.aviso?.ok && g(tmp, "--git-dir=" + remoto, "rev-parse", "nova") === g(proj2, "rev-parse", "HEAD") && g(proj2, "rev-parse", "--abbrev-ref", "@{u}") === "origin/nova", JSON.stringify(r.aviso));
+  conf("nenhum push forçado/main alterada", g(tmp, "--git-dir=" + remoto, "rev-parse", "main") === g(proj3, "rev-parse", "HEAD"));
 
-  const mainAntes = g(remoto, "rev-parse", "main");
+  const mainAntes = g(tmp, "--git-dir=" + remoto, "rev-parse", "main");
   const b5 = pag.slice(pag.indexOf("Revisar T5"));
   conf("T5 (upstream na main): revisão não usa a main como referência", /ainda não existe no remoto/.test(b5.slice(0, 600)), b5.slice(0, 400));
   r = await post("/tarefa/enviar", { id: "T5", conferi: "1" });
-  conf("T5: envio vai para origin/fase e a main do remoto NÃO muda", r.aviso?.ok && g(remoto, "rev-parse", "main") === mainAntes && g(remoto, "rev-parse", "fase") === g(proj4, "rev-parse", "HEAD"), JSON.stringify(r.aviso));
+  conf("T5: envio vai para origin/fase e a main do remoto NÃO muda", r.aviso?.ok && g(tmp, "--git-dir=" + remoto, "rev-parse", "main") === mainAntes && g(tmp, "--git-dir=" + remoto, "rev-parse", "fase") === g(proj4, "rev-parse", "HEAD"), JSON.stringify(r.aviso));
   r = await post("/tarefa/devolver", { id: "T1", comentario: "ok" });
   conf("devolver com ajuste curto é recusado", r.aviso && !r.aviso.ok && /- \[~\] T1/.test(fila()));
   r = await post("/tarefa/devolver", { id: "T1", comentario: "faltou validar a linha 3;\n cubra com teste" });
