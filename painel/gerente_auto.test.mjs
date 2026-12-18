@@ -10,7 +10,7 @@ import {
   podeSozinho, FAMILIAS, escolherPastaLivre, aplicarAuto, acrescentarDecidido, deveRodarPorFilaVazia, MAX_POR_DIA,
   gerentePausado, definirPausaGerente, lerDecisoes, registrarDecisao, comAuto, respostaPodeSozinha,
   resumoDoPiloto, blocoPiloto,
-} from './gerente_auto.mjs'
+  achaSensivel } from './gerente_auto.mjs'
 import { rodadaProjeto, lerTrabalhoDoDia } from './gerente_rodada.mjs'
 
 const base = { titulo: 'Escrever testes da tela', item: 'testes da tela', porque: 'cobrir a tela', escopo: ['painel/'], maxArquivos: 3, tipo: 'teste', mexeNoBanco: false, prioridade: 'MEDIA', mudar: 'trocar o texto do botão na tela', teste: 'npm test' }
@@ -39,7 +39,7 @@ test('podeSozinho recusa escopo de migração ou banco', () => {
 
 test('podeSozinho recusa cada família de palavra sensível, em qualquer campo', () => {
   const exemplos = {
-    banco: 'ajustar o banco de dados', migracao: 'rodar a migração', seguranca: 'revisar a segurança',
+    estruturaBanco: 'alterar o schema', migracao: 'rodar a migração', seguranca: 'revisar a segurança',
     empresas: 'separação entre empresas', lgpd: 'tratar dado pessoal', backup: 'testar o backup',
     servidor: 'mexer no servidor', dinheiro: 'ajustar o pagamento', dadosReais: 'usar dados reais', apagar: 'apagar os logs antigos',
   }
@@ -337,4 +337,17 @@ test('resumoDoPiloto e blocoPiloto: um dia por coluna, custo, propostas e result
 test('escolherPastaLivre: nunca usa mesa de sessão ou ajudante (só pastas "gerente…")', () => {
   assert.equal(escolherPastaLivre(['Meu/avisos', 'Meu/logo-estados'], []), null)
   assert.equal(escolherPastaLivre(['Meu/avisos', 'Meu/gerente-1'], []), 'Meu/gerente-1')
+})
+
+test('"banco" só trava quando é dinheiro; banco de dados não é assunto sensível de dinheiro', () => {
+  const livres = ['Conferir a Fase 3 (travas): o banco também isola', 'ajustar o banco de dados de teste', 'teste do banco de dados', 'RLS: o banco também isola as empresas']
+  for (const f of livres) { const s = achaSensivel(f); assert.ok(!s || !/dinheiro|banco/.test(s) || /empresas/.test(s), `${f} → ${s}`) }
+  assert.equal(achaSensivel('Conferir a Fase 3 (travas): o banco também isola'), null)
+  assert.equal(achaSensivel('teste do banco de dados'), null)
+  for (const f of ['banco e pagamento do fornecedor', 'conta bancária do cliente', 'gerar Pix', 'pagar no cartão', 'transferência pelo banco', 'boleto do banco']) {
+    assert.match(String(achaSensivel(f)), /^dinheiro/, f)
+  }
+  // mexer de verdade no banco de dados continua travado por outras regras
+  assert.equal(podeSozinho(com({ titulo: 'teste do banco de dados', mexeNoBanco: true })).ok, false)
+  assert.equal(podeSozinho(com({ titulo: 'alterar o schema' })).ok, false)
 })

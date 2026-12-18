@@ -58,7 +58,7 @@ test('classificar: cada tipo de ação', () => {
 })
 
 test('classificar: toda família sensível, o painel em uso e as palavras do projeto viram cartão', () => {
-  const exemplos = { banco: 'ajustar o banco', migracao: 'rodar a migração', seguranca: 'trocar a senha', empresas: 'por empresa', lgpd: 'ajustar a LGPD', backup: 'fazer backup',
+  const exemplos = { estruturaBanco: 'mudar o esquema', migracao: 'rodar a migração', seguranca: 'trocar a senha', empresas: 'por empresa', lgpd: 'ajustar a LGPD', backup: 'fazer backup',
     servidor: 'subir no servidor', dinheiro: 'conferir o pagamento', dadosReais: 'usar dados reais', apagar: 'apagar os arquivos' }
   assert.deepEqual(Object.keys(exemplos).sort(), Object.keys(FAMILIAS).sort())
   for (const [fam, ex] of Object.entries(exemplos)) {

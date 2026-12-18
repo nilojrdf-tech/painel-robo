@@ -29,6 +29,7 @@ import { PASTA_GERENTE, lerTrabalhoDoDia, historicoCusto, deveRodarAgora, HORA_G
 import { gerentePausado, resumoDoDia, lerDecisoes, MAX_POR_DIA } from './gerente_auto.mjs'
 import { CSS_CHAT, botaoChatHtml, painelChatHtml, lerCartoes, estadoDoCartao, pastaChat } from './chat.mjs'
 import { lerAtividade, doProjeto } from './atividade.mjs'
+import { perguntasPendentes } from './pergunta_feita.mjs'
 
 const hojeISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -117,7 +118,7 @@ export function textoEspera(ms) {
  * O estado do robô. Tudo opcional (os testes passam pastas temporárias):
  *   agora, dados (pasta de dados da fila), pastaGerente, lista (projetos do projetos.json).
  */
-export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pastaGerente = PASTA_GERENTE, lista = lerProjetos().lista, atividade, pastaDoChat } = {}) {
+export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pastaGerente = PASTA_GERENTE, lista = lerProjetos().lista, atividade, pastaDoChat, entregas } = {}) {
   const gerentes = lista.filter((p) => p.gerente)
   // --- fila
   const filaPausada = existsSync(join(dados, 'PAUSAR'))
@@ -142,7 +143,7 @@ export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pas
   for (const p of lista) {
     let c = []; try { c = lerControle(lerTexto(absolutoNoProjeto(p, p.controle))).esperando } catch { /* sem controle */ }
     for (const t of c) mais({ proj: p.apelido, tipo: 'decisão', suas: true, texto: String(t) })
-    if (p.gerente) for (const q of lerTrabalhoDoDia(p.apelido, { pasta: pastaGerente, agora })?.perguntas || []) mais({ proj: p.apelido, tipo: 'pergunta', suas: true, texto: String(q.texto || '') })
+    if (p.gerente) for (const q of (() => { const g = lerTrabalhoDoDia(p.apelido, { pasta: pastaGerente, agora }); return g ? perguntasPendentes(g.perguntas, p, g.quando, entregas ? { entregas: entregas(p) } : {}) : [] })()) mais({ proj: p.apelido, tipo: 'pergunta', suas: true, texto: String(q.texto || '') })
   }
   let cartoes = {}; try { cartoes = lerCartoes(pastaDoChat) } catch { /* sem chat */ }
   for (const c of Object.values(cartoes)) {

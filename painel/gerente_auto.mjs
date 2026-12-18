@@ -30,14 +30,17 @@ const normal = (s) => semAcento(s).replace(/[*`_]/g, '').replace(/\s+/g, ' ').tr
 
 /** Famílias de palavras sensíveis (texto sem acento e em minúsculas). Achou qualquer uma: o gerente NÃO decide sozinho. */
 export const FAMILIAS = {
-  banco: /banco|database|\bdb\b|\bsql\b|\bschema\b|esquema/,
+  // "banco" sozinho NÃO trava: no código quase sempre é banco de dados ("banco de dados", "o banco também isola").
+  // Mexer de verdade no banco de dados continua travado por: mexeNoBanco, escopo de banco/migração (ESCOPO_BANCO),
+  // a família migracao e esta (estrutura do banco). Banco como DINHEIRO fica na família dinheiro.
+  estruturaBanco: /\bsql\b|\bschema\b|esquema|\bddl\b|alter table|create table|drop table/,
   migracao: /migra(?:cao|coes|r)|migration/,
   seguranca: /seguranca|permiss|\bacesso|autentica|\blogin\b|\bsenha|\bchave|segredo|\btoken|\.env\b|criptograf|credencia/,
   empresas: /empresa|tenant|multi-?empresa|multi-?tenant/,
   lgpd: /\blgpd\b|dados?[ _-]pessoa|privacidade/,
   backup: /backup|restaur/,
   servidor: /servidor|producao|deploy|subida|easypanel|\br2\b|dominio|\bdns\b/,
-  dinheiro: /dinheiro|pagamento|cobranca|fatura|\bpreco|cartao/,
+  dinheiro: /dinheiro|pagamento|cobranca|fatura|\bpreco|cartao|\bpix\b|boleto|bancari[oa]s?\b|conta[ _-]corrente|transferencia|banco.{0,40}(?:pagamento|pagar|pago|pix|boleto|cartao|transfer|conta corrente)|(?:pagamento|pagar|pix|boleto|transfer).{0,40}banco/,
   dadosReais: /clientes?[ _-](?:real|reais)|dados?[ _-](?:real|reais)/,
   apagar: /apagar|excluir|exclusao|deletar|remover[ _-]tudo|\bdrop\b/,
 }
