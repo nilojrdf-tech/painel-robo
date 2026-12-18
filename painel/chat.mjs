@@ -75,6 +75,7 @@ export function registrar(conversa, evento, extra = {}, { pasta, agora = new Dat
   const r = { quando: agora.toISOString(), conversa, evento }
   if (extra.tipo) r.tipo = String(extra.tipo).slice(0, 30)
   if (extra.decisao) r.decisao = String(extra.decisao).slice(0, 30)
+  if (extra.chave) r.chave = String(extra.chave).slice(0, 160)
   if (extra.motivo) r.motivo = String(extra.motivo).slice(0, 300)
   if (Number.isFinite(extra.custoUSD)) r.custoUSD = Math.round(extra.custoUSD * 10000) / 10000
   appendFileSync(join(dir, 'registro.jsonl'), JSON.stringify(r) + '\n')
@@ -126,6 +127,34 @@ export function custoDoDia(conversa = 'todos', { pasta, agora = new Date() } = {
   return Math.round(soma * 10000) / 10000
 }
 
+/* ---------------- lidos (bolinha da barra) ---------------- */
+
+const arqLidos = (pasta) => join(pasta || pastaChat(), 'lidos.json')
+/** { conversa: "quando abriu pela última vez" } (local/chat/lidos.json). */
+export function lerLidos(pasta) { try { const j = JSON.parse(lerTexto(arqLidos(pasta))); return j && typeof j === 'object' && !Array.isArray(j) ? j : {} } catch { return {} } }
+/** O dono abriu o chat desta conversa: tudo o que o robô escreveu até agora vira "lido". */
+export function marcarLido(conversa, { pasta, agora = new Date() } = {}) {
+  if (!CONVERSA.test(conversa)) return false
+  const dir = pasta || pastaChat()
+  mkdirSync(dir, { recursive: true })
+  const t = lerLidos(dir); t[conversa] = new Date(agora).toISOString()
+  writeFileSync(arqLidos(dir) + '.tmp', JSON.stringify(t, null, 2)); renameSync(arqLidos(dir) + '.tmp', arqLidos(dir))
+  return true
+}
+/** Mensagens do robô (resposta, aviso ou cartão) mais novas que a última abertura do chat dessa conversa. */
+export function naoLidos(conversa, { pasta, lidos } = {}) {
+  const visto = Date.parse((lidos || lerLidos(pasta))[conversa]) || 0
+  return lerMensagens(conversa, { pasta }).filter((m) => m.tipo !== 'dono' && Date.parse(m.quando) > visto).length
+}
+/** Visão geral: soma de todas as conversas (projetos e "geral"). */
+export function naoLidosTotal({ pasta } = {}) {
+  const dir = pasta || pastaChat()
+  if (!existsSync(dir)) return 0
+  const lidos = lerLidos(dir)
+  return readdirSync(dir).filter((f) => f.endsWith('.jsonl') && f !== 'registro.jsonl' && f !== 'mensagens.jsonl' && CONVERSA.test(f.slice(0, -6)))
+    .reduce((s, f) => s + naoLidos(f.slice(0, -6), { pasta: dir, lidos }), 0)
+}
+
 /* ---------------- uma pergunta por vez ---------------- */
 
 const emMemoria = new Set()
@@ -158,15 +187,16 @@ export function tarefasDoProjeto(projeto, { dados = pastasRobo().dados } = {}) {
   const sa = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
   const chaves = [projeto.apelido, projeto.nome].map(sa).filter(Boolean)
   const saida = []
+  let ultima = null
   for (const l of lerTexto(join(dados, 'FILA_ATUAL.md')).split('\n')) {
     const m = /^\s*- \[([ x~!])\]\s*(.*)$/i.exec(l)
-    if (!m) continue
+    if (!m) { const an = /^\s+- MOTIVO:\s*(.+)$/.exec(l); if (an && ultima && !ultima.motivo) ultima.motivo = an[1].trim(); continue }
     const partes = m[2].split('|').map((s) => s.trim())
     const campo = (n) => { const p = partes.find((x) => x.toLowerCase().startsWith(n.toLowerCase() + ':')); return p ? p.slice(n.length + 1).trim() : '' }
     const dono = sa(campo('Projeto')) || sa(campo('Pasta'))
-    if (!chaves.some((k) => dono === k || (dono && dono.startsWith(k)))) continue
-    saida.push({ id: partes[0], status: { ' ': 'pendente', '~': 'aguardando você', '!': 'travou', x: 'concluída' }[m[1].toLowerCase()],
-      descricao: partes.filter((p, i) => i > 1 && !/^\w+:/.test(p)).join(' | ') })
+    if (!chaves.some((k) => dono === k || (dono && dono.startsWith(k)))) { ultima = null; continue }
+    saida.push(ultima = { id: partes[0], status: { ' ': 'pendente', '~': 'aguardando você', '!': 'travou', x: 'concluída' }[m[1].toLowerCase()],
+      descricao: partes.filter((p, i) => i > 1 && !/^\w+:/.test(p)).join(' | '), motivo: '' })
   }
   return saida
 }
@@ -362,7 +392,7 @@ export function estadoDaConversa(conversa, { pasta, agora = new Date() } = {}) {
     return c ? { ...m, cartao: { id: m.cartao.id, estado: estadoDoCartao(c, agora), acao: c.acao, descricao: c.descricao } } : m
   })
   const ordens = ordensValidas(conversa === 'geral' ? null : conversa, agora, lerOrdens(pasta)).map((o) => ({ projeto: o.projeto, texto: o.texto, ate: o.ate }))
-  return { conversa, mensagens, ordens, pensando: ocupada(conversa, { pasta }), custoDiaUSD: custoDoDia(conversa, { pasta }) }
+  return { conversa, mensagens, ordens, pensando: ocupada(conversa, { pasta }), custoDiaUSD: custoDoDia(conversa, { pasta }), naoLidos: conversa === 'geral' ? naoLidosTotal({ pasta }) : naoLidos(conversa, { pasta }) }
 }
 
 /* ---------------- a tela (botão + painel lateral), usada pela barra de cima ---------------- */
@@ -397,7 +427,8 @@ export const CSS_CHAT = `
 .chatlat textarea{flex:1;font:inherit;padding:8px;border-radius:8px;border:1px solid #c9c6bd;background:transparent;color:inherit;resize:vertical;min-height:44px;max-height:160px}
 .chatlat button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #2f6f2f;background:#2f6f2f;color:#fff;cursor:pointer}
 .chatlat button.sec,.chatlat button.copiar{background:transparent;color:inherit;border-color:currentColor}
-.chatlat.ocupado form.enviar button{opacity:.5}`
+.chatlat.ocupado form.enviar button{opacity:.5}
+.chatn{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;margin-left:6px;border-radius:99px;background:#EF9F27;color:#2b1a00;font-size:11px;font-weight:700;text-align:center;vertical-align:middle}`
 
 const ROTULO_CARTAO = { confirmado: 'Confirmado por você.', cancelado: 'Cancelado por você.', vencido: 'Vencido (passou de 24 horas).' }
 
@@ -428,15 +459,21 @@ function msg(m){var cd=m.tipo==='cartao'?m.cartao:null;var tp=String(m.tipo).rep
 function hm(iso){var d=new Date(iso);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
 function pinta(d){while(h.firstChild)h.removeChild(h.firstChild);d.mensagens.forEach(function(m){h.appendChild(msg(m))});p.classList.toggle('ocupado',!!d.pensando);if(k)k.textContent=Number(d.custoDiaUSD||0).toFixed(2);
  if(od){while(od.firstChild)od.removeChild(od.firstChild);(d.ordens||[]).forEach(function(o){od.appendChild(el('p','ordem','Valendo até '+hm(o.ate)+(c==='geral'?' ('+o.projeto+')':'')+': '+o.texto))})}desc()}
-var rodando=false;function busca(){if(rodando)return;rodando=true;fetch('/chat/'+c+'.json',{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){pinta(d);rodando=false}).catch(function(){rodando=false})}
+var rodando=false;function lido(){var ns=document.querySelectorAll('.chatn');for(var i=0;i<ns.length;i++)ns[i].parentNode.removeChild(ns[i])}
+function busca(){if(rodando)return;rodando=true;var aberto=location.hash==='#chat';fetch('/chat/'+c+'.json'+(aberto?'?lido=1':''),{cache:'no-store',credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){pinta(d);if(aberto)lido();rodando=false}).catch(function(){rodando=false})}
 h.addEventListener('click',function(ev){var b=ev.target;if(!b||!b.classList||!b.classList.contains('copiar'))return;var box=b.parentNode,tx=box.querySelector('.msgtexto'),av=box.querySelector('.copiado');
  function sel(){var r=document.createRange();r.selectNodeContents(tx);var s=window.getSelection();s.removeAllRanges();s.addRange(r);if(av)av.textContent='Selecionei o texto: aperte Ctrl+C para copiar'}
  try{navigator.clipboard.writeText(tx.textContent).then(function(){if(av)av.textContent='Copiado.'},sel)}catch(e){sel()}});
 try{var s=sessionStorage.getItem(ch);if(s&&t&&!t.value)t.value=s;if(t)t.addEventListener('input',function(){sessionStorage.setItem(ch,t.value)});var f=p.querySelector('form.enviar');if(f)f.addEventListener('submit',function(){sessionStorage.removeItem(ch)})}catch(e){}
-desc();setInterval(function(){if(location.hash==='#chat'&&p.classList.contains('ocupado'))busca()},3000)})();`
+desc();var tic=0;function abriu(){if(location.hash==='#chat')busca()}
+window.addEventListener('hashchange',abriu);abriu();
+setInterval(function(){tic++;if(location.hash==='#chat'&&(p.classList.contains('ocupado')||tic%5===0))busca()},3000)})();`
 
 /** Botão da barra (abre o painel lateral por âncora #chat, sem script). */
-export const botaoChatHtml = () => '<a class="btn" href="#chat" title="Conversar com o robô">Conversar com o robô</a>'
+export const botaoChatHtml = ({ conversa = 'geral', pasta } = {}) => {
+  const n = conversa === 'geral' ? naoLidosTotal({ pasta }) : naoLidos(conversa, { pasta })
+  return `<a class="btn" href="#chat" title="Conversar com o robô">Conversar com o robô${n > 0 ? `<span class="chatn" title="${n} ${n === 1 ? 'mensagem não lida' : 'mensagens não lidas'}" aria-label="${n} ${n === 1 ? 'mensagem não lida' : 'mensagens não lidas'}">${n > 99 ? '99+' : n}</span>` : ''}</a>`
+}
 
 /** O painel lateral com o histórico já escrito (sem script a página mostra tudo ao recarregar). */
 export function painelChatHtml({ conversa = 'geral', nome = 'Visão geral', volta = '/' } = {}, { pasta } = {}) {
