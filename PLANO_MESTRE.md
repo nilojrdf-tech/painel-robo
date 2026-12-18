@@ -66,46 +66,108 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 
 ## 7. Roteiro
 
-| Versão | O que entra | Situação |
-|---|---|---|
-| **v1: unificação** | Fila de tarefas, painel e ganchos num projeto só, genérico, com exemplos, verificador, README e teste do zero (alguém de fora consegue instalar só pelo README) | em andamento: unificado, em uso, fila de tarefas dentro dos projetos, controle por projeto, verificador sem Docker e início automático no Windows prontos; teste do zero pelo README feito em 17/12/2026 num Windows limpo (instalou, testes ok, painel abriu); falta só confirmar a porta do painel no README |
-| **v1.5: gerente de projeto do PainelRobô** | Lê o plano de cada projeto, propõe o plano do dia e mostra no painel; a pessoa aprova antes de qualquer tarefa entrar na fila | desenho aprovado em 17/12/2026; construção não começou |
-| **v2: PainelRobô na nuvem** | Tarefas disparadas por issue com etiqueta nas GitHub Actions (`claude-code-action`), com a branch principal protegida, aprovação pelo celular e modelo escolhido pela etiqueta | em construção (ver a Fase 2 abaixo): decisões aprovadas em 17/12/2026 e arquivo `painelrobo-nuvem.yml` escrito; falta o dono ligar (app, segredo, etiquetas e proteção da main) e o teste com uma issue |
-| **v3: escopo no CI** | Check que reprova o PR se ele alterar arquivos fora do escopo declarado na issue; o PainelRobô local passa a criar as issues a partir da fila | planejado |
-| **v4: servidor próprio** | Opcional: rodar em VPS, com o painel acessível só por VPN (por exemplo, Tailscale) | só se precisar (decidido em 17/12/2026: o GitHub Actions cobre a nuvem; VPS só se o PainelRobô precisar rodar além do limite do Actions ou o painel precisar ser visto de fora) |
-| **Botão de tema** | Escolha de tema no painel: claro, escuro ou automático (ver a Fase 1 abaixo) | planejado; vem antes do front moderno |
-| **v5: front moderno (última etapa)** | O motor vira uma API local que só lê; tela nova e moderna, aprovada em desenho antes de construir; abre em menos de 2 segundos | desenho das telas aprovado em 17/12/2026; falta a API (etapa 2) e construir |
+O roteiro todo, na ordem combinada. Cada fase diz para que serve, a situação e quando fica pronta.
+Situações: feita, em andamento, planejada ou só se precisar. A situação é atualizada no mesmo dia em que a entrega entra na versão oficial.
 
-### Fase 1 — Botão de tema no painel (claro / escuro / automático): feita (18/12/2026, esperando o merge)
+Já feito antes das fases (base): painel, fila de tarefas e ganchos num projeto só, instalável por qualquer pessoa pelo README (testado num Windows limpo em 17/12/2026), com a porta do painel acertada (8766).
 
-O botão fica na barra de cima, à direita (◐ automático, ☀ claro, ☾ escuro). Cada clique passa para o próximo modo; a escolha fica guardada no navegador e vale em todas as páginas, inclusive a de gráficos e a da fila de tarefas.
+### Fase 1 — Botão de tema: feita (18/12/2026)
 
-1. Botão pequeno, só com ícone (sol / lua / automático), na barra de cima, à direita, junto de "O que fazer agora", "Gráficos" e "Fila de tarefas".
-2. Três opções: Claro, Escuro e Automático (segue o computador). O padrão continua Automático.
-3. A escolha fica guardada naquele navegador e vale para todas as páginas e todos os projetos do painel.
-4. Os logos acompanham o tema (versão escura do logo do PainelRobô e dos projetos, quando existir), como já acontece no automático.
-5. Usa as cores claras e escuras da identidade (`painel/marca/IDENTIDADE.md`).
+Para que serve: escolher se o painel fica claro, escuro ou igual ao computador.
 
-**Saída:** funciona nas páginas dos projetos e na de gráficos, em tela larga e no celular; o verificador e os testes passam; prints dos três modos em `local/prints/`.
+1. Botão pequeno na barra de cima, à direita: ◐ automático, ☀ claro, ☾ escuro. **Feito.**
+2. Cada clique passa para o próximo modo. O padrão continua automático. **Feito.**
+3. A escolha fica guardada no navegador e vale em todas as páginas, inclusive gráficos e fila de tarefas. **Feito.**
+4. Os logos acompanham o tema. **Feito.**
 
-### Fase 2 — PainelRobô na nuvem (v2): em construção
+**Saída:** funciona em todas as páginas, em tela larga e no celular, com a conferência automática aprovada. Entrou na versão oficial em 18/12/2026.
 
-Decisões aprovadas em 17/12/2026:
+#### Detalhes técnicos
+- Entrega 10. A escolha fica em `localStorage` ("painelrobo-tema"); o script reescreve as regras `prefers-color-scheme` do CSS e os `<source>` dos logos.
 
-1. **Onde:** GitHub Actions (`anthropics/claude-code-action@v1`), sem servidor próprio.
-2. **Quem paga a IA:** a assinatura do dono (segredo `CLAUDE_CODE_OAUTH_TOKEN`, de `claude setup-token`). A chave de API (`ANTHROPIC_API_KEY`, por uso) fica como alternativa se o limite apertar.
-3. **Piloto:** só neste repositório (público, sem dados de clientes). Outros projetos depois que o piloto der certo.
-4. **Quem liga:** uma issue recebe a etiqueta `painelrobo` (Sonnet) ou `painelrobo-opus` (Opus). Só quem tem escrita no repositório consegue.
-5. **Main protegida:** tudo entra por PR com o check `verificar` verde, inclusive o trabalho das sessões de controle.
+### Fase 2 — PainelRobô na nuvem: feita (18/12/2026)
 
-Passos:
+Para que serve: deixar o robô trabalhar no GitHub sozinho, sem o meu computador ligado. Eu marco um pedido com uma etiqueta e ele devolve uma entrega para eu conferir.
 
-1. Arquivo `.github/workflows/painelrobo-nuvem.yml`: uma tarefa por vez, 30 minutos, 40 turnos, ferramentas listadas, branch `painelrobo/issue-N`, testes e verificador antes do PR. **Feito.**
-2. README: seção "PainelRobô na nuvem", com o passo a passo de ligar e os cuidados. **Feito.**
-3. O dono liga: `/install-github-app`, segredo `CLAUDE_CODE_OAUTH_TOKEN`, etiquetas `painelrobo` e `painelrobo-opus` e proteção da `main`.
-4. Teste: uma issue simples ("acrescentar uma linha no README"), etiqueta `painelrobo`, conferir que abre um PR e que o `verificar` roda nele.
+1. O robô no GitHub foi montado: uma tarefa por vez, até 30 minutos, e testes antes de entregar. **Feito.**
+2. O README explica como ligar e quais cuidados ter. **Feito.**
+3. Configurações no GitHub conferidas em 18/12/2026: a chave da assinatura, as duas etiquetas (`painelrobo` para o modelo padrão e `painelrobo-opus` para o mais forte) e a versão oficial protegida. **Feito.**
+4. Os testes que falhavam na nuvem foram consertados. **Feito.**
+5. Teste final: um pedido simples virou uma entrega aberta pelo robô, com a conferência automática aprovada, e foi juntada. **Feito.**
 
-**Saída:** um PR aberto pelo PainelRobô na nuvem, com os testes e o verificador verdes, revisado e juntado pelo dono.
+**Saída:** uma entrega aberta pelo robô no GitHub, aprovada na conferência automática e juntada pelo dono. Feito em 18/12/2026 (entrega 9).
+
+#### Detalhes técnicos
+- GitHub Actions com `anthropics/claude-code-action@v1`, arquivo `.github/workflows/painelrobo-nuvem.yml`, branch `painelrobo/issue-N`.
+- Assinatura pelo segredo `CLAUDE_CODE_OAUTH_TOKEN`; `ANTHROPIC_API_KEY` fica como alternativa se o limite apertar.
+- `main` protegida: PR obrigatório, check `verificar`, sem push forçado, vale para administradores.
+- Conserto dos testes (entrega 6): o Claude Code liga `safe.bareRepository=explicit`; o remoto de teste passou a ser lido com `--git-dir`.
+- Piloto só neste repositório; outros projetos depois.
+
+### Fase 3 — Robô gerente: planejada (prioridade depois da nuvem)
+
+Para que serve: eu não ficar copiando e colando entre sessões. Uma IA dentro do painel, que conhece os projetos, organiza o trabalho do dia e só me chama para o que é de verdade meu.
+
+1. Todo dia útil às 8h, ela lê o plano e o controle de cada projeto ligado.
+2. Propõe o trabalho do dia, cada tarefa com o motivo tirado do plano.
+3. O que é simples ela decide sozinha e põe para andar.
+4. Só me chama para o que é meu: dinheiro, servidor, dado real de cliente, senhas, ou algo que só eu ou a minha equipe sabemos. Essas perguntas aparecem no painel em "Esperando por você", com a mensagem pronta para copiar.
+5. Começa com um projeto só (o piloto, escolhido fora do repositório). Nos primeiros 2 a 3 dias, só propõe e mostra quanto custou cada dia.
+
+**Saída:** o trabalho do dia aparece no painel todas as manhãs, as coisas simples andam sozinhas e eu só recebo as perguntas que são minhas.
+
+#### Detalhes técnicos
+- Desenho de 17/12/2026 (local/desenhos/ROBO_GERENTE.md), a ser revisto com a nova regra "decide sozinha o que é simples". Ordem: G1 leitor do plano sem IA (entrega 12, esperando); G2 rodada seca com o resultado no painel; G3 decidir sozinha o simples e pôr na fila; G4 horário e contador de uso.
+- Opus planeja e Sonnet executa. `claude -p` só com leitura (Read, Grep, Glob) no planejamento; resposta em JSON conferida pelo código.
+
+### Fase 4 — Logo animado: planejada
+
+Para que serve: mostrar de longe que o robô está trabalhando, sem precisar ler nada.
+
+1. Os dois olhos do logo acendem e apagam um de cada vez: o verde e depois o âmbar.
+2. Só anima enquanto o robô está fazendo uma tarefa; parado, o logo fica quieto.
+3. Movimento suave, que não cansa a vista, e desligado para quem pede menos movimento no computador.
+
+**Saída:** o logo anima no painel quando há tarefa rodando e para quando não há, no claro e no escuro.
+
+#### Detalhes técnicos
+- Animação CSS nos olhos da marca (`painel/marca/`), respeitando `prefers-reduced-motion`.
+
+### Fase 5 — Conferência no GitHub: planejada
+
+Para que serve: garantir que cada entrega mexe só no que foi combinado e que a fila do computador vira pedidos no GitHub sozinha.
+
+1. O GitHub recusa a entrega que mexer em arquivos fora do combinado no pedido.
+2. As tarefas da fila do computador viram pedidos no GitHub, sem eu copiar nada.
+
+**Saída:** uma entrega que mexe fora do combinado é recusada, e uma tarefa da fila aparece sozinha como pedido no GitHub.
+
+#### Detalhes técnicos
+- Check no CI que compara os arquivos do PR com o `Escopo:` declarado na issue; a fila local cria as issues.
+
+### Fase 6 — Tela nova e moderna (última): planejada
+
+Para que serve: deixar o painel mais bonito e rápido, no mesmo padrão visual dos outros painéis do dono.
+
+1. Primeiro, uma parte que só lê os dados e entrega para a tela.
+2. Depois, a tela nova, no desenho já aprovado.
+3. Abre em menos de 2 segundos.
+
+**Saída:** a tela nova mostra tudo o que o painel de hoje mostra e abre em menos de 2 segundos. Só começa depois das fases anteriores.
+
+#### Detalhes técnicos
+- API local somente leitura; front em HTML/CSS puro, no design system aprovado em 17/12/2026.
+
+### Fase 7 — Servidor próprio: só se precisar
+
+Para que serve: rodar o PainelRobô num servidor alugado, fora do meu computador. Hoje não é preciso, porque o robô no GitHub já cobre isso.
+
+1. Só se o robô no GitHub não der conta ou se o painel precisar ser visto de fora de casa.
+
+**Saída:** não se aplica enquanto não for pedido.
+
+#### Detalhes técnicos
+- VPS com o painel acessível só por VPN (por exemplo, Tailscale). Decidido em 17/12/2026: não fazer agora.
 
 ## 8. Fora do escopo
 
