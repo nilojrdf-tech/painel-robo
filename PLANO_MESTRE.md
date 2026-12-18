@@ -213,19 +213,23 @@ Para que serve: o robô fica ligado 24 horas num servidor alugado (VPS), e o don
 - Projetos: clones de leitura dos repositórios; a fila trabalha em `.trabalho/` dentro do container.
 - Chave da assinatura ou de API: decidido na parada obrigatória.
 
-### Fase 8 — App instalável: depois da tela nova e da VPS
+### Fase 8 — App instalável: computador feito; celular depois da VPS
 
 Para que serve: abrir o PainelRobô como um aplicativo, com ícone próprio, no computador e no celular.
 
-1. Ícone no computador e no celular, janela própria sem a barra do navegador, nome "PainelRobô" e o logo como ícone.
-2. Já com a tela nova e o chat.
-3. Avisos na tela do celular e do computador quando o robô precisar do dono, terminar algo ou travar.
-4. README explicando como instalar, em linguagem simples.
+1. Ícone no computador, janela própria sem a barra do navegador, nome "PainelRobô" e o logo como ícone. **Feito.**
+2. Já com a tela nova e o chat (o app abre em `/novo`). **Feito.**
+3. Avisos na tela do computador quando o robô precisar do dono, terminar algo ou travar (enquanto o app ou o navegador estiver aberto). **Feito.**
+4. README explicando como instalar, em linguagem simples. **Feito.**
+5. Ícone e instalação no celular: depois da VPS (Fase 7).
+6. Avisos no celular e com o app fechado (Web Push): depois da VPS (Fase 7).
 
 **Saída:** o dono instala o app pelo navegador, no computador e no celular, e recebe os avisos.
 
 #### Detalhes técnicos
-- PWA (manifest e service worker) apontando para o painel na VPS, pela VPN; avisos por Web Push.
+- Computador (feito): `/app.webmanifest` (start_url `/novo`, display standalone), ícones PNG em `painel/app/icones/` (gerados uma vez por `ferramentas/gerar_icones.mjs`), `/sw.js` (cache `painelrobo-v1`; guarda só CSS, marca, ícones e a última versão de cada página `/novo`; rede primeiro; nunca guarda POST, `/chat/*`, `/acao/*` nem `/avisos.json`; mostra o selo "sem conexão").
+- Avisos locais: a página consulta `GET /avisos.json?desde=<ms>` a cada 60 s (só leitura; título, projeto e quando; vem do registro do chat) e mostra Notification; o botão pede permissão só com clique. CSP das páginas `/novo` com `manifest-src 'self'` e `worker-src 'self'`. Código em `painel/app.mjs`, testes em `painel/app.test.mjs`.
+- **Pendente da Fase 7:** Web Push de verdade (aviso no celular com o app fechado) precisa do servidor na VPS, com chaves VAPID e a VPN (Tailscale); o app no celular também só depois disso.
 
 ## 8. Fora do escopo
 

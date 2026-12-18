@@ -176,6 +176,21 @@ Mostra os mesmos dados da tela atual, só leitura. Vale também no celular (a ja
 
 **Como voltar:** é só abrir o endereço de sempre (`http://127.0.0.1:8766/`). Trocar a tela atual pela nova é decisão do dono, depois de testar.
 
+## Instalar o PainelRobô como app
+
+O PainelRobô pode virar um aplicativo, com ícone próprio e janela sem a barra do navegador. Ele abre a tela nova (`/novo`), já com o chat.
+
+**No computador (Chrome ou Edge):**
+1. Deixe o painel ligado e abra `http://127.0.0.1:8766/novo`.
+2. Na barra de endereço, clique no ícone de instalar (um monitor com uma seta) e em "Instalar".
+3. O ícone "PainelRobô" aparece no menu Iniciar e na área de trabalho.
+
+**Avisos na tela:** na barra de cima, clique em "Ligar avisos na tela" e permita. Quando o robô precisar de você, terminar algo ou travar, o Windows mostra um aviso; clicar nele abre o projeto. Os avisos chegam enquanto o app ou o navegador estiver aberto. Para parar, clique de novo no botão.
+
+**Sem internet ou com o painel desligado:** o app abre a última versão de cada página, com a faixa "Sem conexão — mostrando o último dado conhecido".
+
+**No celular (depois da VPS):** ainda não dá. Quando o robô estiver na VPS, o celular entra pela VPN privada (Tailscale), abre o endereço do painel no Chrome e escolhe "Adicionar à tela inicial". Os avisos com o app fechado também só vêm depois da VPS.
+
 ## Usar
 
 ### O painel

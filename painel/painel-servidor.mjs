@@ -41,6 +41,7 @@ import { decidirCartao } from './chat_acoes.mjs'
 import { marcarResolvido, desfazerResolvido } from './avisos.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
 import { arquivoMarca } from './marca/tema.mjs'
+import { manifesto, SERVICE_WORKER, arquivoIcone, avisosDesde } from './app.mjs'
 import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo, paginaNovoAtividade } from './novo.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
@@ -54,7 +55,7 @@ const BASE = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
 const csp = (nonce, extra = '') => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'${extra}`
 
 // A tela nova (em teste) tem CSS próprio, servido daqui (com cache); a CSP deixa só este arquivo e o estilo da própria página.
-const cspNovo = (nonce, extra = '') => csp(nonce, extra).replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'")
+const cspNovo = (nonce, extra = '') => csp(nonce, extra).replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") + "; manifest-src 'self'; worker-src 'self'"
 let cssNovo = null
 function texto(res, codigo, t) { res.writeHead(codigo, { ...BASE, 'content-type': 'text/plain; charset=utf-8' }); res.end(t) }
 // O painel do chat traz scripts com a marca MARCA_NONCE; aqui ela vira o nonce desta resposta (a CSP só deixa rodar script com ele).
@@ -178,6 +179,28 @@ http.createServer(async (req, res) => {
     if (rota === '/' || rota === '/painel') {
       const nonce = randomBytes(16).toString('base64')
       return pagina(res, await paginaGeral({ nonce, arquivo: ARQ_PROJETOS }), csp(nonce, "; connect-src 'self'"))
+    }
+    if (rota === '/app.webmanifest') {
+      res.writeHead(200, { 'cache-control': 'max-age=300', 'x-content-type-options': 'nosniff', 'content-type': 'application/manifest+json; charset=utf-8' })
+      return res.end(JSON.stringify(manifesto()))
+    }
+    if (rota === '/sw.js') {
+      res.writeHead(200, { 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'content-type': 'text/javascript; charset=utf-8', 'service-worker-allowed': '/',
+        'content-security-policy': "default-src 'none'; connect-src 'self'" })
+      return res.end(SERVICE_WORKER)
+    }
+    if (rota.startsWith('/app/icones/')) {
+      const abs = arquivoIcone(rota.slice('/app/icones/'.length))
+      if (!abs) return texto(res, 404, 'não encontrado')
+      res.writeHead(200, { 'cache-control': 'max-age=3600', 'x-content-type-options': 'nosniff', 'content-type': 'image/png' })
+      return res.end(readFileSync(abs))
+    }
+    // Só leitura: avisos do robô depois de ?desde=<ms>; a tela mostra como aviso do navegador (título, projeto, quando).
+    if (rota === '/avisos.json') {
+      const site = req.headers['sec-fetch-site']
+      if (site && site !== 'same-origin') return texto(res, 403, 'pedido recusado')
+      res.writeHead(200, { ...BASE, 'content-type': 'application/json; charset=utf-8' })
+      return res.end(JSON.stringify(avisosDesde(new URL(req.url, 'http://x').searchParams.get('desde'), lista)))
     }
     if (rota === '/novo.css') {
       cssNovo ??= readFileSync(join(aqui, 'app', 'novo.css'))

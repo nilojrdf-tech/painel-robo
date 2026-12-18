@@ -206,3 +206,4 @@ html:not(.tecnico) .tec{display:none!important}html.tecnico .simp{display:none!i
   .tarefa-atual .meta{gap:8px 16px}
   .nv .sessoes .esp{flex-wrap:wrap}
 }
+.btn[hidden]{display:none!important}
