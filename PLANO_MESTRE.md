@@ -54,6 +54,7 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
   - árvore sessão → subagentes, com tempo decorrido;
   - "fantasmas" (sem atividade há 30 minutos ou sessão encerrada) marcados como interrompidos;
   - "terminados hoje" recolhidos numa linha.
+  - **Limpeza do "Trabalhando agora" do CONTROLE.md** (só na tela; o arquivo não é alterado): item sem atividade há mais de 1 hora (a mais recente entre a hora escrita no item e o último evento do projeto) ganha o selo "parado?"; quando a sessão do projeto termina a vez dela (Stop ou fim de sessão) depois da hora do item e sem novos eventos, o item some. Item sem hora, sem eventos ou sem dados de atividade nunca some. Vale nas telas nova e antiga.
 
 ## 6. Segurança do repositório público
 
