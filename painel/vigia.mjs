@@ -5,11 +5,13 @@
  *   e grava local/painel/vigia.json (escrita atômica). Correções "seguras" ficam em local/painel/vigia-feito.jsonl.
  * - Nunca apaga pasta, nunca mexe em git, nunca escreve em outro projeto.
  */
-import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, appendFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { entregaQueCobre } from './pergunta_feita.mjs'
+import { achaSensivel } from './gerente_auto.mjs'
+import { itemFeito } from './fases_percentual.mjs'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const A = (tipo, projeto, texto, sugestao, seguro = false) => ({ tipo, projeto, texto, sugestao, seguro })
@@ -34,6 +36,16 @@ export function casoResolvidos(projeto, itens, entregas, desde = 0) {
     if (e) r.push(A('resolvido', projeto, `${i.tipo} já resolvida(o) por "${String(e.titulo).slice(0, 80)}": ${String(i.texto).slice(0, 100)}`, i.tipo === 'pergunta' || i.tipo === 'proposta' ? 'O painel já esconde sozinho.' : 'Peça à sessão do projeto para tirar do CONTROLE.md.', i.tipo === 'pergunta' || i.tipo === 'proposta'))
   }
   return r
+}
+
+/** Itens do plano marcados "Feito." viram "entregas" (título = texto do item) para casoResolvidos. */
+export function entregasDoPlano(textoPlano) {
+  return String(textoPlano || '').split(/\r?\n/).filter((l) => /^\s*(?:[-*]|\d+\.)\s/.test(l) && itemFeito(l))
+    .map((l) => ({ titulo: l.replace(/^\s*(?:[-*]|\d+\.)\s+(?:\[x\]\s*)?/i, '').replace(/\*\*/g, '').trim(), quando: 0 }))
+}
+/** Mesmo caso 2, mas nunca para assunto sensível. */
+export function casoResolvidosSeguro(projeto, itens, entregas, desde = 0) {
+  return casoResolvidos(projeto, (itens || []).filter((i) => !achaSensivel(i.texto)), entregas, desde)
 }
 
 /** 3. Gerente: não roda há mais de 2 h em dia útil (8h–19h) ou última rodada com erro. r: resultado do dia ou null. */
@@ -85,8 +97,48 @@ export function casoVersao(v) {
   return [A('painel-velho', 'painelrobo', 'O painel em uso está numa versão mais velha que a main.', 'Reinicie o painel quando nada estiver rodando (o coordenador faz isso).')]
 }
 
+/** 8. CI da main: erro na leitura ou vermelho. ci: d.vivo.ciMain ({ estado, url, falhou, erro, semGithub }) */
+export function casoCI(projeto, ci) {
+  if (!ci || ci.semGithub) return []
+  if (ci.erro) return [A('ci-main-erro', projeto, `Não consegui ler o CI da main no GitHub: ${String(ci.erro).slice(0, 100)}.`, 'Confira o GitHub; o painel mostra "não rodou" enquanto não ler.')]
+  if (ci.estado === 'vermelho') return [A('ci-main-vermelho', projeto, `O CI da main está vermelho${ci.falhou?.length ? ` (${ci.falhou.slice(0, 3).join(', ')})` : ''}${ci.url ? `: ${ci.url}` : ''}.`, 'Veja o link e conserte antes de juntar mais coisas.')]
+  return []
+}
+
+/** 9. Há atividade (pasta .trabalho/* com commit/arquivo mexido nos últimos 15 min) e "Trabalhando agora" mostra 0 linhas. */
+export const ATIVA_MS = 15 * 60_000
+export function casoAtivoSemLinha(projeto, pastas, linhasMostradas, agora = Date.now()) {
+  if (linhasMostradas > 0) return []
+  const ativas = (pastas || []).filter((p) => p.ativaEm && agora - p.ativaEm <= ATIVA_MS)
+  if (!ativas.length) return []
+  return [A('ativo-sem-linha', projeto, `Há atividade em ${ativas.slice(0, 3).map((p) => p.nome).join(', ')} nos últimos 15 minutos, mas "Trabalhando agora" está vazio.`, 'Peça à sessão do projeto para pôr a linha no CONTROLE.md (ou veja se o painel está lendo errado).')]
+}
+
+/** Correção sozinha segura (sem apagar nada): só registra quem vai cuidar. */
+export function notaCorrecao(a) {
+  if (a.tipo === 'gerente-parado') return 'a agenda de 2 h (deveRodarDeNovo) vai rodar o gerente'
+  if (a.tipo === 'pasta-na-main') return 'a fila já considera a pasta livre (pastaJaNaMain); nada apagado'
+  return null
+}
+
+/** Só o que é novo em relação ao vigia.json anterior. */
+export function soNovos(itens, anterior) {
+  const vistos = new Set((anterior?.corrigidos || []).concat(anterior?.alertas || []).map((c) => `${c.tipo}|${c.projeto}|${c.texto}`))
+  return itens.filter((c) => !vistos.has(`${c.tipo}|${c.projeto}|${c.texto}`))
+}
+
 /* ---------------- leitura ---------------- */
-const git = (cwd, args) => { try { return { ok: true, saida: execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim() } } catch { return { ok: false, saida: '' } } }
+const git = (cwd, args) => { try { return { ok: true, saida: execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: 5000, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' }, stdio: ['ignore', 'pipe', 'ignore'] }).trim() } } catch { return { ok: false, saida: '' } } }
+
+/** Momento (ms) do último commit ou do último arquivo mexido (até 40 do git status) da pasta. */
+export function atividadeDaPasta(c) {
+  let m = 0
+  const t = Number(git(c, ['log', '-1', '--format=%ct']).saida); if (t) m = t * 1000
+  for (const l of git(c, ['status', '--porcelain']).saida.split('\n').filter(Boolean).slice(0, 40)) {
+    try { m = Math.max(m, statSync(join(c, l.slice(3).trim().replace(/^"|"$/g, ''))).mtimeMs) } catch { /* sumiu */ }
+  }
+  return m
+}
 
 export function lerPastas(pastaProjeto) {
   const r = git(pastaProjeto, ['worktree', 'list', '--porcelain'])
@@ -99,14 +151,14 @@ export function lerPastas(pastaProjeto) {
     const n = c.replace(/\\/g, '/')
     if (!n.toLowerCase().startsWith(base + '/')) continue
     const cabeca = git(c, ['rev-parse', 'HEAD']).saida
-    out.push({ nome: n.slice(base.length + 1), limpa: git(c, ['status', '--porcelain']).saida === '' && git(c, ['status', '--porcelain']).ok,
+    out.push({ nome: n.slice(base.length + 1), ativaEm: atividadeDaPasta(c), limpa: git(c, ['status', '--porcelain']).saida === '' && git(c, ['status', '--porcelain']).ok,
       ancestral: git(c, ['merge-base', '--is-ancestor', 'HEAD', 'origin/main']).ok, naPonta: !cabeca || cabeca === ponta })
   }
   return out
 }
 
 const gravarAtomico = (arq, obj) => { mkdirSync(dirname(arq), { recursive: true }); const tmp = `${arq}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(obj, null, 2)); renameSync(tmp, arq) }
-export const pastaVigia = () => resolve(process.env.PAINEL_VIGIA || join(dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'local', 'painel'))
+export const pastaVigia = () => resolve(process.env.PAINEL_VIGIA || join(dirname(fileURLToPath(import.meta.url)), '..', 'local', 'painel'))
 export const arqVigia = () => join(pastaVigia(), 'vigia.json')
 
 export function lerVigia() {
@@ -120,6 +172,8 @@ export function vigiar(opc = {}) {
   emCurso = (async () => {
     const agora = opc.agora || new Date()
     const alertas = []
+    const anterior = lerVigia()
+    const raizPainel = resolve(dirname(fileURLToPath(import.meta.url)), '..')
     const { lerProjetos } = await import('./projetos.mjs')
     const { lerTrabalhoDoDia, PASTA_GERENTE } = await import('./gerente_rodada.mjs')
     const { lerFila } = await import('../robo/escalonador.mjs')
@@ -133,15 +187,20 @@ export function vigiar(opc = {}) {
         const g = lerTrabalhoDoDia(p.apelido, { agora })
         if (p.gerente) alertas.push(...casoGerente(p.apelido, g, agora))
         if (p.pasta && existsSync(p.pasta)) {
-          alertas.push(...casoPastas(p.apelido, lerPastas(p.pasta)))
+          const pastas = lerPastas(p.pasta)
+          alertas.push(...casoPastas(p.apelido, pastas))
           const desde = Date.parse(g?.quando || '') || agora.getTime() - 86_400_000
           const itens = [...(g?.perguntas || []).map((q) => ({ tipo: 'pergunta', texto: q.texto })), ...(g?.tarefas || []).filter((t) => !t.estado).map((t) => ({ tipo: 'proposta', texto: t.titulo }))]
           try {
             const { dados: d, visao: v } = await dadosProjeto(p)
-            alertas.push(...casoTrabalhando(p.apelido, estadoTarefas(d).filter((x) => !x.antiga).map((x) => ({ pasta: x.t.pasta, paradoQ: x.paradoQ, pronto: x.pronto, motivoPronto: x.motivoPronto, ultimaAtiv: x.ultimaAtiv }))))
+            const linhas = estadoTarefas(d).filter((x) => !x.antiga)
+            alertas.push(...casoCI(p.apelido, d.vivo?.ciMain))
+            alertas.push(...casoAtivoSemLinha(p.apelido, pastas, linhas.filter((x) => !x.pronto).length, agora.getTime()))
+            alertas.push(...casoTrabalhando(p.apelido, linhas.map((x) => ({ pasta: x.t.pasta, paradoQ: x.paradoQ, pronto: x.pronto, motivoPronto: x.motivoPronto, ultimaAtiv: x.ultimaAtiv }))))
             for (const e of v?.esperando || []) if (e.tipo === 'decisão') itens.push({ tipo: 'Esperando', texto: `${e.titulo || ''}` })
           } catch { /* sem dados do projeto */ }
-          alertas.push(...casoResolvidos(p.apelido, itens, entregasDoProjeto(p.pasta, desde), desde))
+          alertas.push(...casoResolvidosSeguro(p.apelido, itens, entregasDoProjeto(p.pasta, desde), desde))
+          try { const { lerFontes } = await import('./gerente_rodada.mjs'); alertas.push(...casoResolvidosSeguro(p.apelido, itens, entregasDoPlano(lerFontes(p).plano), 0)) } catch { /* sem plano */ }
           if (fila) {
             alertas.push(...casoFilaArquivos(p.apelido, fila.tarefas, (rel) => existsSync(resolve(p.pasta, rel))))
           }
@@ -151,17 +210,23 @@ export function vigiar(opc = {}) {
     }
     // painel em uso x main (sem rede)
     try {
-      const raiz = resolve(pastaVigia(), '..', '..')
+      const raiz = raizPainel
       const { VERSAO } = await import('./versao.mjs')
       const main = git(raiz, ['rev-parse', 'origin/main']).saida
       const emUso = VERSAO.commit ? git(raiz, ['rev-parse', VERSAO.commit]).saida : ''
       alertas.push(...casoVersao({ emUso, main, emUsoAncestralDaMain: git(raiz, ['merge-base', '--is-ancestor', emUso || 'x', main || 'x']).ok }))
     } catch { /* sem versão */ }
-    const corrigidos = alertas.filter((a) => a.seguro).map((a) => ({ tipo: a.tipo, projeto: a.projeto, texto: a.texto }))
+    const corrigidos = alertas.filter((a) => a.seguro || notaCorrecao(a)).map((a) => ({ tipo: a.tipo, projeto: a.projeto, texto: a.texto, ...(notaCorrecao(a) ? { nota: notaCorrecao(a) } : {}) }))
     const res = { quando: agora.toISOString(), alertas: alertas.filter((a) => !a.seguro), corrigidos }
+    const novos = soNovos(corrigidos, anterior)
     try {
       gravarAtomico(arqVigia(), res)
-      for (const c of corrigidos) appendFileSync(join(pastaVigia(), 'vigia-feito.jsonl'), JSON.stringify({ quando: res.quando, ...c, feito: 'corrigido sozinho' }) + '\n')
+      if (novos.length) {
+        const arq = join(pastaVigia(), 'vigia-feito.jsonl')
+        let velhas = []; try { velhas = readFileSync(arq, 'utf8').split('\n').filter(Boolean) } catch { /* primeira vez */ }
+        const todas = velhas.concat(novos.map((c) => JSON.stringify({ quando: res.quando, ...c, feito: c.nota || 'corrigido sozinho' }))).slice(-500)
+        writeFileSync(arq, todas.join('\n') + '\n')
+      }
     } catch { /* disco */ }
     return res
   })().finally(() => { setTimeout(() => { emCurso = null }, 0) })
@@ -178,9 +243,10 @@ export function vigiaParaPagina({ maxMs = 10 * 60_000 } = {}) {
 /** Cartão HTML (sem script). projeto: apelido para filtrar, ou null para todos. */
 export function cartaoVigiaHtml(res, projeto = null) {
   const lista = (res?.alertas || []).filter((a) => !projeto || a.projeto === projeto)
+  if (projeto && res && !lista.length) return ''
   const feitos = (res?.corrigidos || []).filter((a) => !projeto || a.projeto === projeto)
   const hm = res?.quando ? new Date(res.quando).toTimeString().slice(0, 5) : ''
   const corpo = !res ? '<p class="nota">O vigia ainda não rodou; confere em instantes.</p>'
-    : `${lista.length ? `<ul>${lista.map((a) => `<li><b>${esc(a.projeto)}</b>: ${esc(a.texto)} <small>${esc(a.sugestao)}</small></li>`).join('')}</ul>` : '<p class="nota">Nenhum defeito encontrado.</p>'}${feitos.length ? `<p class="nota"><small>Corrigido sozinho: ${feitos.length} (${esc(feitos.slice(0, 3).map((f) => f.tipo).join(', '))})</small></p>` : ''}`
+    : `${lista.length ? `<ul>${lista.map((a) => `<li><b>${esc(a.projeto)}</b>: ${esc(a.texto)} <small>${esc(a.sugestao)}</small></li>`).join('')}</ul>` : '<p class="nota">Nenhum alerta.</p>'}${feitos.length ? `<p class="nota"><small>Corrigido sozinho: ${feitos.length} (${esc(feitos.slice(0, 3).map((f) => f.tipo).join(', '))})</small></p>` : ''}`
   return `<section class="card" id="alertas-painel" aria-label="Alertas do painel"><h2>Alertas do painel${lista.length ? ` · ${lista.length}` : ''}</h2>${corpo}${hm ? `<p class="nota tec"><small>conferido às ${esc(hm)}</small></p>` : ''}</section>`
 }
