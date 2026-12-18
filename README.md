@@ -257,6 +257,12 @@ git push -u origin minha-mudanca
 Se o verificador barrar, tire o dado e repita o commit; **nunca** use `--no-verify`. Para conferir tudo,
 inclusive o histórico: `npm run verificar`.
 
+## Conferência do escopo
+
+- Na issue, escreva uma linha `Escopo: pasta/**, arquivo.md` (padrões separados por vírgula).
+- Quando a entrega (PR) for ligada a essa issue (branch `painelrobo/issue-N` ou `Fecha #N`), o GitHub confere os arquivos mudados. Se algum estiver fora do escopo, a conferência `escopo` falha e a entrega é recusada. Sem `Escopo:`, não há o que conferir.
+- Na fila local, marque a tarefa com `Nuvem: sim` (e, se quiser, `Modelo: opus`). Então rode `node ferramentas/fila_para_issues.mjs`: ele só **mostra** as issues que criaria (simulação). Com `--criar` ele cria de verdade (precisa do `gh` logado) e grava `Issue: #N` na linha da tarefa.
+
 ## Testes
 
 `npm test` roda os testes da fila de tarefas (repositórios git temporários, portas livres e um Claude falso:
