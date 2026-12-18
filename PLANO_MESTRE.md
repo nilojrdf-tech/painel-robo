@@ -254,6 +254,8 @@ Para que serve: abrir o PainelRobô como um aplicativo, com ícone próprio, no 
 - Avisos locais: a página consulta `GET /avisos.json?desde=<ms>` a cada 60 s (só leitura; título, projeto e quando; vem do registro do chat) e mostra Notification; o botão pede permissão só com clique. CSP das páginas `/novo` com `manifest-src 'self'` e `worker-src 'self'`. Código em `painel/app.mjs`, testes em `painel/app.test.mjs`.
 - **Pendente da Fase 7:** Web Push de verdade (aviso no celular com o app fechado) precisa do servidor na VPS, com chaves VAPID e a VPN (Tailscale); o app no celular também só depois disso.
 
+> Vigia do painel (18/12/2026): `painel/vigia.mjs` confere 7 defeitos a cada 1 h e mostra no cartão "Alertas do painel". Primeira versão: só avisa (e registra o que o painel já corrige ao mostrar); liberar pasta e rodar o gerente sozinhos ficam para depois.
+
 ## 8. Fora do escopo
 
 - Juntar PRs sozinho.
