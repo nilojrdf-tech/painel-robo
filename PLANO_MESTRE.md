@@ -76,7 +76,7 @@ Já feito antes das fases (base): painel, fila de tarefas e ganchos num projeto 
 1. Percentual nas fases do plano. **Feito.**
 2. Chat com o robô, em 3 etapas: conversar e responder; agir; puxar conversa (Fase 3). **Feito.**
 3. Tela nova (Fase 6), já com o logo dos 4 estados e o chat. **Montada em /novo, em teste; a troca espera o OK do dono.**
-4. Robô na VPS (Fase 7): decidido esperar (18/12/2026). O robô continua no computador do dono.
+4. Robô na VPS (Fase 7): vai fazer, com a assinatura Max do dono (decidido em 18/12/2026). Parada obrigatória: nada no servidor antes do OK dele.
 5. App instalável (Fase 8): feito no computador; no celular, espera a VPS.
 
 ### Fase 1 — Botão de tema: feita (18/12/2026)
@@ -197,17 +197,24 @@ Para que serve: deixar o painel mais bonito e rápido, no mesmo padrão visual d
 - Fila: `lerLicoes()` em `painel/robo.mjs` lê só DESCOBERTAS.md e estado/descobertas_pendentes.json; Pausar, Nova tarefa e Aprovar levam à 8770. No celular a tabela da fila vira cartões. Nenhum POST novo.
 - Diferenças restantes do desenho: o robô e as lições vêm com o texto da fila real; a árvore de sessões usa o bloco já existente (mesmo texto da tela atual).
 
-### Fase 7 — Robô na VPS: decidido esperar (18/12/2026)
+### Fase 7 — Robô na VPS: vai fazer, com a assinatura Max (decidido 18/12/2026); espera o OK para mexer no servidor
 
 Para que serve: o robô fica ligado 24 horas num servidor alugado (VPS), e o dono fala com ele pelo chat do próprio painel, no computador e no celular.
 
-**Situação:** o estudo da parada obrigatória foi feito e entregue ao dono (fica fora do repositório). Em 18/12/2026 o dono decidiu esperar: o robô continua no computador dele. Voltamos depois.
+**Situação:** em 18/12/2026 o dono decidiu fazer, usando a própria assinatura Max (não chave de API), sabendo que é zona cinzenta e aceitando o risco. A página do que ele decide e faz foi entregue (fica fora do repositório). Nada é feito no servidor antes do OK dele.
+
+Travas obrigatórias:
+- Token oficial para scripts (`claude setup-token`), guardado só no arquivo de segredos do servidor; nunca no repositório nem no chat. O próprio dono cola o token no servidor.
+- Não comer a cota do dono: teto diário de uso do robô; modelos mais baratos primeiro (regra de economia); nos dias úteis, das 8h às 19h, só o essencial; à noite, de madrugada e no fim de semana, o pesado.
+- Se o token for recusado, a cota acabar ou houver bloqueio: o robô para na hora, avisa pelo Chat_IA e pelo painel, e não tenta de novo sozinho (só volta com "Retomar" ou token novo).
+- Plano B: o painel e o robô do computador do dono continuam funcionando como hoje.
+- Segurança: acesso só por Tailscale (computador e celular do dono), nada exposto na internet, nenhum dado de cliente, isolado dos outros sistemas (container separado, sem pasta nem rede em comum, com limite de memória e CPU).
 
 1. Painel, gerente, fila e chat rodando 24 horas, com cópias dos projetos baixadas do GitHub.
 2. Acesso fechado por VPN privada: só o computador e o celular do dono.
 3. Nenhum dado de cliente no servidor.
 4. Isolado dos outros sistemas que já rodam na VPS, num container separado.
-5. **Parada obrigatória antes de subir:** uma página só, em linguagem simples (entregue ao dono em 18/12/2026; ele decidiu esperar). **Feito.** A página tem:
+5. **Parada obrigatória antes de subir:** uma página só, em linguagem simples (primeira versão entregue em 18/12/2026; segunda, com a assinatura Max, também em 18/12/2026). **Feito.** A página tem:
    - o que as regras da Anthropic dizem sobre usar a assinatura num servidor ligado 24 horas (com a fonte oficial);
    - VPS atual isolada ou VPS nova, com o custo de cada uma;
    - o passo a passo do que o dono precisa fazer.
@@ -218,7 +225,7 @@ Para que serve: o robô fica ligado 24 horas num servidor alugado (VPS), e o don
 #### Detalhes técnicos
 - VPN: Tailscale. Container próprio (Docker), sem portas abertas para a internet.
 - Projetos: clones de leitura dos repositórios; a fila trabalha em `.trabalho/` dentro do container.
-- Chave da assinatura ou de API: decidido na parada obrigatória.
+- Credencial: token da assinatura (`CLAUDE_CODE_OAUTH_TOKEN`, gerado por `claude setup-token`), num arquivo de segredos do servidor só legível pelo dono do serviço. Erro de autenticação ou de limite de uso grava um arquivo de "parado" e para a fila, o gerente e o chat até o dono retomar.
 
 ### Fase 8 — App instalável: computador feito; celular depois da VPS
 
@@ -242,7 +249,7 @@ Para que serve: abrir o PainelRobô como um aplicativo, com ícone próprio, no 
 
 - Juntar PRs sozinho.
 - Guardar dados reais de clientes ou credenciais no repositório.
-- Substituir a revisão humana em decisões de negócio, jurídicas ou de segurança.
+- Substituir a revisão humana em decisões de negócio, jurídicas ou de segurança. Por enquanto (decisão de 18/12/2026), as entregas de segurança passam por um segundo Claude, sem o contexto do primeiro, antes de juntar; a revisão humana dessas entregas fica para antes do piloto.
 - Descartado por agora (18/12/2026): Telegram, app de bandeja do Windows e app nativo de celular. O chat fica dentro do próprio painel.
 
 ## 9. Ideias para depois (sem ordem)
@@ -253,6 +260,7 @@ Para que serve: abrir o PainelRobô como um aplicativo, com ícone próprio, no 
 - **Andon:** a mesma falha duas vezes na mesma área para a área e chama a pessoa; indicadores de primeira passada sem retrabalho, tempo de ciclo contra espera e Pareto dos motivos de exceção.
 - **Custo visível:** ler a saída `stream-json` do Claude (linha do tempo, ferramentas, limite de uso); orçamento por tarefa e por dia com avisos em 50%, 80% e 100%.
 - **Caminho crítico:** grafo de dependências da fila, com ciclos e dependências ausentes apontados, e "o que destrava mais coisas" no topo.
-- **Revisor independente:** um segundo Claude, sem o contexto do primeiro, dá nota ao diff com uma rubrica antes da pessoa.
+- **Revisor independente em todas as entregas:** hoje só as de segurança passam pelo segundo Claude; estender a todas, com nota e rubrica.
+- **Página de novidades** (o que mudou em cada versão): depois do piloto (decidido em 18/12/2026).
 - **Paralelismo seguro:** uma `git worktree` por tarefa (já é o padrão: `.trabalho/<tarefa>`), com várias tarefas ao mesmo tempo quando áreas e escopos não se cruzam.
 - **Para qualquer pessoa:** instalação em um comando, inicialização automática em Windows, Mac e Linux, documentação em inglês.
