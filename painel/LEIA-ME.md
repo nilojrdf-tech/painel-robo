@@ -32,12 +32,12 @@ Para desligar, `Ctrl+C`. Em segundo plano:
 # ligar
 Start-Process node -ArgumentList 'painel/painel-servidor.mjs' -WindowStyle Hidden
 # desligar (o processo que escuta na porta)
-Stop-Process -Id (Get-NetTCPConnection -LocalPort 8765 -State Listen).OwningProcess
+Stop-Process -Id (Get-NetTCPConnection -LocalPort 8766 -State Listen).OwningProcess
 ```
 
 Precisa do Node 20 ou mais novo, do `git` e, para PRs e CI, do `gh` já logado. Docker é opcional.
 
-**Porta:** padrão 8765. Muda pelo bloco `"painel": { "porta": … }` do `projetos.json` ou pela variável
+**Porta:** padrão 8766. Muda pelo bloco `"painel": { "porta": … }` do `projetos.json` ou pela variável
 `PAINEL_PORTA` (que manda mais).
 
 **Outros lugares, por variável de ambiente:** `PAINEL_PROJETOS` (o projetos.json), `PAINEL_ROBO` e
