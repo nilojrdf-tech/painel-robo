@@ -19,6 +19,7 @@ import { VERSAO } from './versao.mjs'
 import { scriptParcial } from './atualizar_parcial.mjs'
 import { PWA_HEAD, BOTAO_AVISOS, SCRIPT_APP } from './app.mjs'
 import { gradeHtml, scriptCartoes } from './cartoes.mjs'
+import { vigiaParaPagina, cartaoVigiaHtml } from './vigia.mjs'
 
 export const CSS_NOVO = `/novo.css?v=${VERSAO.id}`
 // O modo da tela nova tem chave própria (a tela antiga guarda 'painel-modo'): a tela nova SEMPRE abre no modo simples, até o dono escolher os detalhes aqui.
@@ -192,6 +193,7 @@ ${fila ? `<span class="sub">fila: ${fila.avaliadas.filter((t) => t.situacao === 
 ${gradeHtml('geral', [
   { id: 'esperando', w: 2, html: secaoEsperando(itens, est, lista, robo) },
   { id: 'alertas', w: 2, html: nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : '' },
+  { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigiaParaPagina()) },
   { id: 'robo-faixa', w: 2, html: faixa },
   { id: 'projetos', w: 2, html: `<section class="cartoes" aria-label="Projetos">${resumos.map(cartao).join('')}</section>` },
   { id: 'plano-dia', w: 2, html: resumoPlanosHtml(lista) },
@@ -320,6 +322,7 @@ ${gradeHtml(`p/${projeto.apelido}`, [
   { id: 'esperando', w: 2, html: secaoEsperando(meus, est, lista, v.robo, { total: pj, enriquecer: rico, extraFim: `<p class="nota tec">${esc(controleNota)}</p>` }) },
   { id: 'git-pendente', w: 2, html: gitHtml },
   { id: 'alertas', w: 2, html: alertas },
+  { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigiaParaPagina(), projeto.apelido) },
   { id: 'trabalhando', w: 2, html: trab },
   { id: 'gerente', w: 1, html: gerente },
   { id: 'fases', w: 1, html: fasesHtml },
