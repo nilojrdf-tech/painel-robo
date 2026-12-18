@@ -11,7 +11,7 @@
  * Quem grava na fila é a tela da fila (robo_app.mjs), que chama aplicarAuto passando as funções da fila (deps).
  * Nomes de pessoas nunca ficam no código: vêm de "gerente": { "pessoas": [...] } no projetos.json (fora do git).
  */
-import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, renameSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync, appendFileSync, mkdirSync, renameSync, unlinkSync } from 'node:fs'
 import { join, resolve, relative, isAbsolute } from 'node:path'
 import { PASTA_GERENTE, lerTrabalhoDoDia, marcarProposta, descricaoParaFila } from './gerente_rodada.mjs'
 import { ARQ_PROJETOS, absolutoNoProjeto } from './projetos.mjs'
@@ -317,6 +317,49 @@ export function resumoDoDia(pj, { pasta = PASTA_GERENTE, agora = new Date() } = 
     custoUSD: r?.custoDiaUSD ?? r?.custoUSD ?? 0,
     ultimas: todas.slice(-5).reverse(),
   }
+}
+
+/** Dias do piloto de um projeto (mais antigo primeiro, até `dias` dias): custo e o que foi proposto em cada dia.
+    Lê só local/gerente/AAAA-MM-DD/<apelido>.json e o decisoes.jsonl; não altera nada. */
+export function resumoDoPiloto(pj, { pasta = PASTA_GERENTE, dias = 3 } = {}) {
+  if (!pj?.apelido || !existsSync(pasta)) return []
+  const decisoes = lerDecisoes({ pasta }).filter((d) => d.projeto === pj.apelido)
+  return readdirSync(pasta).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().map((dia) => {
+    const r = lerJson(join(pasta, dia, `${pj.apelido}.json`), null)
+    if (!r) return null
+    const tarefas = Array.isArray(r.tarefas) ? r.tarefas : []
+    const doDiaDec = decisoes.filter((d) => hojeISO(new Date(d.quando)) === dia)
+    return {
+      dia, ok: !!r.ok, aviso: r.ok ? '' : String(r.aviso || ''),
+      custoUSD: Number(r.custoDiaUSD ?? r.custoUSD ?? 0) || 0, rodadas: r.rodadas || 1,
+      propostas: tarefas.map((t) => ({ titulo: String(t.titulo || ''), prioridade: String(t.prioridade || ''), estado: String(t.estado || '') })),
+      naFila: tarefas.filter((t) => t.estado === 'na fila').length,
+      agoraNao: tarefas.filter((t) => t.estado === 'agora não').length,
+      respostas: Array.isArray(r.respostas) ? r.respostas.length : 0,
+      perguntas: Array.isArray(r.perguntas) ? r.perguntas.length : 0,
+      postasSozinho: doDiaDec.filter((d) => d.decisao === 'pôs na fila').length,
+      respondidasSozinho: doDiaDec.filter((d) => d.decisao === 'respondeu').length,
+    }
+  }).filter(Boolean).slice(-dias)
+}
+
+/** HTML da tabela "Dias do piloto": um dia por coluna, custo e resultado lado a lado. Vazio se não há dias. */
+export function blocoPiloto(pj, opc = {}) {
+  const dias = resumoDoPiloto(pj, opc)
+  if (!dias.length) return ''
+  const dm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
+  const total = dias.reduce((s, d) => s + d.custoUSD, 0)
+  const lista = (d) => !d.ok ? `<small>Sem proposta: ${esc(d.aviso)}</small>`
+    : d.propostas.length ? `<ul>${d.propostas.map((t) => `<li><small>${esc(t.titulo)}${t.prioridade ? ` <span class="chip">${esc(t.prioridade)}</span>` : ''}${t.estado ? ` — ${esc(t.estado)}` : ''}</small></li>`).join('')}</ul>`
+      : '<small>Nenhuma tarefa proposta.</small>'
+  const linha = (nome, f) => `<tr><th>${nome}</th>${dias.map((d) => `<td>${f(d)}</td>`).join('')}</tr>`
+  return `<p><b>Dias do piloto</b> <small>(custo e resultado de cada dia; total US$ ${total.toFixed(2)})</small></p>
+<div class="rolar"><table><thead><tr><th></th>${dias.map((d) => `<th>${dm(d.dia)}</th>`).join('')}</tr></thead><tbody>
+${linha('Custo', (d) => `US$ ${d.custoUSD.toFixed(2)}${d.rodadas > 1 ? ` <small>(${d.rodadas} rodadas)</small>` : ''}`)}
+${linha('Propostas', (d) => `${d.propostas.length}`)}
+${linha('Resultado', (d) => `${d.naFila} na fila${d.postasSozinho ? ` (${d.postasSozinho} sozinho)` : ''} · ${d.agoraNao} agora não · ${d.respostas} resposta(s)${d.respondidasSozinho ? ` (${d.respondidasSozinho} decidida(s) sozinho)` : ''} · ${d.perguntas} pergunta(s) para você`)}
+${linha('O que foi proposto', lista)}
+</tbody></table></div>`
 }
 
 /** HTML do bloco automático do gerente (estado, botão, números do dia e últimas decisões). */

@@ -9,6 +9,7 @@ import http from 'node:http'
 import {
   podeSozinho, FAMILIAS, escolherPastaLivre, aplicarAuto, acrescentarDecidido, deveRodarPorFilaVazia, MAX_POR_DIA,
   gerentePausado, definirPausaGerente, lerDecisoes, registrarDecisao, comAuto, respostaPodeSozinha,
+  resumoDoPiloto, blocoPiloto,
 } from './gerente_auto.mjs'
 import { rodadaProjeto, lerTrabalhoDoDia } from './gerente_rodada.mjs'
 
@@ -292,4 +293,43 @@ test('POST /acao/gerente: recusa sem Origin, aceita com Origin e só cria/apaga 
     assert.equal(await pedir(porta, { origem: `http://127.0.0.1:${porta}`, corpo: 'apelido=falso&acao=ligar' }), 303)
     assert.equal(existsSync(join(dados, 'PAUSAR-falso')), false)
   } finally { srv.kill() }
+})
+
+/* ---- dias do piloto: custo e resultado de cada dia lado a lado ---- */
+test('resumoDoPiloto e blocoPiloto: um dia por coluna, custo, propostas e resultado; só lê', async () => {
+  const amb = ambiente()
+  assert.deepEqual(resumoDoPiloto(amb.pj, { pasta: amb.pasta }), [])
+  assert.equal(blocoPiloto(amb.pj, { pasta: amb.pasta }), '')
+  const grava = (dia, obj) => { mkdirSync(join(amb.pasta, dia), { recursive: true }); writeFileSync(join(amb.pasta, dia, 'falso.json'), JSON.stringify(obj)) }
+  grava('2026-12-15', { ok: true, custoDiaUSD: 9, tarefas: [{ titulo: 'Muito antiga' }], respostas: [], perguntas: [] })
+  grava('2026-12-16', { ok: true, custoUSD: 0.4, custoDiaUSD: 0.75, rodadas: 2, tarefas: [{ titulo: 'Tela <nova>', prioridade: 'ALTA', estado: 'na fila' }, { titulo: 'Docs', prioridade: 'BAIXA', estado: 'agora não' }], respostas: [{}], perguntas: [{}, {}] })
+  grava('2026-12-17', { ok: false, aviso: 'sem plano', custoUSD: 0.1 })
+  grava('2026-12-18', { ok: true, custoUSD: 0.2, tarefas: [], respostas: [], perguntas: [] })
+  writeFileSync(join(amb.pasta, '2026-12-18', 'outro.json'), JSON.stringify({ ok: true, custoUSD: 50, tarefas: [] }))
+  mkdirSync(join(amb.pasta, 'nao-e-dia'))
+  registrarDecisao({ projeto: 'falso', decisao: 'pôs na fila', motivo: 'm', item: 'Tela' }, { pasta: amb.pasta, agora: new Date(2026, 11, 16, 10) })
+  registrarDecisao({ projeto: 'outro', decisao: 'pôs na fila', motivo: 'm', item: 'X' }, { pasta: amb.pasta, agora: new Date(2026, 11, 16, 10) })
+  const antes = readFileSync(join(amb.pasta, '2026-12-16', 'falso.json'), 'utf8')
+
+  const dias = resumoDoPiloto(amb.pj, { pasta: amb.pasta })
+  assert.deepEqual(dias.map((d) => d.dia), ['2026-12-16', '2026-12-17', '2026-12-18'])   // 3 mais recentes, antigo primeiro
+  assert.equal(dias[0].custoUSD, 0.75); assert.equal(dias[0].rodadas, 2)
+  assert.equal(dias[0].propostas.length, 2); assert.equal(dias[0].naFila, 1); assert.equal(dias[0].agoraNao, 1)
+  assert.equal(dias[0].respostas, 1); assert.equal(dias[0].perguntas, 2); assert.equal(dias[0].postasSozinho, 1)
+  assert.equal(dias[1].ok, false); assert.equal(dias[1].aviso, 'sem plano'); assert.equal(dias[1].custoUSD, 0.1)
+  assert.equal(dias[2].custoUSD, 0.2); assert.equal(dias[2].propostas.length, 0)
+  assert.equal(resumoDoPiloto(amb.pj, { pasta: amb.pasta, dias: 7 }).length, 4)
+
+  const html = blocoPiloto(amb.pj, { pasta: amb.pasta })
+  assert.match(html, /Dias do piloto/)
+  assert.match(html, /total US\$ 1\.05/)
+  assert.match(html, /<th>16\/12<\/th><th>17\/12<\/th><th>18\/12<\/th>/)
+  assert.match(html, /US\$ 0\.75 <small>\(2 rodadas\)<\/small>/)
+  assert.match(html, /1 na fila \(1 sozinho\) · 1 agora não · 1 resposta\(s\) · 2 pergunta\(s\) para você/)
+  assert.match(html, /Tela &lt;nova&gt;/)
+  assert.doesNotMatch(html, /<nova>/)
+  assert.match(html, /Sem proposta: sem plano/)
+  assert.match(html, /Nenhuma tarefa proposta/)
+  assert.doesNotMatch(html, /Muito antiga|50\.00/)
+  assert.equal(readFileSync(join(amb.pasta, '2026-12-16', 'falso.json'), 'utf8'), antes)
 })
