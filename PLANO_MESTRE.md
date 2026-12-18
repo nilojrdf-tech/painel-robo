@@ -72,6 +72,13 @@ Situações: feita, em andamento, planejada ou só se precisar. A situação é 
 
 Já feito antes das fases (base): painel, fila de tarefas e ganchos num projeto só, instalável por qualquer pessoa pelo README (testado num Windows limpo em 17/12/2026), com a porta do painel acertada (8766).
 
+**Ordem de agora (pedido do dono, 18/12/2026):**
+1. Percentual nas fases do plano. **Feito.**
+2. Chat com o robô, em 3 etapas: conversar e responder; agir; puxar conversa (Fase 3).
+3. Tela nova (Fase 6), já com o logo dos 4 estados e o chat.
+4. Robô na VPS (Fase 7), com parada obrigatória antes de subir qualquer coisa.
+5. App instalável apontando para a VPS (Fase 8).
+
 ### Fase 1 — Botão de tema: feita (18/12/2026)
 
 Para que serve: escolher se o painel fica claro, escuro ou igual ao computador.
@@ -165,33 +172,59 @@ Para que serve: deixar o painel mais bonito e rápido, no mesmo padrão visual d
 2. Depois, a tela nova, no desenho já aprovado.
 3. Abre em menos de 2 segundos.
 
-**Saída:** a tela nova mostra tudo o que o painel de hoje mostra e abre em menos de 2 segundos. Só começa depois das fases anteriores.
+4. Já vem com o logo dos 4 estados e o chat com o robô.
+
+**Saída:** a tela nova mostra tudo o que o painel de hoje mostra, com o logo e o chat, e abre em menos de 2 segundos.
 
 #### Detalhes técnicos
 - API local somente leitura; front em HTML/CSS puro, no design system aprovado em 17/12/2026.
 
-### Fase 7 — Servidor próprio: só se precisar
+### Fase 7 — Robô na VPS: vai fazer
 
-Para que serve: rodar o PainelRobô num servidor alugado, fora do meu computador. Hoje não é preciso, porque o robô no GitHub já cobre isso.
+Para que serve: o robô fica ligado 24 horas num servidor alugado (VPS), e o dono fala com ele pelo chat do próprio painel, no computador e no celular.
 
-1. Só se o robô no GitHub não der conta ou se o painel precisar ser visto de fora de casa.
+1. Painel, gerente, fila e chat rodando 24 horas, com cópias dos projetos baixadas do GitHub.
+2. Acesso fechado por VPN privada: só o computador e o celular do dono.
+3. Nenhum dado de cliente no servidor.
+4. Isolado dos outros sistemas que já rodam na VPS, num container separado.
+5. **Parada obrigatória antes de subir:** uma página só, em linguagem simples, com:
+   - o que as regras da Anthropic dizem sobre usar a assinatura num servidor ligado 24 horas (com a fonte oficial);
+   - VPS atual isolada ou VPS nova, com o custo de cada uma;
+   - o passo a passo do que o dono precisa fazer.
+   Nada vai para o servidor sem o OK do dono.
 
-**Saída:** não se aplica enquanto não for pedido.
+**Saída:** o painel abre pela VPN no computador e no celular, com o robô trabalhando mesmo com o computador desligado.
 
 #### Detalhes técnicos
-- VPS com o painel acessível só por VPN (por exemplo, Tailscale). Decidido em 17/12/2026: não fazer agora.
+- VPN: Tailscale. Container próprio (Docker), sem portas abertas para a internet.
+- Projetos: clones de leitura dos repositórios; a fila trabalha em `.trabalho/` dentro do container.
+- Chave da assinatura ou de API: decidido na parada obrigatória.
+
+### Fase 8 — App instalável: depois da tela nova e da VPS
+
+Para que serve: abrir o PainelRobô como um aplicativo, com ícone próprio, no computador e no celular.
+
+1. Ícone no computador e no celular, janela própria sem a barra do navegador, nome "PainelRobô" e o logo como ícone.
+2. Já com a tela nova e o chat.
+3. Avisos na tela do celular e do computador quando o robô precisar do dono, terminar algo ou travar.
+4. README explicando como instalar, em linguagem simples.
+
+**Saída:** o dono instala o app pelo navegador, no computador e no celular, e recebe os avisos.
+
+#### Detalhes técnicos
+- PWA (manifest e service worker) apontando para o painel na VPS, pela VPN; avisos por Web Push.
 
 ## 8. Fora do escopo
 
 - Juntar PRs sozinho.
 - Guardar dados reais de clientes ou credenciais no repositório.
 - Substituir a revisão humana em decisões de negócio, jurídicas ou de segurança.
+- Descartado por agora (18/12/2026): Telegram, app de bandeja do Windows e app nativo de celular. O chat fica dentro do próprio painel.
 
 ## 9. Ideias para depois (sem ordem)
 
 - **Robô na nuvem nos outros projetos,** depois que o piloto neste repositório der certo.
 - **Projeto de exemplo já organizado** (plano em fases, CONTROLE.md, PERGUNTAS.md), para quem baixar o PainelRobô ter um modelo.
-- **Acompanhar o painel pelo celular.**
 
 - **Andon:** a mesma falha duas vezes na mesma área para a área e chama a pessoa; indicadores de primeira passada sem retrabalho, tempo de ciclo contra espera e Pareto dos motivos de exceção.
 - **Custo visível:** ler a saída `stream-json` do Claude (linha do tempo, ferramentas, limite de uso); orçamento por tarefa e por dia com avisos em 50%, 80% e 100%.
