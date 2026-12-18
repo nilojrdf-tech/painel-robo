@@ -91,6 +91,11 @@
             "command": "node \"CAMINHO/DO/PainelRobo/ganchos/registrar.mjs\"",
             "timeout": 5,
             "async": true
+          },
+          {
+            "type": "command",
+            "command": "node \"CAMINHO/DO/PainelRobo/ganchos/empurrador.mjs\"",
+            "timeout": 10
           }
         ]
       }

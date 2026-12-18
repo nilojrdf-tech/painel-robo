@@ -1,0 +1,159 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const T = fs.mkdtempSync(path.join(os.tmpdir(), 'empurrador-'));
+const DADOS = path.join(T, 'dados');
+const ARQ = path.join(T, 'projetos.json');
+process.env.PAINEL_PROJETOS = ARQ;
+process.env.EMPURRADOR_DADOS = DADOS;
+const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'empurrador.mjs');
+const E = await import('../empurrador.mjs');
+
+const pa = path.join(T, 'ProjA'), pb = path.join(T, 'ProjB');
+fs.mkdirSync(path.join(pa, '.trabalho', 'x'), { recursive: true });
+fs.mkdirSync(pb, { recursive: true });
+const plano = (itens) => `# Plano\n\n### Fase 1 — Primeira\n${itens.map((i) => `- [ ] ${i}`).join('\n')}\n`;
+const montar = ({ itens = ['Fazer a tela de listagem'], controle = '', pessoas = ['Fulana'], palavras = [] } = {}) => {
+  fs.writeFileSync(path.join(pa, 'PLANO.md'), plano(itens));
+  fs.writeFileSync(path.join(pa, 'CONTROLE.md'), controle);
+  fs.writeFileSync(ARQ, JSON.stringify({
+    projetos: [
+      { nome: 'A', apelido: 'a', pasta: pa, plano: 'PLANO.md', controle: 'CONTROLE.md', empurrador: true },
+      { nome: 'B', apelido: 'b', pasta: pb, plano: 'PLANO.md' },
+    ],
+    empurrador: { pessoas, palavras },
+  }));
+  fs.rmSync(DADOS, { recursive: true, force: true });
+};
+const reg = () => { try { return fs.readFileSync(path.join(DADOS, 'empurroes.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } };
+const ent = (o = {}) => ({ session_id: 'sessao-teste-1', cwd: pa, hook_event_name: 'Stop', ...o });
+const transcript = (texto) => {
+  const f = path.join(T, `t-${Math.random().toString(36).slice(2)}.jsonl`);
+  fs.writeFileSync(f, JSON.stringify({ type: 'user', message: { content: 'oi' } }) + '\n' + JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: texto }] } }) + '\n');
+  return f;
+};
+
+test('projeto sem "empurrador": deixa parar e não registra', () => {
+  montar();
+  assert.equal(E.decidir(ent({ cwd: pb })).empurrar, false);
+  assert.equal(E.decidir(ent({ cwd: path.join(T, 'outro') })).empurrar, false);
+  assert.equal(reg().length, 0);
+});
+
+test('item simples: bloqueia com o item; pasta .trabalho conta e maiúsculas não importam', () => {
+  montar();
+  const r = E.decidir(ent({ cwd: path.join(pa, '.trabalho', 'x').toUpperCase() }));
+  assert.equal(r.empurrar, true);
+  assert.match(r.reason, /^Continue com o próximo item: Fazer a tela de listagem\./);
+  const l = reg();
+  assert.equal(l.length, 1);
+  assert.equal(l[0].decisao, 'empurrou');
+  assert.equal(l[0].sessao, 'sessao-t');
+  assert.equal(l[0].projeto, 'a');
+});
+
+test('palavra sensível e nome configurado pulam para o próximo', () => {
+  montar({ itens: ['Pagar a assinatura do servidor', 'Ligar para Fulana sobre a tela', 'Escrever a ajuda da tela'] });
+  const r = E.decidir(ent());
+  assert.equal(r.empurrar, true);
+  assert.match(r.reason, /Escrever a ajuda da tela/);
+});
+
+test('só itens que dependem do dono: deixa parar', () => {
+  montar({ itens: ['Trocar a senha do banco', 'Subir em produção', 'Combinar com Fulana'], palavras: [] });
+  assert.equal(E.decidir(ent()).empurrar, false);
+  assert.equal(reg()[0].motivo, 'o que resta depende do dono');
+});
+
+test('lista configurável de palavras', () => {
+  montar({ itens: ['Revisar o contrato'], palavras: ['contrato'] });
+  assert.equal(E.decidir(ent()).empurrar, false);
+});
+
+test('fila vazia e item já em "Trabalhando agora": deixa parar', () => {
+  montar({ itens: [] });
+  assert.equal(E.decidir(ent()).empurrar, false);
+  assert.equal(reg()[0].motivo, 'a fila acabou');
+  montar({ itens: ['Fazer a tela de listagem'], controle: '## Trabalhando agora\n- Fazer a tela de listagem (sessão 2)\n' });
+  assert.equal(E.decidir(ent()).empurrar, false);
+});
+
+test('trabalho do dia do gerente vem antes do plano e "na fila" é ignorado', () => {
+  montar();
+  const r = E.escolherItem({ tarefasDia: [{ titulo: 'Velha', estado: 'na fila' }, { titulo: 'Nova do gerente', item: 'x' }], plano: plano(['Do plano']) }, { pessoas: [], palavras: [] });
+  assert.equal(r.item, 'Nova do gerente');
+});
+
+test('última mensagem com pergunta: deixa parar', () => {
+  montar();
+  const r = E.decidir(ent({ transcript_path: transcript('Terminei.\n\nQuer que eu siga com a opção A ou B?') }));
+  assert.equal(r.empurrar, false);
+  assert.match(reg()[0].motivo, /esperando resposta/);
+  assert.equal(E.decidir(ent({ transcript_path: transcript('Pronto. Tudo feito.') })).empurrar, true);
+});
+
+test('anti-laço: 3 iguais seguidos, depois limite', () => {
+  montar();
+  for (let i = 0; i < 3; i++) assert.equal(E.decidir(ent()).empurrar, true);
+  assert.equal(E.decidir(ent()).empurrar, false);
+  assert.equal(reg().at(-1).motivo, 'limite');
+});
+
+test('anti-laço: 8 no total com itens diferentes', () => {
+  montar({ itens: Array.from({ length: 12 }, (_, i) => `Tarefa numero ${i}`) });
+  const marcar = (n) => fs.writeFileSync(path.join(pa, 'CONTROLE.md'), `## Trabalhando agora\n${Array.from({ length: n }, (_, i) => `- Tarefa numero ${i}`).join('\n')}\n`);
+  for (let i = 0; i < 8; i++) { marcar(i); assert.equal(E.decidir(ent()).empurrar, true, `empurrão ${i + 1}`); }
+  marcar(8);
+  assert.equal(E.decidir(ent()).empurrar, false);
+  assert.equal(reg().at(-1).motivo, 'limite');
+});
+
+test('intervalo de mais de 30 minutos zera a contagem', () => {
+  montar();
+  const t0 = Date.now();
+  for (let i = 0; i < 3; i++) assert.equal(E.decidir(ent(), { agora: t0 + i * 1000 }).empurrar, true);
+  assert.equal(E.decidir(ent(), { agora: t0 + 5000 }).empurrar, false);
+  assert.equal(E.decidir(ent(), { agora: t0 + 31 * 60 * 1000 }).empurrar, true);
+});
+
+test('registro: uma linha por decisão, item cortado e sem conteúdo do transcript', () => {
+  montar({ itens: ['Z'.repeat(300)] });
+  E.decidir(ent({ transcript_path: transcript('SEGREDO-NO-TRANSCRIPT') }));
+  const l = reg();
+  assert.equal(l.length, 1);
+  assert.equal(l[0].item.length, 120);
+  assert.ok(!JSON.stringify(l).includes('SEGREDO'));
+  assert.deepEqual(Object.keys(l[0]).sort(), ['decisao', 'item', 'motivo', 'projeto', 'quando', 'sessao']);
+});
+
+const rodar = (entrada) => spawnSync(process.execPath, [SCRIPT], { input: entrada, encoding: 'utf8', env: { ...process.env } });
+
+test('processo: bloqueia imprimindo o JSON e sai 0', () => {
+  montar();
+  const r = rodar(JSON.stringify(ent({ session_id: 'proc1' })));
+  assert.equal(r.status, 0);
+  const j = JSON.parse(r.stdout);
+  assert.equal(j.decision, 'block');
+  assert.match(j.reason, /Continue com o próximo item/);
+});
+
+test('processo: stdin inválido ou vazio sai 0 sem imprimir', () => {
+  montar();
+  for (const entrada of ['{ quebrado', '', 'null']) {
+    const r = rodar(entrada);
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '');
+  }
+});
+
+test('processo: projeto desligado sai 0 sem imprimir', () => {
+  montar();
+  const r = rodar(JSON.stringify(ent({ cwd: pb })));
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+});

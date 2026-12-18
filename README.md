@@ -113,6 +113,22 @@ Outros lugares, por variável de ambiente: `PAINEL_PROJETOS`, `PAINEL_PORTA`, `P
 Só uma das partes: `npm run painel` ou `npm run robo`. Portas: `PAINEL_PORTA` (padrão 8766) e `ROBO_PORTA`
 (padrão 8770), ou o bloco `"painel": { "porta": … }` do `projetos.json`.
 
+## Empurrador
+
+Quando uma sessão do Claude Code tenta parar, o empurrador olha a fila do projeto (plano, `CONTROLE.md` e o trabalho do dia do gerente). Se achar um item que não depende de você, ele não deixa parar e diz: "Continue com o próximo item: …". Assim você não precisa ficar mandando a sessão continuar.
+
+**Quando deixa parar:** a fila acabou; o que sobrou depende de você (dinheiro, servidor ou produção, dado real de cliente, senhas e chaves, LGPD, apagar coisas, ou uma pessoa/palavra da sua lista); a última mensagem da sessão termina com uma pergunta para você; ou a sessão já foi empurrada vezes demais (no máximo 3 vezes seguidas no mesmo item e 8 no total; depois de 30 minutos parada, a conta zera).
+
+**Como ligar:** ele vem junto com o botão dos ganchos (seção "Sessões do Claude"), que instala o gancho de parada. Em cada projeto, ponha `"empurrador": true` no `local/projetos.json`; sem isso ele nunca empurra. A lista de pessoas e palavras que contam como "depende de você" fica no topo do mesmo arquivo:
+
+```json
+{ "empurrador": { "pessoas": ["Nome"], "palavras": ["contrato"] }, "projetos": [ … ] }
+```
+
+**Registros:** cada decisão vira uma linha em `local/empurrador/empurroes.jsonl` (hora, projeto, 8 primeiros caracteres da sessão, empurrou ou deixou, motivo e o item). Nunca grava o conteúdo da conversa. A contagem de cada sessão fica em `local/empurrador/sessoes/`. Tudo fora do git.
+
+**Como desligar:** troque para `"empurrador": false` (ou tire a linha) no projeto, ou use "Desligar" no botão dos ganchos. Se der qualquer erro, o empurrador deixa a sessão parar normalmente.
+
 ## Usar
 
 ### O painel
