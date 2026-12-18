@@ -1,5 +1,5 @@
 ' Windows: liga o painel e o robô em segundo plano, sem janela.
-' Para ligar junto com o Windows: atalho para este arquivo na pasta shell:startup (ver README).
+' Para ligar junto com o Windows: ferramentas\inicio-windows.ps1 (tarefa agendada; ver README e docs/COMECAR.md).
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set sh = CreateObject("WScript.Shell")
 pasta = fso.GetParentFolderName(WScript.ScriptFullName)
