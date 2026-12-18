@@ -36,7 +36,7 @@ npm test                          # tudo tem que passar
 npm start                         # liga o painel e a fila de tarefas
 ```
 
-Abra **http://127.0.0.1:8765** (painel) e **http://127.0.0.1:8770** (fila de tarefas). Os dois só escutam
+Abra **http://127.0.0.1:8766** (painel) e **http://127.0.0.1:8770** (fila de tarefas). Os dois só escutam
 no próprio computador. A fila de tarefas **começa pausada**: nada roda até você clicar em **Ativar**.
 
 > No `npm test`, um teste aparece como **pulado** ("gitleaks baixado no projeto acha segredo") até você rodar
@@ -104,7 +104,7 @@ Outros lugares, por variável de ambiente: `PAINEL_PROJETOS`, `PAINEL_PORTA`, `P
 | **Mac** | `sh iniciar.sh` | Ajustes do Sistema → Geral → Itens de Início, ou um LaunchAgent que rode `iniciar.sh` |
 | **Linux** | `sh iniciar.sh` | `crontab -e` e a linha `@reboot sh /caminho/do/PainelRobo/iniciar.sh` |
 
-Só uma das partes: `npm run painel` ou `npm run robo`. Portas: `PAINEL_PORTA` (padrão 8765) e `ROBO_PORTA`
+Só uma das partes: `npm run painel` ou `npm run robo`. Portas: `PAINEL_PORTA` (padrão 8766) e `ROBO_PORTA`
 (padrão 8770), ou o bloco `"painel": { "porta": … }` do `projetos.json`.
 
 ## Usar

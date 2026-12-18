@@ -1,5 +1,5 @@
 // Liga o painel e o robô juntos (Windows, Mac e Linux): node iniciar.mjs
-// Portas: PAINEL_PORTA (padrão 8765) e ROBO_PORTA (padrão: "porta" do local/robo/config.json, senão 8770).
+// Portas: PAINEL_PORTA (padrão 8766) e ROBO_PORTA (padrão: "porta" do local/robo/config.json, senão 8770).
 // Cada um sai sozinho se a porta já estiver ocupada (já está ligado). Ctrl+C desliga os dois.
 import { spawn } from "node:child_process";
 import path from "node:path";

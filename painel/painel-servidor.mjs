@@ -17,7 +17,7 @@
  *   "/marca/<arquivo>"              a marca do kit e as fontes (só painel/marca/*.svg e fontes/*.woff2).
  *   "/implantacao"                  atalho: leva aos gráficos do primeiro projeto que tem página bonita.
  *
- *   $env:PAINEL_PORTA=8777; node painel/painel-servidor.mjs     (sem PAINEL_PORTA, a porta é 8765)
+ *   $env:PAINEL_PORTA=8777; node painel/painel-servidor.mjs     (sem PAINEL_PORTA, a porta é 8766)
  *
  * Segurança: só escuta em 127.0.0.1, confere o cabeçalho Host (403 se for outro), só aceita GET nas
  * rotas acima (o resto: 404), CSP com nonce em todo script, sem biblioteca nova (Node 18+). Endereço,
@@ -36,9 +36,9 @@ import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './pr
 import { arquivoMarca } from './marca/tema.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
-// Porta: PAINEL_PORTA; senão "painel.porta" do projetos.json; senão 8765.
+// Porta: PAINEL_PORTA; senão "painel.porta" do projetos.json; senão 8766.
 const portaDoJson = () => { try { return Number(JSON.parse(readFileSync(ARQ_PROJETOS, 'utf8').replace(/^\uFEFF/, '')).painel?.porta) || 0 } catch { return 0 } }
-const PORTA = Number(process.env.PAINEL_PORTA) || portaDoJson() || 8765
+const PORTA = Number(process.env.PAINEL_PORTA) || portaDoJson() || 8766
 const ORIGEM = `http://127.0.0.1:${PORTA}`
 const FETCH_MS = 5 * 60_000
 const hostOk = (h) => h === `127.0.0.1:${PORTA}` || h === `localhost:${PORTA}`
