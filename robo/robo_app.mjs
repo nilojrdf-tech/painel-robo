@@ -123,6 +123,11 @@ setInterval(() => checar("intervalo"), CONFIG.intervaloSegundos * 1000);
    (GERENTE_HORA), nos projetos com "gerente": true. Um projeto por vez, num processo à parte; respeita a
    pausa (PAUSAR) e o modo somente tela. Sem a pasta painel/ ao lado (ex.: testes), fica desligado. */
 let gerenteRodando = false;
+let G = null, PJ = null; // módulos do gerente e dos projetos (carregados se a pasta painel/ existir)
+async function carregarGerente() {
+  if (G || !fs.existsSync(ARQ_GERENTE)) return;
+  try { G = await import(pathToFileURL(ARQ_GERENTE).href); PJ = await import(pathToFileURL(path.join(path.dirname(ARQ_GERENTE), "projetos.mjs")).href); } catch (e) { console.error("gerente:", e.message); }
+}
 const ARQ_GERENTE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "painel", "gerente_rodada.mjs");
 async function agendaGerente() {
   if (gerenteRodando || CONFIG.somenteTela || CONFIG.gerente === false || !roboAtivo() || !fs.existsSync(ARQ_GERENTE)) return;
@@ -143,6 +148,38 @@ async function agendaGerente() {
 }
 setInterval(agendaGerente, 60 * 1000);
 setTimeout(agendaGerente, 20 * 1000);
+carregarGerente();
+
+/* Projetos do gerente e as pastas da fila de cada um (pastas .trabalho do projeto, como "Projeto/pasta"). */
+const normal = (s) => String(s || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+function pastasDoProjeto(pj) {
+  const nomes = Object.entries(CONFIG.projetos || {}).filter(([, p]) => normal(p.trabalho).startsWith(normal(pj.pasta) + "/")).map(([n]) => n);
+  return pastasDisponiveis().filter((x) => nomes.includes(x.split("/")[0]));
+}
+function secaoGerente() {
+  if (!G || !PJ) return "";
+  const lista = PJ.lerProjetos().lista.filter((p) => p.gerente);
+  if (!lista.length) return "";
+  const blocos = lista.map((pj) => {
+    const r = G.lerTrabalhoDoDia(pj.apelido);
+    if (!r) return `<h3>${esc(pj.nome)}</h3><p class="mut">O gerente ainda não rodou hoje.</p>`;
+    if (!r.ok) return `<h3>${esc(pj.nome)}</h3><p class="mut">Sem trabalho do dia: ${esc(r.aviso)}</p>`;
+    const pastas = pastasDoProjeto(pj);
+    const itens = r.tarefas.map((x, i) => {
+      const area = (String(x.escopo[0] || "geral").split(/[\\/]/)[0].toLowerCase().replace(/[^a-z0-9_-]/g, "") || "geral").slice(0, 30);
+      const acoes = x.estado ? `<span class="chip ${x.estado === "na fila" ? "ok" : "pen"}">${esc(x.estado)}${x.filaId ? ` (${esc(x.filaId)})` : ""}</span>`
+        : `<form method="post" action="/gerente/fila" class="mem"><input type="hidden" name="token" value="${TOKEN}"><input type="hidden" name="projeto" value="${esc(pj.apelido)}"><input type="hidden" name="indice" value="${i}">
+          <label>Pasta<select name="pasta" required>${pastas.map((p) => `<option>${esc(p)}</option>`).join("")}</select></label>
+          <label>Área<input name="area" required maxlength="30" pattern="[a-z0-9][a-z0-9_\-]{0,29}" value="${esc(area)}"></label>
+          <button class="mini"${pastas.length ? "" : " disabled title=\"Nenhuma pasta de trabalho pronta neste projeto: a sessão de controle prepara uma em .trabalho/\""}>Pôr na fila</button></form>
+          <form method="post" action="/gerente/agora-nao" style="display:inline"><input type="hidden" name="token" value="${TOKEN}"><input type="hidden" name="projeto" value="${esc(pj.apelido)}"><input type="hidden" name="indice" value="${i}"><button class="mini">Agora não</button></form>`;
+      return `<li class="prop"><b>${esc(x.titulo)}</b> <span class="chip">${esc(x.prioridade)}</span><br><small>Por quê: ${esc(x.porque || x.item)} · onde: ${esc(x.escopo.join(", "))}</small><div>${acoes}</div></li>`;
+    }).join("");
+    return `<h3>${esc(pj.nome)} <span class="mut">(rodou às ${esc(new Date(r.quando).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }))})</span></h3><ul>${itens || '<li class="mut">Nenhuma tarefa proposta.</li>'}</ul>`;
+  }).join("");
+  return `<section id="gerente"><h2>Trabalho do dia (gerente) <span class="n">(nada entra na fila sem o seu clique)</span></h2>${blocos}</section>`;
+}
+
 
 /* ======================= tela ======================= */
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -341,6 +378,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12px}code{font:12px "J
 <header><h1>Fila de tarefas</h1><span class="mut" id="recarga"></span><a class="btn" href="/">Atualizar</a></header>
 ${avisoHtml}${controle}
 <section><h2>Agora</h2>${agora}</section>
+${secaoGerente()}
 <section><h2>Fila <span class="n">(${fila.avaliadas.length} tarefas · ${n("feita")} concluídas · ${n("espera_voce")} esperando você · ${n("travada")} travadas)</span>${fila.wip.teto ? ` <span class="chip ${fila.wip.aguardando >= fila.wip.teto ? "blq" : "pen"}" title="Limite de WIP: tarefas [~] esperando você">WIP ${fila.wip.aguardando}/${fila.wip.teto} esperando você</span>` : ""}</h2>
 ${erroFila ? `<p class="erro">Não deu para ler a fila: ${esc(erroFila)}</p>` : `<div style="overflow-x:auto"><table><thead><tr><th>Tarefa</th><th>Área / pasta</th><th>O que é</th><th>Estado e motivo</th><th></th></tr></thead><tbody>${linhas || '<tr><td colspan="5" class="mut">Fila vazia.</td></tr>'}</tbody></table></div>`}
 <details class="tol"><summary>Tolerâncias por prioridade (estourou = [!] com Relatório de Exceção)</summary><table><thead><tr><th>Prioridade</th><th>Tempo máx.</th><th>Arquivos</th><th>Rodadas do vigia</th><th>Turnos</th></tr></thead><tbody>${Object.entries(CONFIG.tolerancias).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v.minutos)} min</td><td>${esc(v.maxArquivos)}</td><td>${esc(v.rodadasVigia)}</td><td>${esc(v.maxTurnos)}</td></tr>`).join("")}</tbody></table><div class="mut">Mude em config.json ("tolerancias"). Uma tarefa pode ter "MaxArquivos: N" na fila.</div></details>
@@ -377,7 +415,7 @@ function tokenOk(recebido) {
 
 /* Comandos da tela. Tudo validado no escalonador; nada do pedido vira caminho ou comando. */
 const ROTAS_POST = ["/ativar", "/pausar", "/tarefa/nova", "/tarefa/estado", "/tarefa/mover", "/tarefa/devolver", "/tarefa/enviar",
-  "/memoria/aprovar", "/memoria/descartar", "/memoria/remover", "/memoria/nova"];
+  "/memoria/aprovar", "/memoria/descartar", "/memoria/remover", "/memoria/nova", "/gerente/fila", "/gerente/agora-nao"];
 function executarComando(rota, p) {
   if (CONFIG.somenteTela) throw new Error("Esta tela está em modo somente tela (config \"somenteTela\"): nenhum comando é aceito.");
   if (rota === "/ativar" || rota === "/pausar") {
@@ -385,6 +423,22 @@ function executarComando(rota, p) {
     if (rota === "/ativar") auto.esperaAte = null; // ativar na mão também cancela a espera
     checar(rota === "/ativar" ? "ativado na tela" : "pausado na tela");
     return null;
+  }
+  if (rota.startsWith("/gerente/")) {
+    if (!G || !PJ) throw new Error("o gerente não está disponível nesta instalação");
+    const pj = PJ.lerProjetos().lista.find((x) => x.gerente && x.apelido === String(p.get("projeto") || ""));
+    if (!pj) throw new Error("projeto sem gerente ligado");
+    const i = Number(p.get("indice"));
+    if (!Number.isInteger(i) || i < 0) throw new Error("proposta inválida");
+    if (rota === "/gerente/agora-nao") { G.marcarProposta(pj.apelido, i, "agora não"); return { ok: true, texto: "Proposta deixada para depois." }; }
+    const t = G.lerTrabalhoDoDia(pj.apelido)?.tarefas?.[i];
+    if (!t || t.estado) throw new Error("proposta não encontrada ou já usada; atualize a tela");
+    const pasta = String(p.get("pasta") || "");
+    if (!pastasDoProjeto(pj).includes(pasta)) throw new Error("pasta inválida para este projeto");
+    const novo = adicionarTarefa(FILA_PADRAO, { prioridade: t.prioridade, area: p.get("area"), pasta, descricao: G.descricaoParaFila(t),
+      escopo: t.escopo.join(", "), maxArquivos: String(t.maxArquivos || "") });
+    G.marcarProposta(pj.apelido, i, "na fila", { filaId: novo });
+    return { ok: true, texto: `Proposta virou a tarefa ${novo}.${roboAtivo() ? " O PainelRobô olha a fila em instantes." : " A fila está pausada."}` };
   }
   if (rota.startsWith("/memoria/")) {
     const k = String(p.get("chave") || "");

@@ -560,6 +560,12 @@ function montar({ wt, prs, main, plano, controle, implantacao, robo }) {
       esperando.push({ tipo: 'robô', classe: 'blq', titulo: `${t.id} travou na fila de tarefas`, texto: `Pasta ${t.pasta}. Motivo: ${t.motivo}.`,
         resposta: 'corrija ou ajuste a tarefa; depois troque [!] por [ ] na fila de tarefas' })
   }
+  // Gerente de projeto (de hoje): as perguntas dele e as respostas que ele não pode dar sozinho.
+  const ger = P().gerente ? lerTrabalhoDoDia(P().apelido) : null
+  for (const q of ger?.ok ? ger.perguntas || [] : [])
+    esperando.push({ tipo: 'gerente', classe: 'and', titulo: q.texto, texto: `${q.sugestao ? `Sugestão do gerente: ${q.sugestao.replace(/[.\s]+$/, "")}. ` : ''}${q.mensagem ? `Mensagem pronta para copiar: “${q.mensagem}”` : ''}`, resposta: 'sua decisão' })
+  for (const x of ger?.ok ? (ger.respostas || []).filter((x) => !x.simples) : [])
+    esperando.push({ tipo: 'gerente', classe: 'and', titulo: x.pergunta, texto: `Sugestão do gerente: ${x.resposta.replace(/[.\s]+$/, "")}.${x.porque ? ` ${x.porque}` : ''}`, resposta: 'sua decisão' })
 
   /* 2. alertas */
   if (prs.erro) alertas.push({ grave: true, titulo: 'GitHub indisponível', texto: `O gh falhou (${prs.erro}). PRs, CI e conflitos não aparecem nesta tela; nada antigo é mostrado no lugar.` })
@@ -903,7 +909,7 @@ ${htmlSimples(blocoSessoes(d.atividade, { comProjeto: false }))}
 }
 
 function esperandoSimples(v, aprov, nEsperando, numero, link) {
-  const rot = { 'decisão': 'Decisão', push: 'Enviar', merge: 'Juntar', 'robô': 'Fila de tarefas' }
+  const rot = { 'decisão': 'Decisão', push: 'Enviar', merge: 'Juntar', 'robô': 'Fila de tarefas', gerente: 'Gerente' }
   const titulo = (e) => {
     if (e.tipo === 'push') return 'Trabalho pronto para enviar ao GitHub'
     if (e.tipo === 'merge') return simplificar(e.titulo.replace(/^PR (\d+) pronto para juntar à main$/, 'Entrega $1 pronta para entrar na versão oficial'))
@@ -958,7 +964,7 @@ function html(d, v, geradoEm, opc = {}) {
   opc = { servidor: false, ...opc }
   const Pj = P()
   const base = `/p/${Pj.apelido}`
-  const tipoRot = { 'decisão': 'Decisão', push: 'Enviar', merge: 'Juntar', 'robô': 'Fila de tarefas' }
+  const tipoRot = { 'decisão': 'Decisão', push: 'Enviar', merge: 'Juntar', 'robô': 'Fila de tarefas', gerente: 'Gerente' }
   const link = (u, t = 'abrir no GitHub') => u ? ` <a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : ''
   const aprov = itensAprovacao(d.atividade, { comProjeto: false })
   const nEsperando = aprov.length + v.esperando.length
