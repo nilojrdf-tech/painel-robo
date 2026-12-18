@@ -1,0 +1,165 @@
+// Empurrador: gancho de parada (Stop) do Claude Code.
+// Quando uma sessão de um projeto tenta parar, confere a fila do projeto. Se houver item que NÃO depende
+// do dono, não deixa parar: imprime {"decision":"block","reason":"Continue com o próximo item: ..."}.
+// Regras: só age em projeto com "empurrador": true no local/projetos.json; qualquer erro deixa parar
+// (sai 0, sem imprimir); nunca grava conteúdo do transcript; só lê os projetos.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { lerProjetos, ARQ_PROJETOS } from '../painel/projetos.mjs';
+import { resumoGerente } from '../painel/gerente.mjs';
+import { lerFontes, lerTrabalhoDoDia } from '../painel/gerente_rodada.mjs';
+
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const PASTA_DADOS = () => path.resolve(process.env.EMPURRADOR_DADOS || path.join(RAIZ, 'local', 'empurrador'));
+export const LIMITE_MESMO = 3;
+export const LIMITE_TOTAL = 8;
+export const INTERVALO_MS = 30 * 60 * 1000;
+const LER_FIM = 200 * 1024;
+
+const sem = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// O que depende do dono (texto sem acento, minúsculo).
+const SENSIVEL = [
+  /\b(dinheiro|pagament|pagar|compra|comprar|assinatura|cobranca|cartao)/,
+  /\b(servidor|producao|deploy|subida|easypanel|vps)/,
+  /\bdados? reais?\b|\bcliente real\b|\bdados? de clientes?\b/,
+  /\b(senha|chave|segredo|token)/, /\.env\b/, /\blgpd\b/,
+  /\b(apagar|excluir|deletar)/,
+];
+
+/** Lista configurável em local/projetos.json: { "empurrador": { "pessoas": [], "palavras": [] } }. */
+export function lerListas(arq = ARQ_PROJETOS) {
+  try {
+    const j = JSON.parse(fs.readFileSync(arq, 'utf8').replace(/^\uFEFF/, ''));
+    const e = j && typeof j.empurrador === 'object' && j.empurrador ? j.empurrador : {};
+    const l = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim()).map((x) => sem(x.trim())) : []);
+    return { pessoas: l(e.pessoas), palavras: l(e.palavras) };
+  } catch { return { pessoas: [], palavras: [] }; }
+}
+
+export function dependeDoDono(texto, listas = { pessoas: [], palavras: [] }) {
+  const t = sem(texto);
+  if (SENSIVEL.some((r) => r.test(t))) return true;
+  if (listas.palavras.some((p) => t.includes(p))) return true;
+  return listas.pessoas.some((p) => new RegExp(`(^|[^a-z0-9])${esc(p)}($|[^a-z0-9])`).test(t));
+}
+
+const norm = (p) => path.win32.normalize(String(p)).replace(/[\\/]+$/, '').toLowerCase();
+
+/** O projeto cuja pasta contém o cwd (inclui <pasta>/.trabalho/...). */
+export function acharProjeto(cwd, lista) {
+  if (typeof cwd !== 'string' || !cwd) return null;
+  const c = norm(cwd);
+  let melhor = null;
+  for (const p of lista) {
+    const r = norm(p.pasta);
+    if ((c === r || c.startsWith(r + '\\')) && (!melhor || r.length > norm(melhor.pasta).length)) melhor = p;
+  }
+  return melhor;
+}
+
+/** Próximo item que não depende do dono. { item } | { motivo: 'fila vazia' | 'so dono' }. */
+export function escolherItem({ tarefasDia = [], plano = '', controle = '' }, listas) {
+  const r = resumoGerente({ plano, controle });
+  const emAndamento = r.trabalhando.map((t) => sem(t));
+  const jaFazendo = (txt) => { const k = sem(txt).slice(0, 40); return !!k && emAndamento.some((t) => t.includes(k)); };
+  const candidatos = [];
+  for (const t of tarefasDia) {
+    if (t && !t.estado && (t.titulo || t.item)) candidatos.push({ texto: String(t.titulo || t.item), completo: `${t.titulo || ''} ${t.item || ''}` });
+  }
+  for (const p of r.pendentes) if (!p.depende) candidatos.push({ texto: p.texto, completo: p.texto });
+  if (!candidatos.length) return { motivo: 'fila vazia' };
+  for (const c of candidatos) {
+    if (dependeDoDono(c.completo, listas) || jaFazendo(c.texto)) continue;
+    return { item: c.texto.replace(/\s+/g, ' ').trim() };
+  }
+  return { motivo: 'so dono' };
+}
+
+/** Última mensagem do assistente termina com pergunta? Lê só o fim do transcript. */
+export function terminaComPergunta(arq) {
+  try {
+    if (!arq) return false;
+    const fd = fs.openSync(arq, 'r');
+    let texto;
+    try {
+      const tam = fs.fstatSync(fd).size;
+      const n = Math.min(tam, LER_FIM);
+      const buf = Buffer.alloc(n);
+      fs.readSync(fd, buf, 0, n, tam - n);
+      texto = buf.toString('utf8');
+    } finally { fs.closeSync(fd); }
+    const linhas = texto.split('\n');
+    for (let i = linhas.length - 1; i >= 0; i--) {
+      let e; try { e = JSON.parse(linhas[i]); } catch { continue; }
+      if (e?.type !== 'assistant') continue;
+      const c = e.message?.content;
+      const partes = typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((b) => b?.type === 'text').map((b) => b.text) : [];
+      const t = partes.join('\n').trim();
+      if (!t) continue;
+      const ultimo = t.split(/\n\s*\n/).pop();
+      return ultimo.includes('?');
+    }
+  } catch { /* deixa parar não é por pergunta */ }
+  return false;
+}
+
+/** Anti-laço. Devolve { ok, estado }: ok=false quando estourou. Não grava. */
+export function contarEmpurrao(estado, item, agora = Date.now()) {
+  let e = estado && typeof estado === 'object' ? { ...estado } : {};
+  if (!e.ultimo || agora - e.ultimo > INTERVALO_MS) e = { total: 0, mesmo: 0, item: null };
+  const mesmo = e.item === item ? (e.mesmo || 0) + 1 : 1;
+  const total = (e.total || 0) + 1;
+  if (mesmo > LIMITE_MESMO || total > LIMITE_TOTAL) return { ok: false, estado: e };
+  return { ok: true, estado: { ultimo: agora, total, mesmo, item } };
+}
+
+export const textoEmpurrao = (item) =>
+  `Continue com o próximo item: ${item}. (Empurrador do PainelRobô: só pare quando a fila acabar, quando o próximo item depender do dono, ou se travar de verdade — nesse caso escreva a pergunta em local/PERGUNTAS.md com a sua sugestão e siga para o item seguinte.)`;
+
+function registro(linha, pasta) {
+  try {
+    fs.mkdirSync(pasta, { recursive: true });
+    fs.appendFileSync(path.join(pasta, 'empurroes.jsonl'), JSON.stringify(linha) + '\n');
+  } catch { /* nunca falha */ }
+}
+
+/** Decide. Devolve { empurrar: boolean, reason?: string }. Grava registro e estado. */
+export function decidir(entrada, { agora = Date.now(), pasta = PASTA_DADOS(), arqProjetos = ARQ_PROJETOS } = {}) {
+  let projeto = null, sessao = '', item = '';
+  const fim = (empurrar, motivo, extra = {}) => {
+    if (projeto) registro({ quando: new Date(agora).toISOString(), projeto: projeto.apelido, sessao: sessao.slice(0, 8), decisao: empurrar ? 'empurrou' : 'deixou', motivo, item: item.slice(0, 120) }, pasta);
+    return { empurrar, ...extra };
+  };
+  try {
+    sessao = String(entrada?.session_id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80);
+    projeto = acharProjeto(entrada?.cwd, lerProjetos().lista);
+    if (!projeto) return { empurrar: false };
+    if (!projeto.empurrador) { projeto = null; return { empurrar: false }; }
+    const arqEstado = sessao ? path.join(pasta, 'sessoes', `${sessao}.json`) : null;
+    const lerEstado = () => { try { return JSON.parse(fs.readFileSync(arqEstado, 'utf8')); } catch { return null; } };
+    const zerar = () => { if (arqEstado) { try { fs.unlinkSync(arqEstado); } catch { /* ok */ } } };
+    if (terminaComPergunta(entrada?.transcript_path)) { zerar(); return fim(false, 'a sessão está esperando resposta'); }
+    const fontes = lerFontes(projeto);
+    const dia = projeto.gerente ? lerTrabalhoDoDia(projeto.apelido) : null;
+    const r = escolherItem({ tarefasDia: dia?.tarefas || [], plano: fontes.plano, controle: fontes.controle }, lerListas(arqProjetos));
+    if (!r.item) { zerar(); return fim(false, r.motivo === 'so dono' ? 'o que resta depende do dono' : 'a fila acabou'); }
+    item = r.item;
+    if (!arqEstado) return fim(false, 'sem identificador de sessão');
+    const c = contarEmpurrao(lerEstado(), item, agora);
+    if (!c.ok) return fim(false, 'limite');
+    fs.mkdirSync(path.dirname(arqEstado), { recursive: true });
+    fs.writeFileSync(arqEstado, JSON.stringify(c.estado));
+    return fim(true, 'há item na fila que não depende do dono', { reason: textoEmpurrao(item) });
+  } catch { return { empurrar: false }; }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const r = decidir(JSON.parse(fs.readFileSync(0, 'utf8')));
+    if (r.empurrar) process.stdout.write(JSON.stringify({ decision: 'block', reason: r.reason }));
+  } catch { /* deixa parar */ }
+  process.exitCode = 0;
+}

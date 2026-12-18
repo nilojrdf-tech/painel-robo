@@ -86,6 +86,8 @@ export function lerProjetos() {
       buscarNovidades: p.buscarNovidades !== false,
       // true: o gerente de projeto (painel/gerente_rodada.mjs) propõe o trabalho do dia. Padrão: desligado.
       gerente: p.gerente === true,
+      // true: o empurrador (ganchos/empurrador.mjs) não deixa a sessão parar enquanto houver item na fila. Padrão: desligado.
+      empurrador: p.empurrador === true,
     })
   }
   return { lista, recusados }

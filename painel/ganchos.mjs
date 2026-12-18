@@ -5,7 +5,7 @@
  *
  * Cuidados:
  * - Antes de mudar, guarda uma cópia do settings.json do Claude Code em local/ganchos/ (com data e hora).
- * - Ligar só ACRESCENTA as entradas que chamam ganchos/registrar.mjs desta pasta; nada do resto muda.
+ * - Ligar só ACRESCENTA os comandos que faltam (ganchos/registrar.mjs e ganchos/empurrador.mjs desta pasta; presença por evento + comando); nada do resto muda.
  * - Desligar volta exatamente como era antes: se o arquivo não mudou desde que o painel ligou, devolve a
  *   cópia byte a byte (ou apaga o arquivo, se ele não existia); se mudou, tira só as entradas do PainelRobô.
  * - settings.json com JSON inválido: recusa e não mexe.
@@ -20,14 +20,18 @@ const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const ARQ_SETTINGS = resolve(process.env.CLAUDE_SETTINGS || join(homedir(), '.claude', 'settings.json'))
 export const PASTA_COPIAS = resolve(process.env.PAINEL_GANCHOS_DADOS || join(RAIZ, 'local', 'ganchos'))
 const ARQ_ESTADO = () => join(PASTA_COPIAS, 'estado.json')
-const REGISTRAR = join(RAIZ, 'ganchos', 'registrar.mjs').replace(/\\/g, '/')
+const PASTA_GANCHOS = join(RAIZ, 'ganchos').replace(/\\/g, '/')
+const NOSSOS = ['registrar.mjs', 'empurrador.mjs'].map((n) => `${PASTA_GANCHOS}/${n}`)
 const hash = (s) => createHash('sha256').update(s).digest('hex')
-const ehNosso = (h) => typeof h?.command === 'string' && h.command.replace(/\\/g, '/').includes(REGISTRAR)
+const cmd = (h) => (typeof h?.command === 'string' ? h.command.replace(/\\/g, '/') : '')
+const ehNosso = (h) => NOSSOS.some((n) => cmd(h).includes(n))
+/** O comando (registrar ou empurrador) já está neste evento? Presença é por evento + comando. */
+const temComando = (grupos, h) => (grupos || []).some((g) => (g.hooks || []).some((x) => cmd(x) === cmd(h)))
 
 /** O bloco "hooks" do PainelRobô, com o caminho desta pasta. */
 export function blocoGanchos() {
   const ex = readFileSync(join(RAIZ, 'ganchos', 'config-usuario.exemplo.json'), 'utf8')
-  return JSON.parse(ex.split('CAMINHO/DO/PainelRobo/ganchos/registrar.mjs').join(REGISTRAR)).hooks
+  return JSON.parse(ex.split('CAMINHO/DO/PainelRobo/ganchos').join(PASTA_GANCHOS)).hooks
 }
 
 function lerSettings() {
@@ -46,13 +50,13 @@ function gravar(texto) {
   renameSync(tmp, ARQ_SETTINGS)
 }
 
-/** Estado: { ligados, parcial, erro, settings }. Ligados = todos os eventos do bloco têm a entrada do PainelRobô. */
+/** Estado: { ligados, parcial, erro, settings }. Ligados = todos os pares (evento, comando) do bloco estão presentes. */
 export function estadoGanchos() {
   try {
     const { json } = lerSettings()
-    const eventos = Object.keys(blocoGanchos())
-    const com = eventos.filter((ev) => (json.hooks?.[ev] || []).some((g) => (g.hooks || []).some(ehNosso)))
-    return { ligados: com.length === eventos.length, parcial: com.length > 0 && com.length < eventos.length, settings: ARQ_SETTINGS }
+    const pares = Object.entries(blocoGanchos()).flatMap(([ev, grupos]) => grupos.flatMap((g) => g.hooks.map((h) => temComando(json.hooks?.[ev], h))))
+    const com = pares.filter(Boolean).length
+    return { ligados: com === pares.length, parcial: com > 0 && com < pares.length, settings: ARQ_SETTINGS }
   } catch (e) { return { ligados: false, parcial: false, erro: e.message, settings: ARQ_SETTINGS } }
 }
 
@@ -71,8 +75,8 @@ export function ligarGanchos({ agora = new Date() } = {}) {
   novo.hooks = novo.hooks && typeof novo.hooks === 'object' ? novo.hooks : {}
   for (const [ev, grupos] of Object.entries(blocoGanchos())) {
     const atual = Array.isArray(novo.hooks[ev]) ? novo.hooks[ev] : []
-    if (atual.some((g) => (g.hooks || []).some(ehNosso))) continue
-    novo.hooks[ev] = [...atual, ...grupos]
+    const novos = grupos.map((g) => ({ ...g, hooks: g.hooks.filter((h) => !temComando(atual, h)) })).filter((g) => g.hooks.length)
+    if (novos.length) novo.hooks[ev] = [...atual, ...novos]
   }
   const texto = JSON.stringify(novo, null, 2) + '\n'
   gravar(texto)
