@@ -68,11 +68,11 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 
 | Versão | O que entra | Situação |
 |---|---|---|
-| **v1: unificação** | Robô, painel e ganchos num projeto só, genérico, com exemplos, verificador, README e teste do zero (alguém de fora consegue instalar só pelo README) | em andamento: unificado, em uso, robô dentro dos projetos, controle por projeto, verificador sem Docker e início automático no Windows prontos; falta o teste do zero pelo README |
+| **v1: unificação** | Robô, painel e ganchos num projeto só, genérico, com exemplos, verificador, README e teste do zero (alguém de fora consegue instalar só pelo README) | em andamento: unificado, em uso, robô dentro dos projetos, controle por projeto, verificador sem Docker e início automático no Windows prontos; teste do zero pelo README feito em 17/12/2026 num Windows limpo (instalou, testes ok, painel abriu); falta só confirmar a porta do painel no README |
 | **v1.5: robô gerente de projeto** | Lê o plano de cada projeto, propõe o plano do dia e mostra no painel; a pessoa aprova antes de qualquer tarefa entrar na fila | desenho aprovado em 17/12/2026; construção não começou |
-| **v2: robô na nuvem** | Tarefas disparadas por issue com etiqueta nas GitHub Actions (`claude-code-action`), com a branch principal protegida, aprovação pelo celular e modelo escolhido pela etiqueta | planejado |
+| **v2: robô na nuvem** | Tarefas disparadas por issue com etiqueta nas GitHub Actions (`claude-code-action`), com a branch principal protegida, aprovação pelo celular e modelo escolhido pela etiqueta | em construção (ver a Fase 2 abaixo): decisões aprovadas em 17/12/2026 e arquivo `robo-nuvem.yml` escrito; falta o dono ligar (app, segredo, etiquetas e proteção da main) e o teste com uma issue |
 | **v3: escopo no CI** | Check que reprova o PR se ele alterar arquivos fora do escopo declarado na issue; o robô local passa a criar as issues a partir da fila | planejado |
-| **v4: servidor próprio** | Opcional: rodar em VPS, com o painel acessível só por VPN (por exemplo, Tailscale) | só se precisar |
+| **v4: servidor próprio** | Opcional: rodar em VPS, com o painel acessível só por VPN (por exemplo, Tailscale) | só se precisar (decidido em 17/12/2026: o GitHub Actions cobre a nuvem; VPS só se o robô precisar rodar além do limite do Actions ou o painel precisar ser visto de fora) |
 | **Botão de tema** | Escolha de tema no painel: claro, escuro ou automático (ver a Fase 1 abaixo) | planejado; vem antes do front moderno |
 | **v5: front moderno (última etapa)** | O motor vira uma API local que só lê; tela nova e moderna, aprovada em desenho antes de construir; abre em menos de 2 segundos | desenho das telas aprovado em 17/12/2026; falta a API (etapa 2) e construir |
 
@@ -87,6 +87,25 @@ Hoje o painel já tem tema escuro, mas ele só segue o tema do computador. A tar
 5. Usa as cores claras e escuras da identidade (`painel/marca/IDENTIDADE.md`).
 
 **Saída:** funciona nas páginas dos projetos e na de gráficos, em tela larga e no celular; o verificador e os testes passam; prints dos três modos em `local/prints/`.
+
+### Fase 2 — Robô na nuvem (v2): em construção
+
+Decisões aprovadas em 17/12/2026:
+
+1. **Onde:** GitHub Actions (`anthropics/claude-code-action@v1`), sem servidor próprio.
+2. **Quem paga a IA:** a assinatura do dono (segredo `CLAUDE_CODE_OAUTH_TOKEN`, de `claude setup-token`). A chave de API (`ANTHROPIC_API_KEY`, por uso) fica como alternativa se o limite apertar.
+3. **Piloto:** só neste repositório (público, sem dados de clientes). Outros projetos depois que o piloto der certo.
+4. **Quem liga:** uma issue recebe a etiqueta `robo` (Sonnet) ou `robo-opus` (Opus). Só quem tem escrita no repositório consegue.
+5. **Main protegida:** tudo entra por PR com o check `verificar` verde, inclusive o trabalho das sessões de controle.
+
+Passos:
+
+1. Arquivo `.github/workflows/robo-nuvem.yml`: uma tarefa por vez, 30 minutos, 40 turnos, ferramentas listadas, branch `robo/issue-N`, testes e verificador antes do PR. **Feito.**
+2. README: seção "Robô na nuvem", com o passo a passo de ligar e os cuidados. **Feito.**
+3. O dono liga: `/install-github-app`, segredo `CLAUDE_CODE_OAUTH_TOKEN`, etiquetas `robo` e `robo-opus` e proteção da `main`.
+4. Teste: uma issue simples ("acrescentar uma linha no README"), etiqueta `robo`, conferir que abre um PR e que o `verificar` roda nele.
+
+**Saída:** um PR aberto pelo robô na nuvem, com os testes e o verificador verdes, revisado e juntado pelo dono.
 
 ## 8. Fora do escopo
 

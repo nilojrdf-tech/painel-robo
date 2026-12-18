@@ -50,6 +50,9 @@ npm test
 O `preparar` cria a pasta **`local/`** (fora do git), com cópias dos exemplos, e liga o verificador antes de
 cada commit. Ele nunca sobrescreve o que já existe.
 
+No `npm test`, um teste aparece como **pulado** ("gitleaks baixado no projeto acha segredo") até você rodar
+`npm run baixar-gitleaks` (veja "Verificador sem Docker"). Os outros precisam passar todos.
+
 ## Configurar
 
 Tudo o que é seu fica em `local/` e **nunca vai para o repositório**:
@@ -152,6 +155,29 @@ Campos do `config.json` do robô: veja `robo/config.mjs` (todos têm padrão). O
 `porta`, `tolerancias` (por prioridade: `minutos`, `maxArquivos`, `rodadasVigia`, `maxTurnos`),
 `maxAguardandoHumano` (limite de tarefas esperando revisão), `exigencias`, `instrucoesProjeto`,
 `permitirEnvio`, `somenteTela` (só mostra, não executa nada) e `detectarMergeMinutos`.
+
+### Robô na nuvem (GitHub Actions) — em construção
+
+Além do robô local, uma tarefa pode rodar **no próprio GitHub**, sem o seu computador ligado: você abre uma
+issue, põe a etiqueta `robo` (Sonnet) ou `robo-opus` (Opus), e um Claude faz a tarefa numa branch
+`robo/issue-N` e abre um PR para você revisar. O arquivo é `.github/workflows/robo-nuvem.yml`
+(`anthropics/claude-code-action@v1`).
+
+Para ligar (uma vez, pelo dono do repositório):
+
+1. No Claude Code, dentro do repositório: `/install-github-app` (instala o app do Claude no repositório).
+2. No terminal: `claude setup-token`. Guarde o resultado como segredo do repositório
+   (Settings → Secrets and variables → Actions) com o nome `CLAUDE_CODE_OAUTH_TOKEN`. Ele usa a **sua
+   assinatura** do Claude. Se preferir cobrança por uso, crie `ANTHROPIC_API_KEY` e troque a linha de
+   autenticação do arquivo. **Nunca** ponha o token num arquivo, numa issue ou num chat.
+3. Crie as etiquetas `robo` e `robo-opus` em Issues.
+4. Proteja a `main`: PR obrigatório e o check `verificar` verde antes de juntar.
+
+Travas: uma tarefa por vez, 30 minutos no máximo, 40 turnos, só as ferramentas listadas no arquivo (testes,
+verificador, git na branch `robo/...` e abrir o PR), nunca envio para a `main`. **Cuidado:** o texto da issue
+vira instrução para o Claude. Só quem tem permissão de escrita no repositório consegue ligar o robô, e o
+GitHub não entrega o segredo a PRs de forks; mesmo assim, nunca escreva dados de clientes numa issue de
+repositório público.
 
 ## Desenvolver e enviar com segurança
 
