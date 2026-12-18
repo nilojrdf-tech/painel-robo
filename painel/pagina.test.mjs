@@ -68,7 +68,8 @@ test('projeto sem tarefas no robô: a seção some e a numeração se ajusta', a
   assert.ok(!visao.esperando.some((e) => e.tipo === 'robô'))
   assert.match(html, /3\. Em andamento/)
   assert.match(html, /5\. Fases do plano/)
-  assert.match(html, />Fila de tarefas <span class="chip/)   // o selo do robô na barra de cima continua
+  assert.match(html, /href="\/robo"[^>]*>Fila de tarefas<\/a>/)   // o botão da fila continua na barra de cima (o estado agora está no logo)
+  assert.match(html, /<title>[^<]*PainelRobô<\/title>/)
 })
 
 test('comCache: devolve o mesmo resultado, uma busca só, e invalidarCache força ler de novo', async () => {

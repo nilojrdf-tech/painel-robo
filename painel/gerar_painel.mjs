@@ -41,6 +41,7 @@ import { comAuto, blocoPiloto } from './gerente_auto.mjs'
 import { avaliarAviso, tarefaDeOutroDia, chaveAviso, lerResolvidos } from './avisos.mjs'
 import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit, SCRIPT_TEMA, BOTAO_TEMA } from './marca/tema.mjs'
 import { semPrefixo, simplificar, frasePronto, ehAtualizacaoAutomatica, juntarDecisoes, tarefaParada, situacaoSimples, fraseAcao } from './simples.mjs'
+import { estadoRobo, tituloAba, barraEstadoHtml, CSS_ESTADO } from './estado_robo.mjs'
 import { configAtividade, lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, CSS_ATIVIDADE } from './atividade.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
@@ -834,9 +835,8 @@ function barraFases(imp) {
 }
 
 const CSS_TOPO = `
-.topo{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin:0;padding:8px 12px;background:var(--card);border:1px solid var(--bd);border-radius:12px}
-.topo .marca-topo{grid-column:2;margin:0}.topo .marca-topo img{height:26px}
-.abas{grid-column:3;justify-self:end;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.btn.atual{background:var(--marca);color:var(--card);border-color:var(--marca)}
+.topo{display:block;margin:0}
+.btn.atual{background:var(--marca);color:var(--card);border-color:var(--marca)}
 .linha-topo{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}
 .seletor{position:relative;border:0;padding:0}.seletor>summary{list-style:none;display:flex;gap:10px;align-items:center;cursor:pointer;padding:5px 12px 5px 10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);font-size:15px;font-weight:600;min-height:40px}
 .seletor>summary::-webkit-details-marker{display:none}.seletor>summary::after{content:"▾";color:var(--mut);font-size:13px}
@@ -851,7 +851,8 @@ const CSS_TOPO = `
 @media(prefers-color-scheme:dark){.nome-logo-escuro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 .btn.tema{min-width:34px;font-size:14px;line-height:1;padding:5px 9px}
 .linha-estado{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut)}.linha-estado .btn{white-space:nowrap}
-@media(max-width:600px){.topo{grid-template-columns:1fr}.topo .marca-topo{grid-column:1;justify-self:center}.abas{grid-column:1;justify-self:center;justify-content:center}.linha-topo{flex-direction:column;align-items:flex-start}}`
+@media(max-width:600px){.linha-topo{flex-direction:column;align-items:flex-start}}
+${CSS_ESTADO}`
 const CSS = `
 ${CSS_TEMA}
 *{box-sizing:border-box}body{margin:0 auto;max-width:1100px;padding:16px;font-size:14px;line-height:1.5;background:var(--bg);color:var(--tx)}
@@ -1052,16 +1053,17 @@ function html(d, v, geradoEm, opc = {}) {
   // A seção 3 (Painel Robô) só existe quando o robô tem tarefa numa pasta deste projeto; as seguintes se ajustam.
   const num = (i) => (v.robo && !v.robo.ausente ? i + 1 : i)
 
+  const est = estadoRobo()
   const linhaEstado = `<div class="linha-estado" title="Os dados do git e do GitHub ficam guardados em memória e são renovados por trás depois de ${PAGINA_MS / 1000} s; “Atualizar” lê tudo agora."><span>Atualizado às ${horaMin(geradoEm)} · git e GitHub lidos ${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? haCurto(d.lidoEm) : 'agora'} · <span id="recarga">atualiza a cada 30 s</span></span><a class="btn" href="${opc.servidor ? '?atualizar=1' : ''}" title="Lê tudo de novo, sem usar o que estava guardado">Atualizar</a></div>`
   return `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
-<title>${esc(Pj.nome)}</title>
+<title>${esc(tituloAba(est))}</title>
 <meta name="gerado-por" content="painel/gerar_painel.mjs — não edite: este arquivo é refeito a cada abertura">
 <style>${CSS}</style>
 <script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT_MODO_CEDO}</script>
 <script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT_TEMA}</script>
 <noscript><meta http-equiv="refresh" content="30"></noscript></head><body>
-${opc.servidor ? barraTopo(opc.projetos, Pj, 'agora', v.roboGeral, linhaEstado) : `<div class="linha-topo"><span></span>${linhaEstado}</div>`}
+${opc.servidor ? barraTopo(opc.projetos, Pj, 'agora', v.roboGeral, linhaEstado, est) : `<div class="linha-topo"><span></span>${linhaEstado}</div>`}
 <div class="modo-linha"><button id="modo" class="btn modo" type="button" aria-pressed="false" title="Troca entre o modo simples e os detalhes técnicos"><span class="seg seg-simp">Modo simples</span><span class="seg seg-tec">Detalhes técnicos</span></button></div>
 ${d.prs.erro ? `<div class="aviso-topo">GitHub indisponível: ${esc(d.prs.erro)}. PRs, CI e conflitos com a main não estão nesta tela. Nada antigo foi mostrado no lugar.</div>` : ''}
 ${d.prs.semGithub ? '<p class="nota aviso" style="margin:0 0 12px">Este projeto não tem “github” no projetos.json: PRs e CI não aparecem.</p>' : ''}
@@ -1127,7 +1129,7 @@ function nomeAoLado(p) {
   return `<span${cls ? ` class="${cls}"` : ''}>${esc(p.nome)}</span>`
 }
 /* projetos: lista do projetos.json; atual: projeto da página (ou null na visão geral e no robô). */
-function barraTopo(projetos = [], atual, aba, robo, direita = '') {
+function barraTopo(projetos = [], atual, aba, robo, direita = '', est = estadoRobo()) {
   const item = (href, conteudo, ativo) => `<li><a href="${esc(href)}"${ativo ? ' class="atual"' : ''}>${conteudo}</a></li>`
   const geralIcone = '<span class="inicial mini" style="background:var(--marca);color:var(--card)">★</span>'
   const lista = item('/', `${geralIcone}<span>Visão geral</span>`, !atual && aba === 'geral')
@@ -1137,8 +1139,9 @@ function barraTopo(projetos = [], atual, aba, robo, direita = '') {
     ? `<a class="btn${aba === 'agora' ? ' atual' : ''}" href="/p/${esc(atual.apelido)}">O que fazer agora</a>`
       + (atual.painelBonito ? `<a class="btn${aba === 'graficos' ? ' atual' : ''}" href="/p/${esc(atual.apelido)}/graficos">Gráficos</a>` : '')
     : `<a class="btn${aba === 'geral' ? ' atual' : ''}" href="/">Todos os projetos</a>`
-  const trabalhando = !!(robo && !robo.ausente && !robo.erro && robo.appVivo !== false && robo.status?.estado === 'rodando')
-  return `<nav class="topo">${marcaTopo({ trabalhando })}<div class="abas">${abas}${botaoRobo(robo, aba === 'robo')}${BOTAO_TEMA}</div></nav>
+  const volta = aba === 'robo' ? '/robo' : aba === 'graficos' && atual ? `/p/${atual.apelido}/graficos` : atual ? `/p/${atual.apelido}` : '/'
+  const formPausa = (apelido, acao, rotulo, cls) => `<form method="post" action="/acao/gerente"><input type="hidden" name="apelido" value="${esc(apelido)}"><input type="hidden" name="acao" value="${esc(acao)}"><input type="hidden" name="volta" value="${esc(volta)}"><button class="${esc(cls)}">${esc(rotulo)}</button></form>`
+  return `<nav class="topo">${barraEstadoHtml(est, { pills: `${abas}${botaoRobo(robo, aba === 'robo')}${BOTAO_TEMA}`, formPausa, hrefVer: '/#esperando' })}</nav>
 <div class="linha-topo"><details class="seletor"><summary title="Trocar de projeto">${resumo}</summary><ul>${lista}</ul></details>${direita}</div>`
 }
 
@@ -1171,7 +1174,8 @@ export function barraParaPortal(projetos, atual) {
   const pre = '#painel-barra'
   const css = `${pre}{display:block;margin:0 0 14px;font:14px/1.5 Inter,"Segoe UI",system-ui,sans-serif;color:var(--tx);text-align:left}`
     + `${pre} :where(*){all:revert}` + escoparCss(CORES_BARRA() + CSS_BARRA_BASE + CSS_TOPO, pre)
-  return { estilo: `<style>${css}</style>`, html: `<div id="painel-barra">${barraTopo(projetos, atual, 'graficos', lerRobo())}</div>` }
+  const est = estadoRobo()
+  return { estilo: `<style>${css}</style>`, titulo: tituloAba(est), html: `<div id="painel-barra">${barraTopo(projetos, atual, 'graficos', lerRobo(), '', est)}</div>` }
 }
 const CORES_BARRA = () => CSS_TEMA.slice(CSS_TEMA.indexOf(':root{'), CSS_TEMA.indexOf('body{font-family'))
 
@@ -1182,7 +1186,7 @@ function botaoRobo(r, ativo = false) {
   const rodando = r.status?.estado === 'rodando'
   const txt = r.appVivo === false ? 'app desligado' : rodando ? `rodando ${r.status.tarefa || ''}`.trim() : r.ativo ? 'ativa' : 'pausada'
   const cls = r.appVivo === false ? 'blq' : rodando || r.ativo ? 'ok' : 'and'
-  return ` <a class="btn${ativo ? ' atual' : ''}" href="/robo">Fila de tarefas <span class="chip ${cls}">${esc(txt)}</span></a>`
+  return ` <a class="btn${ativo ? ' atual' : ''}" href="/robo" title="Fila de tarefas: ${esc(txt)}">Fila de tarefas</a>`
 }
 
 /* A aba mostra o robô lido dos arquivos dele (estado, fila, diário) e, quando o app do robô aceita
@@ -1190,6 +1194,7 @@ function botaoRobo(r, ativo = false) {
    o controle (ativar/pausar, revisar) fica num lugar só, o app. O painel não controla nada. */
 export async function paginaRobo({ projetos = [], origem = '', nonce = '' } = {}) {
   const r = lerRobo()
+  const est = estadoRobo()
   const porta = Number(r.porta) || 8770
   const url = `http://127.0.0.1:${porta}/`
   const aceita = (r.painelOrigens || []).includes(origem)
@@ -1201,11 +1206,11 @@ export async function paginaRobo({ projetos = [], origem = '', nonce = '' } = {}
   const geral = `<section id="agora"><h2>Agora</h2>${blocoRoboAgora(r) || '<p class="vazio">Sem estado da fila de tarefas.</p>'}</section>`
   return { porta, html: `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
-<title>Fila de tarefas</title><style>${CSS}
+<title>${esc(tituloAba(est))}</title><style>${CSS}
 iframe{display:block;width:100%;height:80vh;border:1px solid var(--bd);border-radius:12px;background:var(--card)}</style>
 <script${nonce ? ` nonce="${esc(nonce)}"` : ''}>${SCRIPT_TEMA}</script>
 <noscript><meta http-equiv="refresh" content="30"></noscript></head><body>
-${barraTopo(projetos, null, 'robo', r)}
+${barraTopo(projetos, null, 'robo', r, '', est)}
 <header><h1>Fila de tarefas</h1><div class="atual">Atualizado em <b>${dataHora(Date.now())}</b></div><a class="btn" href="">Atualizar</a></header>
 ${geral}
 ${secaoFilaRobo(r)}
@@ -1242,11 +1247,11 @@ async function resumoProjeto(p) {
 }
 
 /* Visão geral: (a) aprovações em "Esperando por você" e (b)/(c) alertas das sessões, no alto, antes dos cartões. */
-function secoesAtividadeGeral(a) {
+function secoesAtividadeGeral(a, est = null) {
   const aprov = itensAprovacao(a), alertas = itensAlerta(a)
   const vazio = a.ausente || a.erro ? 'Sem dados de atividade das sessões.' : 'Nenhuma sessão esperando aprovação.'
   return `<section id="esperando"><h2>Esperando por você <span class="n">(${aprov.length})</span></h2><ul>${aprov.join('') || `<li class="vazio">${vazio}</li>`}</ul>
-<p class="nota">Aprovações pedidas pelas sessões do Claude (lidas dos ganchos). As decisões de cada projeto ficam na página dele.</p></section>
+<p class="nota">Aprovações pedidas pelas sessões do Claude (lidas dos ganchos). As decisões de cada projeto ficam na página dele.</p>${est?.esperando ? `<p class="nota"><b>O número do logo (${est.esperando})</b> soma, além disso: ${est.esperandoPartes.controle} item(ns) “Esperando” do controle dos projetos, ${est.esperandoPartes.fila} tarefa(s) da fila esperando você ou travadas e ${est.esperandoPartes.perguntas} pergunta(s) do gerente de hoje. Os detalhes estão na página de cada projeto e na <a href="/robo">fila de tarefas</a>.</p>` : ''}</section>
 ${alertas.length ? `<section id="alertas"><h2>Alertas das sessões <span class="n">(${alertas.length})</span></h2><ul>${alertas.join('')}</ul></section>` : ''}`
 }
 
@@ -1254,6 +1259,7 @@ export async function paginaGeral(opc = {}) {
   const t0 = Date.now()
   const { lista, recusados, erro } = lerProjetos()
   const robo = lerRobo()
+  const est = estadoRobo()
   const atividade = lerAtividade()
   const resumos = await Promise.all(lista.map((p) => resumoProjeto(p)))
   const cartao = (r) => {
@@ -1283,7 +1289,7 @@ ${r.branch ? `<div class="lin mut">Pasta principal na branch <code>${esc(r.branc
 <p class="nota">${robo.erro ? '' : `Fila: ${robo.avaliadas.length} tarefas · ${robo.avaliadas.filter((t) => t.situacao === 'espera_voce').length} esperando você · ${robo.avaliadas.filter((t) => t.situacao === 'travada').length} travadas.`} Detalhes na aba <a href="/robo">Robô</a>.</p></section>`
   return `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
-<title>Visão geral</title>
+<title>${esc(tituloAba(est))}</title>
 <style>${CSS}
 .cartoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-bottom:14px}
 .cartao{display:block;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;color:var(--tx);text-decoration:none}.cartao:hover{border-color:var(--ac)}
@@ -1291,9 +1297,9 @@ ${r.branch ? `<div class="lin mut">Pasta principal na branch <code>${esc(r.branc
 .cartao .lin{margin:4px 0}</style>
 <script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT_TEMA}</script>
 <noscript><meta http-equiv="refresh" content="60"></noscript></head><body>
-${barraTopo(lista, null, 'geral', robo, `<div class="linha-estado"><span>Atualizado às ${horaMin(t0)} · <span id="recarga">atualiza a cada 30 s</span></span><a class="btn" href="">Atualizar</a></div>`)}
+${barraTopo(lista, null, 'geral', robo, `<div class="linha-estado"><span>Atualizado às ${horaMin(t0)} · <span id="recarga">atualiza a cada 30 s</span></span><a class="btn" href="">Atualizar</a></div>`, est)}
 ${erro ? `<div class="aviso-topo">${esc(erro)}</div>` : ''}${rec}
-${secoesAtividadeGeral(atividade)}
+${secoesAtividadeGeral(atividade, est)}
 <div class="cartoes">${resumos.map(cartao).join('')}</div>
 <section id="sessoes">${blocoSessoes(atividade, { titulo: 'h2' })}</section>
 ${resumoRobo}

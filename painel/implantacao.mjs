@@ -91,7 +91,8 @@ export async function paginaImplantacao(projeto, nonce, barra = null) {
   // A barra de cima do painel (opcional) entra por fora: o estilo no <head>, antes do script de tema (que
   // reescreve as regras de modo escuro das folhas que já existem), e o html logo depois de <body>.
   const tema = (barra?.estilo || '') + `<script nonce="${nonce}">${SCRIPT_TEMA}</script><script nonce="${nonce}">${SCRIPT_CAIXA_COPIAR}</script>`
-  const comTema = comNonce.includes('</head>') ? comNonce.replace('</head>', () => tema + '\n</head>') : tema + comNonce
+  const titulado = barra?.titulo && /<title>[\s\S]*?<\/title>/.test(comNonce) ? comNonce.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${barra.titulo.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</title>`) : comNonce
+  const comTema = titulado.includes('</head>') ? titulado.replace('</head>', () => tema + '\n</head>') : tema + titulado
   return barra?.html ? comTema.replace(/<body[^>]*>/, (m) => m + '\n' + barra.html) : comTema
 }
 

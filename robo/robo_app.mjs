@@ -126,12 +126,14 @@ setInterval(() => checar("intervalo"), CONFIG.intervaloSegundos * 1000);
    (GERENTE_HORA), nos projetos com "gerente": true. Um projeto por vez, num processo à parte; respeita a
    pausa (PAUSAR) e o modo somente tela. Sem a pasta painel/ ao lado (ex.: testes), fica desligado. */
 let gerenteRodando = false;
-let G = null, PJ = null, GA = null; // módulos do gerente e dos projetos (carregados se a pasta painel/ existir)
+let G = null, PJ = null, GA = null, EST = null; // módulos do gerente, dos projetos e do estado do robô (carregados se a pasta painel/ existir)
 async function carregarGerente() {
+  if (!EST && fs.existsSync(ARQ_ESTADO)) { try { EST = await import(pathToFileURL(ARQ_ESTADO).href); } catch (e) { console.error("estado do robô:", e.message); } }
   if (G || !fs.existsSync(ARQ_GERENTE)) return;
   try { G = await import(pathToFileURL(ARQ_GERENTE).href); PJ = await import(pathToFileURL(path.join(path.dirname(ARQ_GERENTE), "projetos.mjs")).href); const a = path.join(path.dirname(ARQ_GERENTE), "gerente_auto.mjs"); if (fs.existsSync(a)) GA = await import(pathToFileURL(a).href); } catch (e) { console.error("gerente:", e.message); }
 }
 const ARQ_GERENTE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "painel", "gerente_rodada.mjs");
+const ARQ_ESTADO = path.join(path.dirname(ARQ_GERENTE), "estado_robo.mjs");
 const ARQ_GERENTE_AUTO = path.join(path.dirname(ARQ_GERENTE), "gerente_auto.mjs");
 function filaDoProjetoVazia(pj) {
   const nomes = nomesDoProjeto(pj);
@@ -312,6 +314,15 @@ function pagina(nonce) {
   const a = { ...auto, rodandoFilho: filho?.pid || null };
   let fila = { avaliadas: [], escolhida: null, wip: { teto: 0, aguardando: 0 } }, erroFila = null;
   try { fila = avaliar(lerFila(FILA_PADRAO).tarefas); } catch (e) { erroFila = e.message; }
+  // A barra de cima (logo + estado) vem do mesmo módulo do painel (painel/estado_robo.mjs): uma fonte só.
+  let est = null, barraEstado = "";
+  if (EST) {
+    try {
+      est = EST.estadoRobo({ dados: path.dirname(ARQ_PAUSAR) });
+      const formPausa = (apelido, acao, rotulo, cls) => `<form method="post" action="/gerente/pausa"><input type="hidden" name="token" value="${TOKEN}"><input type="hidden" name="projeto" value="${esc(apelido)}"><input type="hidden" name="acao" value="${esc(acao)}"><button class="${esc(cls)}">${esc(rotulo)}</button></form>`;
+      barraEstado = EST.barraEstadoHtml(est, { pills: `<a class="btn" id="voltar" href="${esc(PAINEL_URL)}/" target="_top">← Voltar ao painel</a>`, formPausa: CONFIG.somenteTela ? null : formPausa, hrefVer: `${PAINEL_URL}/#esperando`, alvoVer: "_top" });
+    } catch (e) { est = null; barraEstado = ""; }
+  }
   const diarios = lerDiarios();
   const ultimoPorTarefa = new Map(); for (const d of [...diarios].reverse()) ultimoPorTarefa.set(d.tarefa, d);
   const vigia = lerVigia(Date.now() - 3 * 86_400_000).reverse().slice(0, 40);
@@ -368,7 +379,7 @@ function pagina(nonce) {
   const n = (k) => fila.avaliadas.filter((t) => t.situacao === k).length;
 
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${ativo && !CONFIG.somenteTela ? "●" : "⏸"} Fila de tarefas — ${CONFIG.somenteTela ? "somente tela" : rodando ? `rodando ${esc(st.tarefa)}` : ativo ? "ativa" : "pausada"}</title><style>
+<title>${est ? esc(EST.tituloAba(est)) : `${ativo && !CONFIG.somenteTela ? "●" : "⏸"} Fila de tarefas — ${CONFIG.somenteTela ? "somente tela" : rodando ? `rodando ${esc(st.tarefa)}` : ativo ? "ativa" : "pausada"}`}</title><style>
 /* Cores da identidade do PainelRobô (painel/marca/IDENTIDADE.md): verde = ativo, âmbar = esperando você, vermelho = só alerta. */
 :root{--bg:#F7F6F2;--card:#FFFFFF;--tx:#15202B;--mut:#5B6672;--bd:#DCDAD3;--marca:#15202B;--ok:#0F7A5C;--okbg:#DDF3EA;--and:#8A5300;--andbg:#FCEFD2;--pen:#5B6672;--penbg:#EFEDE6;--blq:#B3362A;--blqbg:#F9E3DF;--ac:#0F7A5C;--acbg:#DDF3EA}
 @media(prefers-color-scheme:dark){:root{--bg:#11171D;--card:#18212A;--tx:#EEF1F4;--mut:#A3AFBA;--bd:#2A3540;--marca:#EEF1F4;--ok:#34C38F;--okbg:#123B2F;--and:#FFC24D;--andbg:#3A2C0C;--pen:#A3AFBA;--penbg:#202B36;--blq:#F28B78;--blqbg:#3D1A15;--ac:#34C38F;--acbg:#123B2F}}
@@ -405,8 +416,9 @@ form.mem label{display:flex;flex-direction:column;font-size:12px;color:var(--mut
 li.prop{background:var(--andbg);border-radius:8px;padding:8px!important;margin-bottom:6px}h3{font-size:13px;margin:10px 0 2px;color:var(--mut)}.mini[disabled]{opacity:.5;cursor:not-allowed}
 details summary{cursor:pointer;color:var(--mut);font-size:12px}.btn.voltar{font-size:13px;padding:6px 14px;background:var(--marca);color:var(--card);border-color:var(--marca)}
 code{font:12px "JetBrains Mono",Consolas,ui-monospace,monospace}.nota{font-size:12px;color:var(--mut)}
+${EST ? EST.CSS_ESTADO + ".estwrap{margin-bottom:12px}" : ""}
 </style></head><body>
-<header><a class="btn voltar" id="voltar" href="${esc(PAINEL_URL)}/" target="_top">← Voltar ao painel</a><h1>Fila de tarefas</h1><span class="mut" id="recarga"></span><a class="btn" href="/">Atualizar</a></header>
+${barraEstado}<header>${barraEstado ? "" : `<a class="btn voltar" id="voltar" href="${esc(PAINEL_URL)}/" target="_top">← Voltar ao painel</a>`}<h1>Fila de tarefas</h1><span class="mut" id="recarga"></span><a class="btn" href="/">Atualizar</a></header>
 ${avisoHtml}${controle}
 <section><h2>Agora</h2>${agora}</section>
 ${secaoGerente()}
@@ -431,7 +443,7 @@ ${secaoMemoria(fila)}
 <section><h2>Atividade <span class="n">(tarefas executadas e atuações do vigia)</span></h2><ul>${atividade || '<li class="mut">Nada ainda.</li>'}</ul></section>
 <section><h2>Saída das execuções automáticas</h2>${log ? `<details><summary>últimas linhas de ${esc(ARQ_LOG)}</summary><pre>${esc(log)}</pre></details>` : '<p class="mut">Nenhuma execução automática ainda.</p>'}</section>
 <p class="nota" style="text-align:center">Tela da fila de tarefas (PID ${a.pid}) ligada ${desde(a.desde)} · ${a.disparos} disparo(s) desde então. Esta tela só muda uma coisa: ativa ou pausada.</p>
-<script nonce="${nonce}">(function(){if(self!==top){var v=document.getElementById('voltar');if(v)v.style.display='none'}var t0=Date.now();function f(ms){var s=Math.max(0,Math.round(ms/1000));if(s<60)return s+' s';var m=Math.floor(s/60);if(m<60)return m+' min';var h=Math.floor(m/60);if(h<48)return h+' h '+(m%60)+' min';return Math.floor(h/24)+' dias'}
+<script nonce="${nonce}">(function(){if(self!==top){var v=document.getElementById('voltar');if(v)v.style.display='none';var b=document.querySelector('.estwrap');if(b)b.style.display='none'}var t0=Date.now();function f(ms){var s=Math.max(0,Math.round(ms/1000));if(s<60)return s+' s';var m=Math.floor(s/60);if(m<60)return m+' min';var h=Math.floor(m/60);if(h<48)return h+' h '+(m%60)+' min';return Math.floor(h/24)+' dias'}
 function t(){var n=Date.now();document.querySelectorAll('[data-desde]').forEach(function(e){e.textContent='há '+f(n-Number(e.getAttribute('data-desde')))});
 var r=Math.max(0,10-Math.floor((n-t0)/1000)),el=document.activeElement,d=document.getElementById('desc'),aberto=document.querySelector('details[open]')||(el&&/INPUT|TEXTAREA|SELECT/.test(el.tagName))||(d&&d.value),c=document.getElementById('recarga');
 if(c)c.textContent=aberto?'atualização pausada (você está usando a tela)':'atualiza em '+r+' s';if(r===0&&!aberto)location.reload()}t();setInterval(t,1000)})()</script>

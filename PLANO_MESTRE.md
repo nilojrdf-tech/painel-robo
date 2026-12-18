@@ -131,11 +131,17 @@ Para que serve: mostrar de longe que o robô está trabalhando, sem precisar ler
 1. Os dois olhos do logo acendem e apagam um de cada vez: o verde e depois o âmbar. **Feito.**
 2. Só anima enquanto o robô está fazendo uma tarefa; parado, o logo fica quieto. **Feito.**
 3. Movimento suave, que não cansa a vista, e desligado para quem pede menos movimento no computador. **Feito.**
+4. Logo mostra o estado do robô (pausado, ligado, trabalhando, precisa de você), igual em todas as páginas e na tela da fila. **Feito.**
 
 **Saída:** o logo anima no painel quando há tarefa rodando e para quando não há, no claro e no escuro.
 
 #### Detalhes técnicos
 - Animação CSS nos olhos da marca (`painel/marca/`), respeitando `prefers-reduced-motion`.
+- Estado do robô numa fonte só: `painel/estado_robo.mjs` (`estadoRobo()`, `barraEstadoHtml()`, `tituloAba()`, `CSS_ESTADO`), usado por todas as páginas do painel (inclusive Gráficos, pela barra injetada) e pela tela da fila (importada dinamicamente; sem a pasta `painel/`, a tela mostra o botão Voltar simples). Prioridade: trabalhando > precisa de você > ligado > pausado.
+- Trabalhando = status da fila "rodando" com PID vivo, ou rodada do gerente em andamento (marcador `local/gerente/RODANDO-<apelido>` com o PID, gravado e apagado por `rodadaProjeto`; PID morto não conta). Pausado = arquivo `PAUSAR` da fila e `PAUSAR-<apelido>` em todos os projetos com gerente. Próxima rodada = regra do gerente (8h do dia útil, ou 30 min após a última rodada com a fila vazia).
+- Número de "esperando você" (igual nas duas telas) = itens "Esperando" dos CONTROLE.md + tarefas `[~]`/`[!]` da fila + perguntas do gerente de hoje. As aprovações das sessões (ganchos) ficam só na seção da visão geral; a visão geral explica a diferença.
+- Título da aba: "● Trabalhando — PainelRobô", "(N) PainelRobô" ou "PainelRobô". Clicar no logo abre o resumo do gerente (caixa de seleção + rótulo, sem script): agora, decisões de hoje com o porquê, custo do dia e Pausar/Ligar por projeto.
+- Modelo visual copiado do desenho aprovado; tema escuro troca só fundo, borda e texto. Conferência por prints em `local/prints/logo-estados/`.
 
 ### Fase 5 — Conferência no GitHub: feita (18/12/2026)
 

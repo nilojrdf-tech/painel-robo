@@ -12,7 +12,7 @@
     "painel": "node painel/painel-servidor.mjs",
     "robo": "node robo/robo_app.mjs",
     "simular": "node robo/empurrar_claude.mjs --simular",
-    "test": "node robo/testes/rodar_todos.mjs && node --test painel/atividade.test.mjs painel/projetos.test.mjs painel/pagina.test.mjs ganchos/testes/registrar.test.mjs ganchos/testes/empurrador.test.mjs painel/empurroes.test.mjs ferramentas/verificar.test.mjs painel/marca.test.mjs painel/simples.test.mjs painel/gerente.test.mjs painel/gerente_rodada.test.mjs painel/ganchos.test.mjs ferramentas/conferir_escopo.test.mjs ferramentas/fila_para_issues.test.mjs painel/gerente_auto.test.mjs painel/avisos.test.mjs",
+    "test": "node robo/testes/rodar_todos.mjs && node --test painel/atividade.test.mjs painel/projetos.test.mjs painel/pagina.test.mjs ganchos/testes/registrar.test.mjs ganchos/testes/empurrador.test.mjs painel/empurroes.test.mjs ferramentas/verificar.test.mjs painel/marca.test.mjs painel/simples.test.mjs painel/gerente.test.mjs painel/gerente_rodada.test.mjs painel/ganchos.test.mjs ferramentas/conferir_escopo.test.mjs ferramentas/fila_para_issues.test.mjs painel/gerente_auto.test.mjs painel/avisos.test.mjs painel/estado_robo.test.mjs",
     "verificar": "node ferramentas/verificar.mjs --tudo",
     "preparar": "node ferramentas/preparar.mjs",
     "baixar-gitleaks": "node ferramentas/baixar-gitleaks.mjs"

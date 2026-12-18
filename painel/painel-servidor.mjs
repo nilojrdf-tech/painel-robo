@@ -123,7 +123,7 @@ http.createServer(async (req, res) => {
     if (rota === '/robo') {
       const nonce = randomBytes(16).toString('base64')
       const { html, porta } = await paginaRobo({ projetos: lista, origem: ORIGEM, nonce })
-      return pagina(res, html, `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src http://127.0.0.1:${porta}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`)
+      return pagina(res, html, `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src http://127.0.0.1:${porta}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`)
     }
     if (rota.startsWith('/marca/')) {
       const a = arquivoMarca(rota.slice('/marca/'.length))
