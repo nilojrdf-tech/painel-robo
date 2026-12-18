@@ -1,0 +1,301 @@
+/*
+ * Tela nova do PainelRobô (em teste): /novo (visão geral), /novo/p/<apelido> (projeto) e /novo/robo (fila).
+ * Só monta HTML a partir dos MESMOS dados da tela atual (dadosGeral e dadosProjeto, de gerar_painel.mjs): nenhuma
+ * leitura nova de git ou GitHub, nenhuma lógica copiada. Só lê; nenhum formulário novo (os poucos que aparecem
+ * vêm das peças já existentes: chat, pausar gerente, ganchos). O CSS está em painel/app/novo.css.
+ */
+import { existsSync, readFileSync } from 'node:fs'
+import { dadosGeral, dadosProjeto, estadoTarefas, logoHtml, particular, estadoFetch } from './gerar_painel.mjs'
+import { lerRobo } from './robo.mjs'
+import { absolutoNoProjeto } from './projetos.mjs'
+import { lerControle } from './gerente.mjs'
+import { lerTrabalhoDoDia } from './gerente_rodada.mjs'
+import { estadoRobo, tituloAba, barraEstadoHtml, CSS_ESTADO } from './estado_robo.mjs'
+import { doProjeto, itensAlerta, blocoSessoes, duracao, lerAtividade } from './atividade.mjs'
+import { classePct, textoPct, detalhePct, NOTA_REGRA } from './fases_percentual.mjs'
+import { ICONE_ABA, SCRIPT_TEMA, BOTAO_TEMA, ehOKit } from './marca/tema.mjs'
+import { simplificar } from './simples.mjs'
+
+export const CSS_NOVO = '/novo.css'
+const SCRIPT_MODO_CEDO = `try{if(localStorage.getItem('painel-modo')==='tecnico')document.documentElement.classList.add('tecnico')}catch(e){}`
+const SCRIPT_PAGINA = `(function(){var b=document.getElementById('modo');if(b){var m=function(){b.setAttribute('aria-pressed',document.documentElement.classList.contains('tecnico')?'true':'false')};m();b.addEventListener('click',function(){var h=document.documentElement,t=!h.classList.contains('tecnico');h.classList.toggle('tecnico',t);try{localStorage.setItem('painel-modo',t?'tecnico':'simples')}catch(e){}m()})}
+var q=document.getElementById('procurar');if(q)q.addEventListener('input',function(){var v=q.value.toLowerCase();document.querySelectorAll('.nv-lista li').forEach(function(l){l.style.display=l.textContent.toLowerCase().indexOf(v)<0?'none':''})});
+setTimeout(function(){if(location.hash!=='#chat'&&!document.querySelector('.nv-sel[open]'))location.reload()},60000)})()`
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const plural = (n, a, b) => (n === 1 ? a : b)
+const ha = (ms) => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} dia(s)` }
+const horaMin = (ms) => { const x = new Date(ms); return `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}` }
+const data = (ms) => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+const limpo = (s) => String(s || '').replace(/\*\*|`/g, '')
+const lerTexto = (arq) => { try { return arq && existsSync(arq) ? readFileSync(arq, 'utf8') : '' } catch { return '' } }
+const selo = (cls, t) => `<span class="selo ${cls}">${esc(t)}</span>`
+
+/* ---------- logo ---------- */
+function nomeLogo(p) {
+  const n = p.nomeNoLogo || {}
+  const cls = [n.claro && p.logo ? 'nome-logo-claro' : '', n.escuro && p.logo ? 'nome-logo-escuro' : ''].filter(Boolean).join(' ')
+  return `<span${cls ? ` class="${cls}"` : ''}>${esc(p.nome)}</span>`
+}
+export function logoNovo(p, grande = false) {
+  const g = grande ? ' g' : ''
+  if (p.logo || ehOKit(p)) return `<span class="nv-logo${g}">${logoHtml(p, 'nv-img')}</span>`
+  return `<span class="nv-logo${g}"><span class="nv-ini" style="background:${esc(p.cor)}" aria-hidden="true">${esc(p.nome.slice(0, 1).toUpperCase())}</span></span>`
+}
+
+/* ---------- o que espera por você (por projeto), a partir dos dados que já existem ---------- */
+function itensEsperando(lista, atividade, robo, est) {
+  const itens = []
+  for (const w of atividade?.esperando || []) {
+    const p = lista.find((x) => doProjeto(x)(w))
+    itens.push({ proj: p?.apelido || '', tipo: 'aprovação', haMs: w.haMs,
+      html: `Sessão <code>${esc(String(w.sessao || '').slice(0, 8))}</code>${p ? ` em <b>${esc(p.nome)}</b>` : ''} pede para usar <code>${esc(w.ferramenta)}</code>` })
+  }
+  for (const p of lista) {
+    let c; try { c = lerControle(lerTexto(absolutoNoProjeto(p, p.controle))).esperando } catch { c = [] }
+    for (const t of c) itens.push({ proj: p.apelido, tipo: 'decisão', html: `<b>${esc(p.nome)}</b> · ${esc(limpo(t).slice(0, 220))}` })
+    if (p.gerente) for (const q of lerTrabalhoDoDia(p.apelido)?.perguntas || []) itens.push({ proj: p.apelido, tipo: 'pergunta', html: `<b>${esc(p.nome)}</b> · ${esc(q.texto)}` })
+  }
+  for (const t of robo?.avaliadas || []) {
+    if (t.situacao === 'espera_voce') itens.push({ proj: '', tipo: 'revisão', html: `<b>${esc(t.id)}</b> · ${esc(String(t.descricao).slice(0, 140))} (commit pronto; revise)` })
+    if (t.situacao === 'travada') itens.push({ proj: '', tipo: 'travou', html: `<b>${esc(t.id)}</b> · ${esc(String(t.descricao).slice(0, 120))} travou: ${esc(t.motivo)}` })
+  }
+  return itens
+}
+const linhaEsperando = (i, comProj = true) => `<div class="li"><span class="selo bco">${esc(i.tipo)}</span><span class="tx">${i.html}</span>${i.haMs != null ? `<span class="quando">há ${esc(duracao(i.haMs))}</span>` : ''}</div>`
+
+/* ---------- barra de cima ---------- */
+const ICONE_ALERTA = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>'
+const SETA = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
+
+function cabecalho({ lista, atual, aba, est, contagens, direita = '', volta }) {
+  const n = (ap) => contagens.get(ap) || 0
+  const info = (ap) => (n(ap) ? `<span class="info am">${n(ap)} esperando</span>` : '<span class="info">em dia</span>')
+  const geralN = [...contagens.values()].reduce((s, x) => s + x, 0)
+  const resumo = atual
+    ? `${logoNovo(atual)}${nomeLogo(atual)}${n(atual.apelido) ? ` <span class="esp-n">· ${n(atual.apelido)} esperando</span>` : ''}`
+    : aba === 'robo' ? `<span class="nv-logo"><span class="nv-ini" style="background:var(--ink-cor)" aria-hidden="true">R</span></span>Robô`
+    : `<span class="nv-logo"><span class="nv-ini" style="background:var(--ink-cor)" aria-hidden="true">G</span></span>Visão geral${geralN ? ` <span class="esp-n">· ${geralN} esperando</span>` : ''}`
+  const item = (href, ini, nome, inf, ativo) => `<li><a href="${esc(href)}"${ativo ? ' aria-current="page"' : ''}>${ini}<span class="nm">${nome}</span>${inf}</a></li>`
+  const sel = `<details class="nv-sel"><summary aria-label="Trocar de projeto">${resumo}${SETA}</summary><div class="nv-lista"><input id="procurar" type="search" placeholder="Procurar projeto" aria-label="Procurar projeto"><ul>`
+    + item('/novo', '<span class="nv-logo"><span class="nv-ini" style="background:var(--ink-cor)" aria-hidden="true">G</span></span>', 'Visão geral', geralN ? `<span class="info am">${geralN} esperando</span>` : '<span class="info">em dia</span>', !atual && aba === 'geral')
+    + lista.map((p) => item(`/novo/p/${p.apelido}`, logoNovo(p), nomeLogo(p), info(p.apelido), atual?.apelido === p.apelido)).join('')
+    + '</ul></div></details>'
+  const nav = `<nav class="nv-nav" aria-label="Seções"><a href="/novo"${aba === 'geral' ? ' aria-current="page"' : ''}>Visão geral</a>`
+    + (atual?.painelBonito ? `<a href="/p/${esc(atual.apelido)}/graficos">Gráficos e fases</a>` : '')
+    + `<a href="/novo/robo"${aba === 'robo' ? ' aria-current="page"' : ''}>Robô</a></nav>`
+  const pills = `${sel}${nav}<div class="nv-direita">${direita}${BOTAO_TEMA}</div>`
+  const formPausa = (apelido, acao, rotulo, cls) => `<form method="post" action="/acao/gerente"><input type="hidden" name="apelido" value="${esc(apelido)}"><input type="hidden" name="acao" value="${esc(acao)}"><input type="hidden" name="volta" value="${esc(volta)}"><button class="${esc(cls)}">${esc(rotulo)}</button></form>`
+  return `<div class="nv-barra">${barraEstadoHtml(est, { pills, formPausa, hrefVer: '/novo#esperando', chat: { conversa: atual ? atual.apelido : 'geral', nome: atual ? atual.nome : 'Visão geral', volta } })}</div>`
+}
+
+function moldura({ titulo, nonce, corpo, barra }) {
+  const n = nonce ? ` nonce="${esc(nonce)}"` : ''
+  return `<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
+<title>${esc(titulo)}</title>
+<link rel="stylesheet" href="${CSS_NOVO}">
+<style>${CSS_ESTADO}</style>
+<script${n}>${SCRIPT_MODO_CEDO}</script>
+<script${n}>${SCRIPT_TEMA}</script>
+<noscript><meta http-equiv="refresh" content="60"></noscript></head><body class="nv">
+<a class="pula" href="#conteudo">Ir para o conteúdo</a>
+${barra}
+<main id="conteudo" class="nv-main">
+${corpo}
+</main>
+<script${n}>${SCRIPT_PAGINA}</script>
+</body></html>`
+}
+
+const botaoModo = '<button id="modo" class="btn modo" type="button" aria-pressed="false" title="Troca entre o modo simples e os detalhes técnicos"><span class="seg seg-simp">Modo simples</span><span class="seg seg-tec">Detalhes técnicos</span></button>'
+const aviso = (t) => `<div class="aviso-topo" role="alert">${esc(t)}</div>`
+
+/* ---------- progresso do plano (visão geral) ---------- */
+export function progressoPlano(plano) {
+  const fs = plano?.fases || []
+  if (!fs.length) return null
+  const pcts = fs.map((f) => f.andamento?.pct)
+  if (pcts.every((x) => x == null)) return { pct: null, texto: `${fs.length} fases · sem percentual` }
+  const pct = Math.round(pcts.reduce((s, x) => s + (x ?? 0), 0) / fs.length)
+  const i = fs.findIndex((f) => (f.andamento?.pct ?? 0) < 100)
+  return { pct, texto: i < 0 ? `${fs.length} fases · todas feitas` : `${fs[i].n.toLowerCase()} de ${fs.length} · ${limpo(fs[i].titulo)}` }
+}
+const barra = (pct, g = false) => `<div class="barra${g ? ' g' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`
+const rotuloRobo = (est) => est.estado === 'trabalhando' ? ['ok', '● robô trabalhando'] : est.estado === 'pausado' ? ['mut', '● robô pausado'] : est.estado === 'precisa' ? ['am', '● robô precisa de você'] : ['ok', '● robô ativo']
+
+/* ================= visão geral ================= */
+export async function paginaNovoGeral({ nonce = '' } = {}) {
+  const g = await dadosGeral()
+  const { lista, recusados, erro, robo, est, atividade, resumos } = g
+  const itens = itensEsperando(lista, atividade, robo, est)
+  const contagens = new Map(lista.map((p) => [p.apelido, itens.filter((i) => i.proj === p.apelido).length]))
+  const alertas = itensAlerta(atividade)
+  const nAl = alertas.length
+  const cartao = (r) => {
+    const p = r.p
+    const selos = []
+    const ne = contagens.get(p.apelido) || 0
+    if (ne) selos.push(selo('am', `${ne} esperando`))
+    if (r.erro) selos.push(selo('al', r.erro))
+    else if (!p.github) selos.push(selo('mut', 'sem GitHub'))
+    else if (r.pr?.erro) selos.push(selo('al', 'GitHub indisponível'))
+    else if (r.pr) {
+      selos.push(r.pr.vermelhos ? selo('al', 'CI vermelho') : selo('ok', 'CI verde'))
+      selos.push(selo('mut', r.pr.abertos ? `${r.pr.abertos} ${plural(r.pr.abertos, 'PR', 'PRs')}` : 'sem PR'))
+      if (r.pr.conflito) selos.push(selo('al', `${r.pr.conflito} em conflito`))
+    }
+    const pr = progressoPlano(r.plano)
+    const prog = pr ? `<div class="prog">${pr.pct != null ? barra(pr.pct) : ''}<div class="t">${esc(pr.texto)}${pr.pct != null ? ` · ${pr.pct}%` : ''}</div></div>` : '<div class="prog"><div class="t">plano ainda sendo lido</div></div>'
+    return `<a class="cartao card" href="/novo/p/${esc(p.apelido)}"><div class="cab">${logoNovo(p, true)}<div><h3>${nomeLogo(p)}</h3><div class="repo">${esc(p.github || '')}</div></div></div>
+<div class="selos">${selos.join('')}</div>${prog}<div class="quando tec">${esc(p.pasta)}${r.branch ? ` · branch ${esc(r.branch)}` : ''}${r.ultimo ? ` · último na ${esc(r.ref)}: ${esc(r.ultimo.hash)} ${ha(r.ultimo.quando)}` : ''}</div></a>`
+  }
+  const [rc, rt] = rotuloRobo(est)
+  const fila = robo.ausente || robo.erro ? null : robo
+  const faixa = `<section class="card robo-faixa" aria-label="Robô">${selo(rc, rt)}<span class="tx">${est.estado === 'trabalhando' ? esc(est.agoraTexto) : est.estado === 'ligado' && est.proximaRodadaTexto ? `Nada rodando · próxima rodada em ${esc(est.proximaRodadaTexto)}` : est.estado === 'pausado' ? 'Robô pausado' : 'Nada rodando agora'}</span>
+${fila ? `<span class="sub">fila: ${fila.avaliadas.filter((t) => t.situacao === 'pronta').length} prontas · ${fila.avaliadas.filter((t) => t.situacao === 'espera_voce').length} esperando revisão · ${fila.avaliadas.filter((t) => t.situacao === 'travada').length} travadas</span>` : ''}<a href="/novo/robo" class="btn">Abrir o robô</a></section>`
+  const resumo = `${lista.length} ${plural(lista.length, 'projeto', 'projetos')} · ${itens.length} esperando por você · ${nAl} ${plural(nAl, 'alerta', 'alertas')} · ${rt.replace('● ', '')}`
+  const corpo = `${erro ? aviso(erro) : ''}${recusados.length ? aviso(`Projetos fora do seletor por erro no projetos.json: ${recusados.map((x) => `${x.nome} (${x.motivo})`).join('; ')}`) : ''}
+<div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>Visão geral</h1><p class="nv-sub">${esc(resumo)}</p></div>${botaoModo}</div>
+<section id="esperando" class="espera" aria-label="Esperando por você"><h2>Esperando por você · ${itens.length}</h2>
+${itens.map((i) => linhaEsperando(i)).join('') || '<div class="li"><span class="tx">Nada esperando por você agora.</span></div>'}
+<p class="nota tec">Aprovações das sessões do Claude (ganchos), itens “Esperando” dos CONTROLE.md, tarefas da fila prontas ou travadas e perguntas do gerente.</p></section>
+${nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : ''}
+<section class="cartoes" aria-label="Projetos">${resumos.map(cartao).join('')}</section>
+${faixa}
+<section class="card sessoes" id="sessoes">${blocoSessoes(atividade, { titulo: 'h2', volta: '/novo' })}</section>
+<p class="rodape tec">Os mesmos dados da tela atual (dadosGeral): git, GitHub, plano, CONTROLE.md, fila e ganchos. Só leitura.</p>`
+  return moldura({ titulo: tituloAba(est), nonce, barra: cabecalho({ lista, atual: null, aba: 'geral', est, contagens, volta: '/novo',
+    direita: `<span>atualizado às ${horaMin(g.t0)}</span><a class="btn" href="">Atualizar</a>` }), corpo })
+}
+
+/* ================= projeto ================= */
+const ROT_ROBO = { feita: 'concluída', espera_voce: 'esperando revisão', travada: 'travou', pronta: 'pronta', aguarda: 'aguarda', area: 'área ocupada', pasta: 'pasta impedida', tentada: 'já tentada' }
+const CLASSE_ROBO = { feita: 'mut', espera_voce: 'am', travada: 'al', pronta: 'ink', aguarda: 'mut', area: 'mut', pasta: 'am', tentada: 'mut' }
+const CI = { verde: ['ok', 'verde'], vermelho: ['al', 'vermelho'], rodando: ['am', 'rodando'], sem: ['mut', 'não rodou'] }
+
+export async function paginaNovoProjeto(projeto, { nonce = '', atualizarHref = '' } = {}) {
+  const t0 = Date.now()
+  const { lista, erro: erroLista } = await import('./projetos.mjs').then((m) => m.lerProjetos())
+  const { dados: d, visao: v, geradoEm, ref } = await dadosProjeto(projeto)
+  const g = { atividade: d.atividade }
+  const est = estadoRobo()
+  const aprov = itensEsperando([projeto], d.atividade, null, est).filter((i) => i.tipo === 'aprovação')
+  const nEsp = aprov.length + v.esperando.length
+  const contagens = new Map(lista.map((p) => [p.apelido, 0]))
+  { const todos = itensEsperando(lista, d.atividade, null, est); for (const i of todos) if (i.proj) contagens.set(i.proj, (contagens.get(i.proj) || 0) + 1); contagens.set(projeto.apelido, nEsp) }
+  const rotTipo = { 'decisão': 'decisão', push: 'enviar', merge: 'juntar', 'robô': 'fila', gerente: 'gerente' }
+  const link = (u, t = 'abrir no GitHub') => u ? ` <a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : ''
+  const linhasEsp = aprov.map((i) => linhaEsperando(i)).join('') + v.esperando.map((e) => `<div class="li"><span class="selo bco">${esc(rotTipo[e.tipo] || e.tipo)}</span><span class="tx"><b>${esc(simplificar(e.titulo))}</b>${e.texto ? ` — ${esc(simplificar(e.texto))}` : ''}${link(e.url, 'ver')}
+${e.parada != null ? `<span class="sub">parada há ${e.parada} ${plural(e.parada, 'dia', 'dias')}${e.trava?.length ? ` · segura: ${esc(e.trava.join(', '))}` : ''}</span>` : ''}${e.velha ? '<span class="sub">ainda vale? (aviso com mais de 3 dias)</span>' : ''}
+${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que responder: <b>${esc(e.resposta)}</b></span>` : ''}</span></div>`).join('')
+
+  // trabalhando agora
+  const linhasTrab = []
+  const rs = v.robo?.status
+  if (rs?.estado === 'rodando') linhasTrab.push({ pasta: rs.pasta, pct: Math.round(((rs.etapa || 1) / 3) * 100), texto: `etapa ${rs.etapa || 1} de 3 · robô ${rs.tarefa}: ${rs.descricao || ''}`, quem: ['ok', 'robô'] })
+  for (const { t, p, parado } of estadoTarefas(d).filter((x) => !x.antiga))
+    linhasTrab.push({ pasta: t.pasta, pct: p && !p.invalido ? Math.round((p.n / p.total) * 100) : null, texto: `${p && !p.invalido ? `etapa ${p.n} de ${p.total} · ` : ''}${simplificar(String(t.oque).replace(/^\s*PARAD[OA]\s*(\([^)]*\))?\s*[—–-]\s*/i, ''))}${parado ? ' (parado)' : ''}`, quem: parado ? ['mut', 'parado'] : ['mut', 'sessão'] })
+  const trab = `<section class="card" aria-label="Trabalhando agora"><h2>Trabalhando agora · ${linhasTrab.length}</h2>${linhasTrab.map((x) => `<div class="lin"><code style="min-width:180px">${esc(x.pasta)}</code><div style="flex:1;min-width:200px"><div class="barra${x.pct == null ? ' indet' : ''}">${x.pct != null ? `<i style="width:${x.pct}%"></i>` : '<i></i>'}</div><div class="sub">${esc(x.texto)}</div></div>${selo(...x.quem)}</div>`).join('') || '<p class="vazio">Nada rodando agora.</p>'}</section>`
+
+  // alertas
+  const alertasSess = itensAlerta(d.atividade, { comProjeto: false })
+  const nAl = alertasSess.length + v.alertas.length
+  const alertas = nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertasSess.join('')}${v.alertas.map((a) => `<li class="${a.grave ? '' : 'leve'}"><b>${esc(simplificar(a.titulo))}</b> <span class="mut">— ${esc(simplificar(a.texto))}</span>${link(a.url, 'ver')}</li>`).join('')}</ul></section>` : ''
+  const normais = v.emTrabalho.length ? `<p class="nota tec">Em trabalho (normal): ${v.emTrabalho.map((a) => esc(a.titulo)).join('; ')}.</p>` : ''
+
+  // em andamento
+  const porPasta = new Map(d.wt.lista.filter((w) => !w.sumiu).map((w) => [w.pasta, w]))
+  const andamento = v.andamento.map((a) => {
+    const w = porPasta.get(a.pasta)
+    const pr = w?.branch && v.prPorBranch.get(w.branch)
+    const ci = pr ? CI[pr.ci] || CI.sem : null
+    return `<tr${a.ordem ? ' class="feito"' : ''}><td><code>${esc(a.nome)}</code>${a.fazendo ? `<small>${esc(a.fazendo.length > 110 ? a.fazendo.slice(0, 109) + '…' : a.fazendo)}</small>` : ''}</td><td><code>${esc(a.branch)}</code></td><td>${w?.naoEnviados > 0 ? `${w.naoEnviados} ${plural(w.naoEnviados, 'commit', 'commits')}` : '—'}</td><td>${pr ? `#${pr.numero}` : 'sem PR'}</td><td>${ci ? selo(ci[0], ci[1]) : selo('mut', 'não rodou')}</td><td>${a.situacao.map(([c, t]) => selo({ ok: 'ok', and: 'am', blq: 'al', pen: 'mut', ac: 'ok' }[c] || 'mut', t)).join(' ')}</td></tr>`
+  }).join('')
+  const emAnd = `<section class="card" aria-label="Em andamento"><h2>Em andamento</h2><div class="rolar"><table><thead><tr><th>Pasta</th><th>Branch</th><th>À frente</th><th>PR</th><th>CI</th><th>Situação</th></tr></thead><tbody>${andamento || '<tr><td colspan="6" class="vazio">Nenhuma pasta de trabalho.</td></tr>'}</tbody></table></div></section>`
+
+  // pronto
+  const prontoItens = d.prs.erro || d.prs.semGithub ? [] : v.prontoPRs
+  const pronto = `<section class="card" aria-label="Pronto"><h2>Pronto · ${d.prs.erro ? '—' : prontoItens.length}</h2>${d.prs.erro ? '<p class="nota aviso">O GitHub não respondeu agora; a lista volta na próxima atualização.</p>'
+    : prontoItens.map((p) => `<div class="lin"><span class="selo ok">na main</span><span class="tx">PR #${p.numero} “${esc(p.titulo)}”${link(p.url, 'ver')}</span><span class="quando">${data(p.quando)}</span></div>`).join('') || '<p class="vazio">Nada novo nos últimos 7 dias.</p>'}
+<details class="tec"><summary>Commits da ${esc(ref || 'main')} nesse período (${d.main.commits.length})</summary><ul>${d.main.commits.map((c) => `<li><span class="quando">${data(c.quando)}</span> <code>${esc(c.hash)}</code> ${esc(c.assunto)}</li>`).join('')}</ul></details></section>`
+
+  // trabalho do dia do gerente
+  let gerente = ''
+  if (projeto.gerente) {
+    const r = lerTrabalhoDoDia(projeto.apelido)
+    gerente = `<section class="card" id="gerente" aria-label="Trabalho do dia"><h2>Trabalho do dia (gerente)</h2>${!r ? '<p class="nota">O gerente ainda não rodou hoje.</p>' : !r.ok ? `<p class="nota aviso">Sem trabalho do dia: ${esc(r.aviso)}</p>`
+      : `<p class="nota" style="margin:0 0 8px">Só proposta: nada entra na fila sem você aprovar.</p>${r.tarefas.map((x) => `<div class="lin"><span class="selo ink">${esc(x.prioridade)}</span><span class="tx"><b>${esc(x.titulo)}</b>${x.fase ? ` <span class="quando">· Fase ${esc(x.fase)}</span>` : ''}<span class="sub">Por quê: ${esc(x.porque || x.item)}</span><span class="sub tec">onde: ${esc(x.escopo.join(', '))} · até ${esc(x.maxArquivos)} arquivos</span></span></div>`).join('') || '<p class="vazio">Nenhuma tarefa proposta hoje.</p>'}
+${r.perguntas.map((x) => `<div class="lin"><span class="selo bco" style="background:var(--ams)">pergunta</span><span class="tx">${esc(x.texto)}${x.sugestao ? `<span class="sub">Sugestão: ${esc(x.sugestao)}</span>` : ''}</span></div>`).join('')}
+<p class="nota">Rodou às ${horaMin(Date.parse(r.quando))}${r.custoUSD ? ` · custo US$ ${r.custoUSD.toFixed(2)}` : ''}.</p>`}</section>`
+  }
+
+  // fases
+  const fases = d.plano.fases
+  const fasesHtml = `<section class="card" aria-label="Fases do plano"><h2>Fases do plano</h2>${d.plano.vazio ? '<p class="nota">Este projeto não tem plano no projetos.json.</p>' : d.plano.erro ? `<p class="nota aviso">${esc(d.plano.erro)}</p>` : fases.length
+    ? fases.map((f) => { const a = f.andamento || { fonte: 'nenhuma', pct: null }
+      return `<div class="lin fino"><span class="selo ${{ pen: 'mut', ok: 'ok', and: 'am' }[classePct(a.pct)]}" style="min-width:56px;justify-content:center" title="${esc(detalhePct(a, d.plano.estado))}">${esc(textoPct(a.pct))}</span><span class="tx" style="font-size:14px">${esc(f.n.replace(/^Fase\s+/, ''))} · ${esc(limpo(f.titulo))}<span class="sub tec">${esc(detalhePct(a, d.plano.estado))}</span></span></div>` }).join('') + `<p class="nota tec">${esc(NOTA_REGRA)}</p>`
+    : '<p class="nota">O plano não tem fases no formato “### Fase N — título”.</p>'}
+${projeto.painelBonito ? `<a href="/p/${esc(projeto.apelido)}/graficos" style="display:inline-block;margin-top:8px;font-size:13px;font-weight:600">Ver gráficos e fases</a>` : ''}</section>`
+  const decidido = v.jaDecidido.length ? `<section class="card" aria-label="Já decidido"><h2>Já decidido</h2>${v.jaDecidido.map((j) => `<p style="font-size:14px;margin-bottom:8px">${esc(j.alvo)} <span class="quando">· ${esc(j.motivo)}</span></p>`).join('')}</section>` : ''
+  const ro = v.robo && !v.robo.ausente ? `<section class="card" aria-label="Robô neste projeto"><h2>Robô neste projeto</h2><p style="font-size:14px">${v.robo.avaliadas.filter((t) => t.situacao !== 'feita').map((t) => `<b>${esc(t.id)}</b> ${esc(ROT_ROBO[t.situacao] || t.situacao)}`).join(' · ') || 'Nenhuma tarefa aberta.'}</p><a href="/novo/robo" style="display:inline-block;margin-top:8px;font-size:13px;font-weight:600">Abrir o robô</a></section>` : ''
+
+  // sessões do Claude deste projeto
+  const sess = `<section class="card sessoes tec">${blocoSessoes(d.atividade, { comProjeto: false, titulo: 'h2', volta: `/novo/p/${projeto.apelido}` })}</section>`
+
+  // cabeçalho do projeto
+  const abertos = d.prs.abertos || []
+  const ciTxt = d.prs.erro || d.prs.semGithub ? '' : abertos.some((p) => p.ci === 'vermelho') ? ' · CI vermelho' : abertos.length ? ' · CI verde' : ''
+  const f = estadoFetch.get(projeto.pasta) || {}
+  const subt = `${projeto.github ? `<code>${esc(projeto.github)}</code> · ` : ''}<code>${esc((ref || 'main').replace(/^origin\//, ''))}</code>${d.main.atualizadaEm ? ` lida do GitHub ${ha(d.main.atualizadaEm)}` : ''}${ciTxt}${d.prs.erro || d.prs.semGithub ? '' : ` · ${abertos.length} ${plural(abertos.length, 'PR aberto', 'PRs abertos')}`}`
+  const avisos = (d.prs.erro ? aviso(`GitHub indisponível: ${d.prs.erro}. PRs, CI e conflitos não aparecem; nada antigo é mostrado no lugar.`) : '')
+    + (d.prs.semGithub ? '<p class="nota aviso">Este projeto não tem “github” no projetos.json: PRs e CI não aparecem.</p>' : '')
+    + (particular(projeto) ? '<p class="nota aviso">A pasta local é particular e não é comparada com o GitHub.</p>' : '')
+    + (d.wt.erro ? aviso(`Não consegui ler as pastas de trabalho: ${d.wt.erro}`) : '')
+  const controleNota = d.controle.vazio ? 'Este projeto não tem CONTROLE.md no projetos.json.' : d.controle.erro ? `Atenção: ${d.controle.erro}.` : `Decisões lidas de ${d.controle.fonte}.`
+
+  const corpo = `${avisos}
+<div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>${nomeLogo(projeto)}</h1><p class="nv-sub">${subt}</p></div>${botaoModo}</div>
+<div class="nv-duas"><div class="nv-col">
+<section id="esperando" class="espera" aria-label="Esperando por você"><h2>Esperando por você · ${nEsp}</h2>${linhasEsp || '<div class="li"><span class="tx">Nada esperando por você agora.</span></div>'}<p class="nota tec">${esc(controleNota)}</p></section>
+${alertas}${normais}
+${trab}${emAnd}${pronto}${gerente}${sess}
+</div><aside class="nv-lado">${fasesHtml}${decidido}${ro}</aside></div>
+<p class="rodape tec">Os mesmos dados da tela atual (dadosProjeto) em ${((Date.now() - t0) / 1000).toFixed(1)} s. ${f.ultimoFim ? `Último git fetch ${ha(f.ultimoFim)}.` : ''}</p>`
+  return moldura({ titulo: `${projeto.nome} — ${tituloAba(est)}`, nonce, corpo, barra: cabecalho({ lista, atual: projeto, aba: 'agora', est, contagens, volta: `/novo/p/${projeto.apelido}`,
+    direita: `<span>${d.main.atualizadaEm ? `GitHub lido ${ha(d.main.atualizadaEm)}` : `atualizado às ${horaMin(geradoEm)}`}</span><a class="btn" href="${esc(atualizarHref || `/novo/p/${projeto.apelido}?atualizar=1`)}">Atualizar</a>` }) })
+}
+
+/* ================= fila do robô ================= */
+export async function paginaNovoRobo({ lista = [], nonce = '' } = {}) {
+  const r = lerRobo()
+  const est = estadoRobo()
+  const itens = itensEsperando(lista, lerAtividade(), r, est)
+  const contagens = new Map(lista.map((p) => [p.apelido, itens.filter((i) => i.proj === p.apelido).length]))
+  const [rc, rt] = r.ausente ? ['mut', '● sem dados'] : r.ativo === false ? ['mut', '● pausado · só commit local'] : ['ok', '● ativo · só commit local']
+  let corpo
+  if (r.ausente || r.erro || !r.temFila) {
+    corpo = `<div class="titulo-linha"><h1>Robô</h1>${botaoModo}</div>${aviso(r.erro ? `Não deu para ler a fila de tarefas (${r.erro}).` : r.ausente ? `Não achei os arquivos da fila de tarefas em ${r.pasta}.` : `Fila não encontrada em ${r.fila}.`)}`
+  } else {
+    const s = r.status
+    const rodando = s?.estado === 'rodando'
+    const t = rodando ? r.avaliadas.find((x) => x.id === s.tarefa) : null
+    const pct = rodando ? Math.round(((s.etapa || 1) / 3) * 100) : 0
+    const atual = rodando ? `<section class="card tarefa-atual" aria-label="Tarefa atual"><div class="topo"><span class="selo ink">${esc(t?.prioridade || '')}</span><h2>${esc(s.tarefa)} · ${esc(s.descricao || t?.descricao || '')}</h2><code class="quando">${esc(s.pasta || '')}</code></div>${barra(pct, true)}
+<div class="meta"><span>etapa ${s.etapa || 1} de 3</span><span>ciclo ${s.ciclo}/${s.maxCiclos}</span>${s.pausaPedida ? '<span>pausa pedida: não abre o próximo ciclo</span>' : ''}<span class="tec">PID ${esc(s.pid)}</span></div></section>`
+      : `<section class="card tarefa-atual" aria-label="Tarefa atual"><h2>Nada rodando agora</h2><div class="meta"><span>${esc(s?.motivo || (s ? '' : 'A fila ainda não rodou.'))}</span>${r.proxima ? `<span>próxima da fila: <b>${esc(r.proxima)}</b></span>` : ''}</div></section>`
+    const linhas = r.avaliadas.map((x) => {
+      const dia = r.diarios?.get(x.id)
+      return `<tr class="${x.situacao === 'feita' ? 'feito' : ''}"><td><b>${esc(x.id)}</b> <span class="quando">${esc(x.prioridade)}</span><small style="color:var(--ink)">${esc(String(x.descricao).slice(0, 140))}${x.descricao.length > 140 ? '…' : ''}</small>${dia ? `<small class="tec">diário: ${dia.resultado === 'ok' ? 'ok' : 'travou'} em ${esc(dia.minutos)} min${dia.commit ? ` · commit ${esc(dia.commit)}` : ''}${dia.falha ? ` · ${esc(dia.falha)}` : ''}</small>` : ''}</td><td><code>${esc(x.pasta)}</code></td><td>${selo(CLASSE_ROBO[x.situacao] || 'mut', ROT_ROBO[x.situacao] || x.situacao)}${x.id === r.proxima ? ' ' + selo('ok', 'próxima') : ''}</td><td class="quando">${esc(x.motivo)}</td></tr>`
+    }).join('')
+    const aprovar = r.avaliadas.filter((x) => x.situacao === 'espera_voce' || x.situacao === 'travada')
+    const lado = aprovar.length ? `<section class="espera" aria-label="Esperando você"><h2>Esperando você · ${aprovar.length}</h2>${aprovar.map((x) => `<div class="li"><span class="selo bco">${x.situacao === 'travada' ? 'travou' : 'revisão'}</span><span class="tx"><b>${esc(x.id)}</b> · ${esc(String(x.descricao).slice(0, 100))}<span class="sub">${esc(x.motivo)}</span></span></div>`).join('')}</section>` : ''
+    const dias = [...(r.diarios?.values() || [])].sort((a, b) => b.fim - a.fim).slice(0, 6)
+    const diario = `<section class="card diario" aria-label="Diário"><h2>Diário recente</h2>${dias.map((x) => `<div class="lin fino"><code class="hora">${horaMin(x.fim)}</code><span class="tx"${x.resultado === 'ok' ? '' : ' style="color:var(--al)"'}>${esc(x.tarefa || x.id || '')} ${x.resultado === 'ok' ? 'terminou' : 'travou'}${x.commit ? ` · commit <code>${esc(x.commit)}</code>` : ''}${x.falha ? ` · ${esc(x.falha)}` : ''}</span></div>`).join('') || '<p class="vazio">Sem diário ainda.</p>'}</section>`
+    corpo = `<div class="titulo-linha"><h1>Robô</h1>${selo(rc, rt)}${botaoModo}</div>${atual}
+<div class="nv-duas"><section class="card nv-col" aria-label="Fila"><h2>Fila · ${r.avaliadas.length}</h2><div class="rolar"><table><thead><tr><th>Tarefa</th><th>Pasta</th><th>Estado</th><th>Por quê</th></tr></thead><tbody>${linhas || '<tr><td colspan="4" class="vazio">Fila vazia.</td></tr>'}</tbody></table></div>
+<p class="nota tec">Lida de ${esc(r.fila)} com as regras do escalonador, sem rodar nada. Para pausar o robô entre um ciclo e outro, crie o arquivo ${esc(r.pausar)}. Os controles (pausar, nova tarefa, aprovar lições) ficam no app do robô: <a href="http://127.0.0.1:${esc(r.porta)}/" target="_blank" rel="noopener">abrir</a>.</p></section>
+<aside class="nv-lado">${lado}${diario}</aside></div>`
+  }
+  return moldura({ titulo: tituloAba(est), nonce, corpo, barra: cabecalho({ lista, atual: null, aba: 'robo', est, contagens, volta: '/novo/robo', direita: `<a class="btn" href="">Atualizar</a>` }) })
+}

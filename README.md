@@ -154,6 +154,18 @@ Tudo fica registrado com o motivo em `local/chat/registro.jsonl` (e as tarefas p
 
 **Só no seu computador:** o painel só escuta em 127.0.0.1; o envio da mensagem só vale vindo da própria página.
 
+## Tela nova (em teste)
+
+Uma tela nova, no desenho aprovado (cores claro e escuro, fontes e cantos do design system), já com o logo dos 4 estados do robô e o botão do chat. Ela roda ao lado da atual, no mesmo servidor; nada mudou nas telas de sempre.
+
+- Visão geral: `http://127.0.0.1:8766/novo`
+- Um projeto: `http://127.0.0.1:8766/novo/p/<apelido>` (o apelido é o do projetos.json)
+- Fila do robô: `http://127.0.0.1:8766/novo/robo`
+
+Mostra os mesmos dados da tela atual, só leitura. Vale também no celular (a janela estreita vira uma coluna). O botão do tema (◐ ☀ ☾) e o "Modo simples / Detalhes técnicos" funcionam igual.
+
+**Como voltar:** é só abrir o endereço de sempre (`http://127.0.0.1:8766/`). Trocar a tela atual pela nova é decisão do dono, depois de testar.
+
 ## Usar
 
 ### O painel

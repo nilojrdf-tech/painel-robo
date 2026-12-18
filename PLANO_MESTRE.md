@@ -75,7 +75,7 @@ Já feito antes das fases (base): painel, fila de tarefas e ganchos num projeto 
 **Ordem de agora (pedido do dono, 18/12/2026):**
 1. Percentual nas fases do plano. **Feito.**
 2. Chat com o robô, em 3 etapas: conversar e responder; agir; puxar conversa (Fase 3).
-3. Tela nova (Fase 6), já com o logo dos 4 estados e o chat.
+3. Tela nova (Fase 6), já com o logo dos 4 estados e o chat. **Montada em /novo, em teste; a troca espera o OK do dono.**
 4. Robô na VPS (Fase 7), com parada obrigatória antes de subir qualquer coisa.
 5. App instalável apontando para a VPS (Fase 8).
 
@@ -167,20 +167,25 @@ Para que serve: garantir que cada entrega mexe só no que foi combinado e que a 
 - `ferramentas/fila_para_issues.mjs`: simulação por padrão; `--criar` cria as issues das tarefas com `Nuvem: sim`.
 - Para valer de verdade, o check `escopo` precisa ser obrigatório na proteção da `main` (configuração do GitHub, só o dono liga).
 
-### Fase 6 — Tela nova e moderna (última): planejada
+### Fase 6 — Tela nova e moderna (última): montada em teste, troca espera o OK
 
 Para que serve: deixar o painel mais bonito e rápido, no mesmo padrão visual dos outros painéis do dono.
 
-1. Primeiro, uma parte que só lê os dados e entrega para a tela.
-2. Depois, a tela nova, no desenho já aprovado.
-3. Abre em menos de 2 segundos.
-
-4. Já vem com o logo dos 4 estados e o chat com o robô.
+1. Primeiro, uma parte que só lê os dados e entrega para a tela. **Feito.**
+2. Depois, a tela nova, no desenho já aprovado. Montada em `/novo`, ao lado da atual. **Feito.**
+3. Abre em menos de 2 segundos. **Feito.**
+4. Já vem com o logo dos 4 estados e o chat com o robô. **Feito.**
+5. Trocar a tela atual pela nova: espera o OK do dono.
 
 **Saída:** a tela nova mostra tudo o que o painel de hoje mostra, com o logo e o chat, e abre em menos de 2 segundos.
 
 #### Detalhes técnicos
 - API local somente leitura; front em HTML/CSS puro, no design system aprovado em 17/12/2026.
+- Rotas novas, só GET, no mesmo servidor: `/novo` (visão geral), `/novo/p/<apelido>` (projeto), `/novo/robo` (fila) e `/novo.css` (estilo, com cache). As telas atuais não mudaram.
+- Os dados saem das mesmas funções da tela atual: `dadosGeral()` e `dadosProjeto()` em `painel/gerar_painel.mjs` (a tela atual passou a usá-las também). A visão geral guarda o git e o GitHub por 20 s em memória; com o guardado quente a página abre em cerca de 0,1 s.
+- `painel/novo.mjs` monta o HTML; `painel/app/novo.css` traz as cores, fontes, espaços e cantos do design system (claro e escuro, pelo mesmo seletor de tema); a barra de cima é a `barraEstadoHtml` (logo dos 4 estados e botão do chat).
+- Testes em `painel/novo.test.mjs`: 3 rotas, tema, projeto sem CONTROLE.md e sem logo, nenhum POST novo, escape de HTML.
+- Ainda não tem: a tela "Atividade" separada e a de "Plano do dia" do desenho (a atividade das sessões aparece dentro das telas).
 
 ### Fase 7 — Robô na VPS: vai fazer
 
