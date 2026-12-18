@@ -127,3 +127,72 @@ test('marcarProposta: na fila ou agora não, uma vez só', async () => {
   assert.throws(() => marcarProposta('teste', 1, 'apagar', {}, { pasta }), /estado inválido/)
   assert.doesNotMatch(descricaoParaFila(r.tarefas[0]), /\|/)
 })
+
+// ---- Rodada das 8h: horário certo, lê plano e controle, cada tarefa com motivo tirado do plano ----
+
+import { lerFontes, HORA_GERENTE } from './gerente_rodada.mjs'
+
+test('agenda: semana inteira às 8h, só seg a sex', () => {
+  // 14/12/2026 é segunda; 20/12/2026 é domingo.
+  const esperado = { 14: true, 15: true, 16: true, 17: true, 18: true, 19: false, 20: false }
+  for (const [dia, sim] of Object.entries(esperado)) {
+    assert.equal(deveRodarAgora(new Date(`2026-12-${dia}T08:00:00`), false, 8), sim, `dia ${dia}`)
+  }
+})
+
+test('agenda: hora padrão é 8 e a janela segue a hora combinada', () => {
+  if (!process.env.GERENTE_HORA) assert.equal(HORA_GERENTE, 8)
+  const d = (h) => new Date(`2026-12-16T${h}:00`)   // quarta
+  assert.equal(deveRodarAgora(d('08:59'), false, 9), false)
+  assert.equal(deveRodarAgora(d('09:00'), false, 9), true)
+  assert.equal(deveRodarAgora(d('12:59'), false, 9), true)
+  assert.equal(deveRodarAgora(d('13:00'), false, 9), false)
+  assert.equal(deveRodarAgora(d('00:30'), false, 8), false)
+  assert.equal(deveRodarAgora(d('23:30'), false, 8), false)
+})
+
+test('pedido leva o que está no plano e no controle (pendentes, decidido, trabalhando agora)', () => {
+  const { projeto } = projetoFalso()
+  const fontes = lerFontes(projeto)
+  assert.match(fontes.plano, /tela de login/)
+  assert.match(fontes.controle, /Ajustar o rodapé/)
+  const p = montarPedido(projeto, resumoGerente({ plano: fontes.plano, controle: fontes.controle }), fontes.perguntas)
+  assert.match(p, /- \(Fase 1\) tela de login/)
+  assert.match(p, /Sem servidor novo/)
+  assert.match(p, /Ajustar o rodapé/)
+  assert.match(p, /só proponha tarefas que citem um destes/)
+})
+
+test('nenhuma tarefa sem motivo tirado do plano', () => {
+  const resumo = resumoGerente({ plano: PLANO, controle: CONTROLE })
+  const r = conferirResposta({ tarefas: [
+    { titulo: 'Sem item', escopo: ['src/'] },
+    { titulo: 'Item vazio', item: '   ', escopo: ['src/'] },
+    { titulo: 'Pedaço curto', item: 'login', escopo: ['src/'] },
+    { titulo: 'Uma letra', item: 'e', escopo: ['src/'] },
+    { titulo: 'Item já feito', item: 'cadastro', escopo: ['src/'] },
+    { titulo: 'Item inteiro', item: 'tela de login', fase: 7, escopo: ['src/'] },
+    { titulo: 'Trecho longo', item: 'recuperar senha por e-mail', escopo: ['src/'] },
+    { titulo: 'Com etiqueta', item: '**[ALTA] recuperar senha por e-mail**', escopo: ['src/'] },
+  ] }, resumo)
+  assert.deepEqual(r.tarefas.map((t) => t.titulo), ['Item inteiro', 'Trecho longo', 'Com etiqueta'])
+  assert.equal(r.descartes.filter((x) => /não cita um item do plano/.test(x)).length, 5)
+  assert.ok(r.tarefas.every((t) => t.item.trim()))
+  assert.equal(r.tarefas[0].fase, 1)   // a fase vem do plano, não do que o Claude disse
+})
+
+test('rodada grava cada tarefa com o motivo do plano, e a fila recebe esse motivo', async () => {
+  const { raiz, projeto } = projetoFalso()
+  const pasta = join(raiz, 'saida')
+  const texto = JSON.stringify({ tarefas: [
+    { titulo: 'Recuperar senha', item: 'recuperar senha por e-mail', escopo: ['src/'], porque: 'pedido antigo' },
+    { titulo: 'Inventada', item: 'tela de pagamento', escopo: ['src/'] },
+  ] })
+  const r = await rodadaProjeto(projeto, { pasta, executar: async () => ({ ok: true, texto }), agora: new Date('2026-12-18T08:00:00'), origem: 'automatica' })
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.tarefas.map((t) => t.titulo), ['Recuperar senha'])
+  assert.match(r.descartes.join(' '), /Inventada.*não cita um item do plano/)
+  const lido = lerTrabalhoDoDia('teste', { pasta, agora: new Date('2026-12-18T09:00:00') })
+  assert.equal(lido.automaticaHoje, true)
+  assert.match(descricaoParaFila(lido.tarefas[0]), /Motivo \(plano\): recuperar senha por e-mail\. pedido antigo/)
+})
