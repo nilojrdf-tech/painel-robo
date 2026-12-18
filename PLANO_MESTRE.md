@@ -133,17 +133,19 @@ Para que serve: mostrar de longe que o robô está trabalhando, sem precisar ler
 #### Detalhes técnicos
 - Animação CSS nos olhos da marca (`painel/marca/`), respeitando `prefers-reduced-motion`.
 
-### Fase 5 — Conferência no GitHub: planejada
+### Fase 5 — Conferência no GitHub: feita (18/12/2026)
 
 Para que serve: garantir que cada entrega mexe só no que foi combinado e que a fila do computador vira pedidos no GitHub sozinha.
 
-1. O GitHub recusa a entrega que mexer em arquivos fora do combinado no pedido.
-2. As tarefas da fila do computador viram pedidos no GitHub, sem eu copiar nada.
+1. O GitHub recusa a entrega que mexer em arquivos fora do combinado no pedido. **Feito.**
+2. As tarefas da fila do computador viram pedidos no GitHub, sem eu copiar nada (marque "Nuvem: sim" na tarefa). **Feito.**
 
 **Saída:** uma entrega que mexe fora do combinado é recusada, e uma tarefa da fila aparece sozinha como pedido no GitHub.
 
 #### Detalhes técnicos
-- Check no CI que compara os arquivos do PR com o `Escopo:` declarado na issue; a fila local cria as issues.
+- Check `escopo` (`.github/workflows/escopo.yml` + `ferramentas/conferir_escopo.mjs`) compara os arquivos do PR com o `Escopo:` da issue ligada (branch `painelrobo/issue-N` ou "Fecha #N"); sem issue ou sem escopo, passa.
+- `ferramentas/fila_para_issues.mjs`: simulação por padrão; `--criar` cria as issues das tarefas com `Nuvem: sim`.
+- Para valer de verdade, o check `escopo` precisa ser obrigatório na proteção da `main` (configuração do GitHub, só o dono liga).
 
 ### Fase 6 — Tela nova e moderna (última): planejada
 
