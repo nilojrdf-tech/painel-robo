@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process'
 import http from 'node:http'
 import { SERVICE_WORKER, manifesto, PASTA_ICONES, avisosDesde } from './app.mjs'
 import { VERSAO } from './versao.mjs'
+import { portaLivre } from './porta_livre.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 const raiz = mkdtempSync(join(tmpdir(), 'app-'))
@@ -23,7 +24,7 @@ writeFileSync(join(chat, 'registro.jsonl'), [
   { quando: new Date(agora - 40_000).toISOString(), conversa: 'outro-que-nao-existe', evento: 'aviso', motivo: 'x' },
   { quando: new Date(agora - 99_000_000).toISOString(), conversa: 'geral', evento: 'aviso', motivo: 'velho' },
 ].map((r) => JSON.stringify(r)).join('\n') + '\n')
-const PORTA = 8700 + Math.floor(Math.random() * 90)
+const PORTA = await portaLivre()
 let filho
 const pedir = (caminho, { metodo = 'GET', headers = {} } = {}) => new Promise((ok, falha) => {
   const r = http.request({ host: '127.0.0.1', port: PORTA, path: caminho, method: metodo, headers: { host: `127.0.0.1:${PORTA}`, ...headers } }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => ok({ status: res.statusCode, corpo: b, h: res.headers })) })

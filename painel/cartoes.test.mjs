@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { spawn, spawnSync } from 'node:child_process'
 import http from 'node:http'
 import { validarPedido, limparLayout, faixas, IDS } from './cartoes.mjs'
+import { portaLivre } from './porta_livre.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 const raiz = mkdtempSync(join(tmpdir(), 'cartoes-'))
@@ -17,7 +18,7 @@ const pasta = sub('proj')
 for (const a of [['init', '-q', '-b', 'main'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'inicio']]) spawnSync('git', a, { cwd: pasta })
 writeFileSync(join(raiz, 'projetos.json'), JSON.stringify({ projetos: [{ nome: 'Ficticio', apelido: 'ficticio', pasta, cor: '#336699', buscarNovidades: false }] }))
 const layouts = sub('layouts')
-const PORTA = 8800 + Math.floor(Math.random() * 90)
+const PORTA = await portaLivre()
 let filho
 const pedir = (caminho, { metodo = 'GET', corpo = null, origin = `http://127.0.0.1:${PORTA}`, extra = {} } = {}) => new Promise((ok, falha) => {
   const h = { host: `127.0.0.1:${PORTA}`, ...extra }
