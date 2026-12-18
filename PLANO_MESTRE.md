@@ -116,11 +116,11 @@ Para que serve: deixar o robô trabalhar no GitHub sozinho, sem o meu computador
 
 Para que serve: eu não ficar copiando e colando entre sessões. Uma IA dentro do painel, que conhece os projetos, organiza o trabalho do dia e só me chama para o que é de verdade meu.
 
-1. Todo dia útil às 8h, ela lê o plano e o controle de cada projeto ligado.
-2. Propõe o trabalho do dia, cada tarefa com o motivo tirado do plano.
-3. O que é simples ela decide sozinha e põe para andar.
-4. Só me chama para o que é meu: dinheiro, servidor, dado real de cliente, senhas, ou algo que só eu ou a minha equipe sabemos. Essas perguntas aparecem no painel em "Esperando por você", com a mensagem pronta para copiar.
-5. Começa com um projeto só (o piloto, escolhido fora do repositório). Nos primeiros 2 a 3 dias, só propõe e mostra quanto custou cada dia.
+1. Todo dia útil às 8h, ela lê o plano e o controle de cada projeto ligado. **Feito.**
+2. Propõe o trabalho do dia, cada tarefa com o motivo tirado do plano. **Feito.**
+3. O que é simples ela decide sozinha e põe para andar. **Feito.**
+4. Só me chama para o que é meu: dinheiro, servidor, dado real de cliente, senhas, ou algo que só eu ou a minha equipe sabemos. Essas perguntas aparecem no painel em "Esperando por você", com a mensagem pronta para copiar. **Feito.**
+5. Começa com um projeto só (o piloto, escolhido fora do repositório). Nos primeiros 2 a 3 dias, só propõe e mostra quanto custou cada dia. **Feito.**
 6. Decide sozinho o baixo risco (testes, documentação, plano, painel, consertos pequenos) e responde perguntas simples — ligado no projeto-piloto em 18/12/2026, antes do fim do piloto, a pedido do dono. **Feito.** Só nos projetos em que o dono ligou isso; os outros continuam só propondo.
 7. Travas, por projeto: no máximo 10 tarefas postas sozinho por dia (passou, ele para e avisa); se a mesma tarefa falhar 2 vezes, ele para de insistir e pede ajuda; botão "Pausar gerente" no painel e na tela da fila; o painel mostra por dia quantas tarefas ele pôs, quantas perguntas respondeu, o custo e o que decidiu e por quê. Banco de dados, segurança, separação entre empresas, LGPD, backup, servidor, chaves, dinheiro e dado real de cliente nunca são decididos sozinho: esperam o clique do dono.
 8. Chat com o robô — etapa 1 (conversar e responder) **Feito.**; etapa 2 (agir: ordens, fila, pausar, cartões de confirmação, mensagens prontas) **Feito.**; etapa 3 (puxar conversa: avisos sozinho, bolinha de não lidos) **Feito.** Botão "Conversar com o robô" na barra de cima, em todas as páginas do painel; abre um painel lateral. O dono pergunta e o gerente responde lendo plano, CONTROLE.md, perguntas, fila e GitHub; ainda não age.
