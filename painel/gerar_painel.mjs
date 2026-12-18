@@ -37,6 +37,7 @@ import { lerPagina, lerFasesEDecisoes, principal } from './implantacao.mjs'
 import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
 import { lerRobo } from './robo.mjs'
 import { lerTrabalhoDoDia, historicoCusto, HORA_GERENTE } from './gerente_rodada.mjs'
+import { comAuto } from './gerente_auto.mjs'
 import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit, SCRIPT_TEMA, BOTAO_TEMA } from './marca/tema.mjs'
 import { semPrefixo, simplificar, frasePronto, ehAtualizacaoAutomatica, juntarDecisoes, tarefaParada, situacaoSimples, fraseAcao } from './simples.mjs'
 import { configAtividade, lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, CSS_ATIVIDADE } from './atividade.mjs'
@@ -1057,7 +1058,7 @@ ${d.prs.erro ? '<p class="nota aviso">PRs juntados: indisponível (GitHub fora).
 <details><summary>Commits da ${esc(REF())} nesse período (${d.main.commits.length})</summary><ul>${commits}</ul></details>
 <p class="nota">${esc(fetchTxt)} ${esc(fetchNota)}</p></section>
 
-${blocoGerente(Pj)}
+${comAuto(Pj, blocoGerente(Pj))}
 <section><h2>${num(5)}. Fases do plano <span class="n tec">${d.plano.fonte ? `(de ${esc(d.plano.fonte)})` : ''}</span></h2><p class="acao simp">Nada para você fazer aqui.</p>
 ${d.plano.vazio ? '<p class="nota">Este projeto não tem plano no projetos.json (campo “plano”).</p>'
     : d.plano.erro ? `<p class="nota aviso">${esc(d.plano.erro)}</p>`

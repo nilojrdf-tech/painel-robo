@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url'
 import { ligarGanchos, desligarGanchos, guardarMensagem } from './ganchos.mjs'
 import { gerarPainel, barraParaPortal, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
+import { definirPausaGerente } from './gerente_auto.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
 import { arquivoMarca } from './marca/tema.mjs'
 
@@ -68,6 +69,23 @@ http.createServer(async (req, res) => {
     try { r = acao === 'ligar' ? ligarGanchos() : acao === 'desligar' ? desligarGanchos() : { ok: false, texto: 'ação desconhecida' } }
     catch (e) { r = { ok: false, texto: e.message } }
     guardarMensagem(r)
+    res.writeHead(303, { ...BASE, location: volta }); return res.end()
+  }
+  // Segunda exceção, também só sobre o próprio PainelRobô: pausar/ligar o gerente DE UM PROJETO (cria ou apaga
+  // local/gerente/PAUSAR-<apelido>). Mesma checagem de Origin da ação dos ganchos.
+  if (req.method === 'POST' && rota === '/acao/gerente') {
+    const origem = req.headers.origin
+    const site = req.headers['sec-fetch-site']
+    if (!(origem === ORIGEM || origem === `http://localhost:${PORTA}`) || (site && site !== 'same-origin')) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    let corpo = ''
+    for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
+    const p = new URLSearchParams(corpo)
+    const acao = p.get('acao')
+    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    let r
+    try { r = acao === 'pausar' || acao === 'ligar' ? definirPausaGerente(String(p.get('apelido') || ''), acao === 'pausar', lerProjetos().lista) : { ok: false, texto: 'ação desconhecida' } }
+    catch (e) { r = { ok: false, texto: e.message } }
+    if (!r.ok) return texto(res, 400, r.texto)
     res.writeHead(303, { ...BASE, location: volta }); return res.end()
   }
   if (req.method !== 'GET' || !rota) return texto(res, 404, 'não encontrado')
