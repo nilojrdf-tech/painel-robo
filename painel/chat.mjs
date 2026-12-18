@@ -31,10 +31,10 @@ import { ordensValidas, lerOrdens, horaDe } from './ordens.mjs'
 const aqui = dirname(fileURLToPath(import.meta.url))
 export const pastaChat = () => resolve(process.env.CHAT_DADOS || join(PASTA_PAINEL, 'chat'))
 export const MAX_TEXTO_DONO = 4000
-export const MAX_RECENTES = 12
+export const MAX_RECENTES = 8
 export const RESUMO_A_CADA = 20
 export const MAX_LINHAS_RESUMO = 15
-export const LIMITE = { bloco: 3500, paragrafo: 500, total: 14000, resumo: 2500, mensagem: 1500 }
+export const LIMITE = { bloco: 3500, paragrafo: 500, total: 9000, resumo: 2500, mensagem: 1000 }
 const CONVERSA = /^(geral|[a-z0-9][a-z0-9-]{0,30})$/
 
 const hojeISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -346,7 +346,20 @@ export function enviarDoDono(conversa, texto, opc = {}) {
     guardarMensagem(conversa, { tipo: 'dono', texto: t }, opc)
     registrar(conversa, 'pergunta', {}, opc)
   } catch (e) { soltarTrava(conversa, opc); return { ok: false, motivo: e.message } }
-  const promessa = responder(conversa, lista, opc).catch(() => {})
+  // Pergunta de status que dá para responder por regra ("o que está rodando?"): não chama o Claude (economia de cota).
+  const promessa = (async () => {
+    try {
+      const m = await import('./chat_semia.mjs')
+      const sem = m.respostaSemIA(conversa, t, { lista, dados: opc.dados, pastaGerente: opc.pastaGerente, agora: opc.agora || new Date(), registro: opc.registro, historico: opc.historico })
+      if (sem) {
+        guardarMensagem(conversa, { tipo: 'robo', texto: sem, custoUSD: 0 }, opc)
+        registrar(conversa, 'resposta', { custoUSD: 0, semIA: true }, opc)
+        soltarTrava(conversa, opc)
+        return
+      }
+    } catch { /* se a regra falhar, o Claude responde */ }
+    await responder(conversa, lista, opc)
+  })().catch(() => { soltarTrava(conversa, opc) })
   return { ok: true, promessa }
 }
 
@@ -363,7 +376,7 @@ async function responder(conversa, lista, opc) {
     const ordens = ordensValidas(conversa === 'geral' ? null : conversa, agora, lerOrdens(pasta))
     const pedido = montarPedido({ conversa, nome: projeto?.nome || 'geral', contexto, resumo: lerResumo(conversa, { pasta }).slice(0, LIMITE.resumo), recentes, pedirResumo, pessoas, ordens, agora })
     const cwd = projeto && existsSync(projeto.pasta) ? projeto.pasta : resolve(aqui, '..')
-    const e = await executar(pedido, cwd, { modelo: process.env.CHAT_MODELO || 'sonnet', minutos: 4, turnos: 8 })
+    const e = await executar(pedido, cwd, { ...(process.env.CHAT_MODELO ? { modelo: process.env.CHAT_MODELO } : {}), tarefa: 'chat', minutos: 4, turnos: 8 })
     if (!e.ok) {
       guardarMensagem(conversa, { tipo: 'aviso', texto: `Não consegui responder agora: ${corta(e.erro || 'erro desconhecido', 200)}` }, { pasta })
       registrar(conversa, 'erro', { motivo: e.erro, custoUSD: e.custoUSD }, { pasta })

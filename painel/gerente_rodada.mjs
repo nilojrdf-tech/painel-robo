@@ -18,6 +18,7 @@ import { readdirSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { resumoGerente } from './gerente.mjs'
 import { lerProjetos, PASTA_PAINEL, absolutoNoProjeto } from './projetos.mjs'
+import { escolher, argsClaude, registrarGasto } from '../robo/modelos.mjs'
 
 export const PASTA_GERENTE = resolve(process.env.PAINEL_GERENTE_DADOS || join(PASTA_PAINEL, 'gerente'))
 export const MAX_TAREFAS = 5
@@ -124,10 +125,17 @@ export function conferirResposta(obj, resumo) {
 }
 
 /** Chama o Claude só com leitura. Devolve { ok, texto, custoUSD, tokens, erro }. */
-export function executarClaude(pedido, cwd, { modelo = process.env.GERENTE_MODELO || 'opus', minutos = 5, turnos = 10 } = {}) {
+export function executarClaude(pedido, cwd, { modelo, esforco, minutos = 5, turnos = 10, tarefa = 'gerente_planejamento', nivel, registrar = true } = {}) {
   const cmd = process.env.CLAUDE_CMD || 'claude'
+  // Sem escolha de quem chamou: a regra de economia decide (local/modelos.json). Modelo no ambiente (GERENTE_MODELO) vale por cima.
+  const origem = tarefa.startsWith('chat') ? 'chat' : 'gerente'
+  const sel = { ...escolher(tarefa), minutos, turnos }
+  if (modelo) sel.modelo = modelo
+  else if (process.env.GERENTE_MODELO && origem === 'gerente') sel.modelo = process.env.GERENTE_MODELO
+  if (esforco) sel.esforco = esforco
+  if (nivel) sel.nivel = nivel
   return new Promise((res) => {
-    const filho = spawn(`${cmd} -p --output-format json --model ${modelo} --max-turns ${turnos} --permission-mode default --allowedTools "Read Grep Glob" --disallowedTools "Bash Edit Write NotebookEdit WebFetch WebSearch"`,
+    const filho = spawn(`${cmd} -p --output-format json${argsClaude(sel)} --max-turns ${turnos} --permission-mode default --allowedTools "Read Grep Glob" --disallowedTools "Bash Edit Write NotebookEdit WebFetch WebSearch"`,
       { cwd, shell: true, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
     let out = '', err = '', estourou = false
     filho.stdout.setEncoding('utf8').on('data', (d) => { if (out.length < 16e6) out += d })
@@ -145,6 +153,8 @@ export function executarClaude(pedido, cwd, { modelo = process.env.GERENTE_MODEL
       try { j = JSON.parse(out) } catch {}
       if (!j) return res({ ok: false, erro: `saída do Claude ilegível (código ${status}) ${err.slice(0, 300)}` })
       const u = j.usage || {}
+      const tokens = (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0)
+      if (registrar) registrarGasto({ origem, tarefa, nivel: sel.nivel, modelo: sel.modelo, esforco: sel.esforco, custoUSD: Number(j.total_cost_usd) || 0, tokens, ok: !j.is_error })
       res({ ok: !j.is_error, texto: j.result || '', custoUSD: Number(j.total_cost_usd) || 0,
         tokens: (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0),
         erro: j.is_error ? String(j.result || j.subtype || 'erro').slice(0, 300) : '' })
@@ -168,19 +178,22 @@ async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta 
   const fontes = lerFontes(projeto)
   const resumo = resumoGerente({ plano: fontes.plano, controle: fontes.controle })
   const base = { projeto: projeto.apelido, nome: projeto.nome, quando: agora.toISOString(), modo: 'só propõe', origem }
+  // Economia: a 1ª rodada do dia é o planejamento (modelo forte); as extras do mesmo dia rodam no padrão.
+  const anterior = lerTrabalhoDoDia(projeto.apelido, { pasta, agora })
+  const escolha = escolher(anterior ? 'gerente_repeticao' : 'gerente_planejamento')
   let r
   if (resumo.aviso) r = { ...base, ok: false, aviso: resumo.aviso }
   else {
-    const e = await executar(montarPedido(projeto, resumo, fontes.perguntas), projeto.pasta)
+    const e = await executar(montarPedido(projeto, resumo, fontes.perguntas), projeto.pasta, { modelo: process.env.GERENTE_MODELO || escolha.modelo, esforco: escolha.esforco, nivel: escolha.nivel, minutos: escolha.minutos, turnos: escolha.turnos, tarefa: anterior ? 'gerente_repeticao' : 'gerente_planejamento' })
     const obj = e.ok ? extrairJSON(e.texto) : null
     r = obj ? { ...base, ok: true, ...conferirResposta(obj, resumo) }
       : { ...base, ok: false, aviso: e.ok ? 'a resposta não veio no formato combinado' : `o Claude falhou: ${e.erro}` }
     r.custoUSD = e.custoUSD || 0
+    r.nivel = escolha.nivel; r.modelo = process.env.GERENTE_MODELO || escolha.modelo; r.esforco = escolha.esforco
     r.tokens = e.tokens || 0
   }
   r.segundos = Math.round((Date.now() - t0) / 1000)
   // Custo do dia: soma de todas as rodadas do dia (a rodada nova substitui o resultado, não o custo).
-  const anterior = lerTrabalhoDoDia(projeto.apelido, { pasta, agora })
   r.rodadas = (anterior?.rodadas || (anterior ? 1 : 0)) + 1
   r.custoDiaUSD = Math.round(((anterior?.custoDiaUSD ?? anterior?.custoUSD ?? 0) + (r.custoUSD || 0)) * 10000) / 10000
   r.automaticaHoje = r.origem === 'automatica' || !!anterior?.automaticaHoje

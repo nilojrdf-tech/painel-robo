@@ -75,6 +75,7 @@ conf("E. estouro de tempo vira [!] com EXCEÇÃO de tempo", /- \[!\] T5[^\n]*\n 
 conf("E. o processo neto foi encerrado (taskkill /T)", neto > 0 && !vivo(neto), `neto ${neto} vivo=${vivo(neto)}`);
 conf("E. sem reset: o trabalho pela metade ficou na pasta", fs.existsSync(path.join(proj, "src", "meio.txt")) && g(proj, "status", "--porcelain").includes("meio.txt"));
 conf("E. BAIXA usa --max-turns 25 e vigia 3", /--max-turns 25/.test(fs.readFileSync(ARGS, "utf8")) && /--VIGIA=3/.test(fs.readFileSync(ARGS, "utf8")));
+conf("E2. fila usa o nível padrão: --model sonnet --effort medium e --output-format json", /--output-format json --model sonnet --effort medium/.test(fs.readFileSync(ARGS, "utf8")));
 fs.rmSync(path.join(proj, "src", "meio.txt"));
 
 // F. conflito real previsto bloqueia; com "Merge: main" vira aviso
