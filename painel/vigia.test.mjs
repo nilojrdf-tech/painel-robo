@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { casoTrabalhando, casoResolvidos, casoGerente, casoPastas, casoFilaArquivos, casoTravadas, casoVersao, cartaoVigiaHtml } from './vigia.mjs'
+import { casoTrabalhando, casoResolvidos, casoGerente, casoPastas, casoFilaArquivos, casoTravadas, casoVersao, cartaoVigiaHtml, casoCI, casoAtivoSemLinha, casoResolvidosSeguro, entregasDoPlano, notaCorrecao, soNovos, pastaVigia } from './vigia.mjs'
 
 test('1: trabalhando parado ou já na main', () => {
   const r = casoTrabalhando('proj', [{ pasta: 'a', pronto: true, motivoPronto: 'PR 3 já juntado' }, { pasta: 'b', paradoQ: true, ultimaAtiv: '10:00' }, { pasta: 'c' }])
@@ -42,4 +42,44 @@ test('cartão: escapa HTML, filtra por projeto, sem innerHTML', () => {
   const h = cartaoVigiaHtml(res, 'proj')
   assert.ok(!h.includes('<script>')); assert.ok(h.includes('&lt;script&gt;')); assert.ok(!h.includes('>o<'))
   assert.match(cartaoVigiaHtml(null), /ainda não rodou/)
+})
+
+test('pastaVigia fica dentro do repositório e sem %', () => {
+  const antes = process.env.PAINEL_VIGIA; delete process.env.PAINEL_VIGIA
+  try {
+    const p = pastaVigia().replace(/\\/g, '/')
+    const raiz = new URL('..', import.meta.url).pathname
+    assert.ok(!p.includes('%')); assert.ok(p.toLowerCase().includes('/local/painel')); assert.ok(p.length > 10 && !raiz.includes('\0'))
+    assert.ok(p.startsWith(process.cwd().replace(/\\/g, '/').slice(0, 3)))
+  } finally { if (antes !== undefined) process.env.PAINEL_VIGIA = antes }
+})
+test('8: CI da main com erro ou vermelho', () => {
+  assert.equal(casoCI('proj', { estado: 'verde' }).length, 0)
+  assert.equal(casoCI('proj', { estado: 'sem', semGithub: true }).length, 0)
+  assert.equal(casoCI('proj', { estado: 'sem', erro: 'gh falhou' })[0].tipo, 'ci-main-erro')
+  const v = casoCI('proj', { estado: 'vermelho', url: 'https://github.com/x/y/actions/runs/1', falhou: ['testes'] })[0]
+  assert.equal(v.tipo, 'ci-main-vermelho'); assert.match(v.texto, /https:\/\/github\.com/)
+})
+test('9: atividade recente com Trabalhando agora vazio', () => {
+  const agora = 10_000_000, pastas = [{ nome: 'a', ativaEm: agora - 5 * 60_000 }, { nome: 'b', ativaEm: agora - 60 * 60_000 }]
+  assert.equal(casoAtivoSemLinha('proj', pastas, 0, agora)[0].tipo, 'ativo-sem-linha')
+  assert.equal(casoAtivoSemLinha('proj', pastas, 1, agora).length, 0)
+  assert.equal(casoAtivoSemLinha('proj', [pastas[1]], 0, agora).length, 0)
+})
+test('2b: item "Feito." do plano cobre pergunta, nunca assunto sensível', () => {
+  const plano = '1. Atualizar plano marcando itens prontos do código. **Feito.**\n2. Outra coisa pendente'
+  const e = entregasDoPlano(plano); assert.equal(e.length, 1)
+  assert.equal(casoResolvidosSeguro('proj', [{ tipo: 'pergunta', texto: 'Posso atualizar plano marcando itens prontos do código?' }], e).length, 1)
+  assert.equal(casoResolvidosSeguro('proj', [{ tipo: 'pergunta', texto: 'Posso apagar a senha do banco de produção em produção agora?' }], [{ titulo: 'apagar a senha do banco de produção em produção agora' }]).length, 0)
+})
+test('correção sozinha só registra; registro só de novos', () => {
+  assert.match(notaCorrecao({ tipo: 'gerente-parado' }), /agenda de 2 h/)
+  assert.match(notaCorrecao({ tipo: 'pasta-na-main' }), /pastaJaNaMain/)
+  assert.equal(notaCorrecao({ tipo: 'outro' }), null)
+  const a = { tipo: 't', projeto: 'p', texto: 'x' }
+  assert.equal(soNovos([a], { corrigidos: [a] }).length, 0); assert.equal(soNovos([a], null).length, 1)
+})
+test('cartão do projeto some sem alerta; visão geral mostra "Nenhum alerta"', () => {
+  const res = { quando: new Date().toISOString(), alertas: [], corrigidos: [] }
+  assert.equal(cartaoVigiaHtml(res, 'proj'), ''); assert.match(cartaoVigiaHtml(res), /Nenhum alerta/)
 })
