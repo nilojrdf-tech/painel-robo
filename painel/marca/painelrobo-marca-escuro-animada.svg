@@ -2,7 +2,7 @@
   <style>
   .olho-a{animation:pisca 2.4s ease-in-out infinite;}
   .olho-b{animation:pisca 2.4s ease-in-out infinite;animation-delay:-1.2s;}
-  @keyframes pisca{0%,40%{opacity:1}50%,90%{opacity:.25}100%{opacity:1}}
+  @keyframes pisca{0%,100%{opacity:1}50%{opacity:.35}}
   @media (prefers-reduced-motion: reduce){.olho-a,.olho-b{animation:none;opacity:1}}
 </style>
   <rect x="30" y="5" width="4" height="9" rx="2" fill="#EEF1F4"/>

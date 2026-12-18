@@ -120,13 +120,13 @@ Para que serve: eu não ficar copiando e colando entre sessões. Uma IA dentro d
 - Desenho de 17/12/2026 (local/desenhos/ROBO_GERENTE.md), a ser revisto com a nova regra "decide sozinha o que é simples". Ordem: G1 leitor do plano sem IA (feito em 18/12/2026); G2 rodada de teste com o resultado no painel (feito em 18/12/2026, `node painel/gerente_rodada.mjs`); G3 botões "Pôr na fila" e "Agora não" na tela da fila e perguntas do gerente em "Esperando por você" (feito em 18/12/2026); depois do piloto, decidir sozinha o simples e pôr na fila (só com aprovação); G4 horário das 8h em dia útil e custo de cada dia (feito em 18/12/2026).
 - Opus planeja e Sonnet executa. `claude -p` só com leitura (Read, Grep, Glob) no planejamento; resposta em JSON conferida pelo código.
 
-### Fase 4 — Logo animado: planejada
+### Fase 4 — Logo animado: feita (18/12/2026)
 
 Para que serve: mostrar de longe que o robô está trabalhando, sem precisar ler nada.
 
-1. Os dois olhos do logo acendem e apagam um de cada vez: o verde e depois o âmbar.
-2. Só anima enquanto o robô está fazendo uma tarefa; parado, o logo fica quieto.
-3. Movimento suave, que não cansa a vista, e desligado para quem pede menos movimento no computador.
+1. Os dois olhos do logo acendem e apagam um de cada vez: o verde e depois o âmbar. **Feito.**
+2. Só anima enquanto o robô está fazendo uma tarefa; parado, o logo fica quieto. **Feito.**
+3. Movimento suave, que não cansa a vista, e desligado para quem pede menos movimento no computador. **Feito.**
 
 **Saída:** o logo anima no painel quando há tarefa rodando e para quando não há, no claro e no escuro.
 
