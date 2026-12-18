@@ -52,3 +52,18 @@ export function perguntasPendentes(perguntas, projeto, quando, { entregas } = {}
   const lista = entregas || entregasDoProjeto(projeto?.pasta, desde)
   return (perguntas || []).filter((q) => !desde || achaSensivel(q.texto) || !entregaQueCobre(q.texto, lista, desde))
 }
+
+/** Trabalho do dia SEM o que já foi resolvido (função única das duas telas). Não regrava o arquivo.
+    Tira tarefa proposta (sem estado) e pergunta cuja entrega juntada DEPOIS da rodada cobre o texto; nunca as sensíveis.
+    Devolve { ...r, tarefas, perguntas, resolvidas } (resolvidas = quantas saíram). */
+export function trabalhoPendente(r, projeto, { entregas } = {}) {
+  if (!r || !r.ok) return r
+  const desde = Date.parse(r.quando || '') || 0
+  if (!desde) return { ...r, resolvidas: 0 }
+  const lista = entregas || entregasDoProjeto(projeto?.pasta, desde)
+  const cobre = (texto) => !achaSensivel(texto) && !!entregaQueCobre(texto, lista, desde)
+  const tarefas = (r.tarefas || []).filter((t) => t.estado || !cobre(`${t.titulo || ''} ${t.item || ''}`))
+  const perguntas = (r.perguntas || []).filter((q) => !cobre(q.texto))
+  const resolvidas = (r.tarefas || []).length - tarefas.length + (r.perguntas || []).length - perguntas.length
+  return { ...r, tarefas, perguntas, resolvidas }
+}
