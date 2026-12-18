@@ -40,6 +40,7 @@ import { lerEstadoFases, percentualFase, classePct, textoPct, detalhePct, NOTA_R
 import { lerRobo } from './robo.mjs'
 import { blocoGastoHtml, CSS_GASTO } from './modelos.mjs'
 import { lerTrabalhoDoDia, HORA_GERENTE } from './gerente_rodada.mjs'
+import { perguntasPendentes } from './pergunta_feita.mjs'
 import { comAuto, blocoPiloto } from './gerente_auto.mjs'
 import { ordensHtml } from './ordens.mjs'
 import { avaliarAviso, tarefaDeOutroDia, chaveAviso, lerResolvidos } from './avisos.mjs'
@@ -585,7 +586,8 @@ function montar({ wt, prs, main, plano, controle, implantacao, robo, inicioPaine
   }
   // Gerente de projeto (de hoje): as perguntas dele e as respostas que ele não pode dar sozinho.
   const ger = P().gerente ? lerTrabalhoDoDia(P().apelido) : null
-  for (const q of ger?.ok ? ger.perguntas || [] : [])
+  // Pergunta que a sessão do projeto já fez (entrou na main depois da pergunta) sai sozinha (pergunta_feita.mjs).
+  for (const q of ger?.ok ? perguntasPendentes(ger.perguntas, P(), ger.quando) : [])
     esperando.push({ tipo: 'gerente', classe: 'and', titulo: q.texto, texto: `${q.sugestao ? `Sugestão do gerente: ${q.sugestao.replace(/[.\s]+$/, "")}. ` : ''}${q.mensagem ? `Mensagem pronta para copiar: “${q.mensagem}”` : ''}`, resposta: 'sua decisão' })
   for (const x of ger?.ok ? (ger.respostas || []).filter((x) => !x.simples) : [])
     esperando.push({ tipo: 'gerente', classe: 'and', titulo: x.pergunta, texto: `Sugestão do gerente: ${x.resposta.replace(/[.\s]+$/, "")}.${x.porque ? ` ${x.porque}` : ''}`, resposta: 'sua decisão' })
