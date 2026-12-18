@@ -39,6 +39,9 @@ export function prsJuntadosDoLog(saida) {
   return lista
 }
 
+/** Chave de uma linha (pasta + texto): duas linhas da mesma pasta não decidem uma pela outra. */
+export const chaveLinha = (t) => `${t?.pasta ?? ''}\u0000${t?.oque ?? ''}`
+
 /* tarefas: [{ pasta, oque, inicio }]; opc.git(args, cwd) => Promise<{ ok, saida }>, opc.existe(caminho). */
 export async function lerLigacoes(tarefas, pastaProjeto, opc = {}) {
   const git = opc.git, existe = opc.existe || existsSync
@@ -56,7 +59,8 @@ export async function lerLigacoes(tarefas, pastaProjeto, opc = {}) {
     const pastaExiste = wt ? existe(wt) : null
     let feito = false, motivo = ''
     if (prs.length) {
-      if (log.ok && prs.every((n) => nums.has(n))) { feito = true; motivo = `PR ${prs.join(', ')} já juntado` }
+      // só vale PR juntado DEPOIS do início da linha ("item #2" não casa com um PR 2 antigo); sem hora na linha, não some
+      if (log.ok && Number.isFinite(t.inicio) && prs.every((n) => juntados.some((p) => p.numero === n && p.quando >= t.inicio))) { feito = true; motivo = `PR ${prs.join(', ')} já juntado` }
     }
     if (!feito && pastaExiste && log.ok && Number.isFinite(t.inicio)) {
       const [ehAnc, limpo, ct, cabeca, ponta] = await Promise.all([
@@ -72,7 +76,7 @@ export async function lerLigacoes(tarefas, pastaProjeto, opc = {}) {
       const p = nome.length >= 5 && [...juntados, ...citam].find((x) => x.quando >= t.inicio && (` ${x.plano} `).includes(` ${nome.replace(/ (\d+) (\d+)$/, ' $1 $2')} `))
       if (p) { feito = true; motivo = `PR ${p.numero} já juntado` }
     }
-    r.set(t.pasta, { feito, motivo, pastaExiste, prs })
+    r.set(chaveLinha(t), { feito, motivo, pastaExiste, prs })
   }
   return { porPasta: r, prsJuntados: nums }
 }

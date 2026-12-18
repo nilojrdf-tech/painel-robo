@@ -9,6 +9,7 @@ import { analisar, situacaoTarefa } from './atividade.mjs'
 import { lerLigacoes, numerosPR } from './ligacao.mjs'
 import { estadoTarefas } from './gerar_painel.mjs'
 import { git as gitLeitura } from './leitura.mjs'
+const de = (m, pasta) => [...m].find(([k]) => k.startsWith(pasta + '\u0000'))?.[1]
 
 const T0 = new Date(2026, 11, 17, 10, 0, 0).getTime()
 const em = (min) => new Date(T0 + min * 60000)
@@ -70,17 +71,17 @@ test('ligação: PR juntado, nome da pasta em PR juntado, linha sem ligação, P
     { pasta: 'Alfa', oque: 'calculadora', inicio: ontem }]
   const { porPasta, prsJuntados } = await lerLigacoes(tarefas, proj, { git: gitL })
   assert.ok(prsJuntados.has(77))
-  const l = porPasta.get('calculadora-10-1')
+  const l = de(porPasta, 'calculadora-10-1')
   assert.equal(l.feito, true); assert.match(l.motivo, /77/); assert.equal(l.pastaExiste, false)
-  assert.equal(porPasta.get('outra-coisa').feito, false)
-  assert.equal(porPasta.get('aberta').feito, false)
-  assert.equal(porPasta.get('Alfa').feito, false)
+  assert.equal(de(porPasta, 'outra-coisa').feito, false)
+  assert.equal(de(porPasta, 'aberta').feito, false)
+  assert.equal(de(porPasta, 'Alfa').feito, false)
   // sem PR no texto: liga só pelo nome da pasta
   const so = await lerLigacoes([tarefas[1]], proj, { git: gitL })
-  assert.equal(so.porPasta.get('calculadora-10-1').feito, true)
+  assert.equal(de(so.porPasta, 'calculadora-10-1').feito, true)
   // começou depois do merge: não é a mesma tarefa
   const nova = await lerLigacoes([{ ...tarefas[1], inicio: Date.now() + 3600_000 }], proj, { git: gitL })
-  assert.equal(nova.porPasta.get('calculadora-10-1').feito, false)
+  assert.equal(de(nova.porPasta, 'calculadora-10-1').feito, false)
 })
 
 test('ligação: branch (pasta de trabalho) já na main some; recém-criada na main não', async () => {
@@ -88,17 +89,17 @@ test('ligação: branch (pasta de trabalho) já na main some; recém-criada na m
   mkdirSync(join(proj, '.trabalho'), { recursive: true })
   run(proj, 'worktree', 'add', '-q', '-b', 'feat/x', join(proj, '.trabalho', 'tarefa-x'), 'origin/main')   // recém-criada
   const nova = await lerLigacoes([{ pasta: 'tarefa-x', oque: 'fazendo', inicio: ontem }], proj, { git: gitL })
-  assert.equal(nova.porPasta.get('tarefa-x').feito, false)   // commit mais antigo que o início
-  assert.equal(nova.porPasta.get('tarefa-x').pastaExiste, true)
+  assert.equal(de(nova.porPasta, 'tarefa-x').feito, false)   // commit mais antigo que o início
+  assert.equal(de(nova.porPasta, 'tarefa-x').pastaExiste, true)
   const wt = join(proj, '.trabalho', 'tarefa-x')
   writeFileSync(join(wt, 'c.txt'), '3'); run(wt, 'add', '.'); run(wt, 'commit', '-q', '-m', 'trabalho')
   const comCommit = await lerLigacoes([{ pasta: 'tarefa-x', oque: 'fazendo', inicio: ontem }], proj, { git: gitL })
-  assert.equal(comCommit.porPasta.get('tarefa-x').feito, false)   // commit ainda fora da main
+  assert.equal(de(comCommit.porPasta, 'tarefa-x').feito, false)   // commit ainda fora da main
   run(proj, 'merge', '-q', '--no-ff', 'feat/x', '-m', 'Merge pull request #5 de teste')
   run(proj, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
   const juntada = await lerLigacoes([{ pasta: 'tarefa-x', oque: 'fazendo', inicio: ontem }], proj, { git: gitL })
-  assert.equal(juntada.porPasta.get('tarefa-x').feito, true)
-  assert.match(juntada.porPasta.get('tarefa-x').motivo, /main/)
+  assert.equal(de(juntada.porPasta, 'tarefa-x').feito, true)
+  assert.match(de(juntada.porPasta, 'tarefa-x').motivo, /main/)
 })
 
 test('estadoTarefas: pronto, parado? e linha sem ligação continua', () => {
@@ -107,9 +108,21 @@ test('estadoTarefas: pronto, parado? e linha sem ligação continua', () => {
     { pasta: 'a-b', oque: 'x', inicio: agora - 5 * 60000, hora: '00:00' },
     { pasta: 'c-d', oque: 'y', inicio: agora - 90 * 60000, hora: '00:00' },
     { pasta: 'e-f', oque: 'z', inicio: agora - 5 * 60000, hora: '00:00' }] },
-  vivo: { sinais: [], progresso: new Map(), ligacoes: new Map([['a-b', { feito: true, motivo: 'PR 77 já juntado', pastaExiste: false }]]) }, atividade: { ausente: true } }
+  vivo: { sinais: [], progresso: new Map(), ligacoes: new Map([['a-b\u0000x', { feito: true, motivo: 'PR 77 já juntado', pastaExiste: false }]]) }, atividade: { ausente: true } }
   const r = estadoTarefas(d)
   assert.equal(r[0].pronto, true)
   assert.equal(r[1].paradoQ, true); assert.equal(r[1].parado, true); assert.equal(r[1].pronto, false)
   assert.deepEqual([r[2].pronto, r[2].parado], [false, false])
+})
+
+test('revisão: PR antigo com o mesmo número não tira a linha; duas linhas da mesma pasta não decidem uma pela outra', async () => {
+  const { proj } = repo()
+  const depois = Date.now() + 3600_000
+  const r = await lerLigacoes([
+    { pasta: 'calculadora-10-1', oque: 'corrigir o item #77 da lista', inicio: depois },
+    { pasta: 'x-y', oque: 'PR 99 aberto', inicio: ontem },
+    { pasta: 'x-y', oque: 'pronto no PR 77', inicio: ontem },
+    { pasta: 'sem-hora', oque: 'PR 77' }], proj, { git: gitL })
+  const todas = [...r.porPasta.values()].map((v) => v.feito)
+  assert.deepEqual(todas, [false, false, true, false])
 })
