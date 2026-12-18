@@ -77,6 +77,8 @@ Claude, testes e bancos deste computador, CI no GitHub, sinal de vida de cada pa
 **Fases do plano** (títulos `### Fase N — ...` do arquivo do campo `plano`, cada uma com a porcentagem já feita: itens do plano marcados com `[x]`, `Feito.`, `Já feito` ou `Feito em` ÷ itens da fase; se o plano não marcar nada na fase, vale o campo opcional `estado` do projetos.json, um arquivo com listas `feito:[...]` e `falta:[...]` por `n:"Fase N"` (caminho relativo ao projeto ou completo); sem nenhum dos dois, aparece `—`. Só leitura; o modo detalhes mostra como foi contado). Com página de gráficos, também
 **Fases por estado**. Campo vazio no projetos.json: o bloco diz que falta, sem erro.
 
+**Limpeza sozinha de "Trabalhando agora":** item do `CONTROLE.md` sem atividade há mais de 1 hora (vale a mais recente entre a hora escrita no item e o último evento do projeto) ganha o selo "parado?"; quando a sessão do projeto termina a vez dela depois da hora do item, o item some da tela. O arquivo `CONTROLE.md` nunca é alterado.
+
 ### Barra de progresso de cada subagente
 
 Cada subagente grava o próprio progresso num arquivo com o nome da pasta em que trabalha, por exemplo

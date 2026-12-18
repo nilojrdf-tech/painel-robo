@@ -47,7 +47,7 @@ import { avaliarAviso, tarefaDeOutroDia, chaveAviso, lerResolvidos } from './avi
 import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit, SCRIPT_TEMA, BOTAO_TEMA } from './marca/tema.mjs'
 import { semPrefixo, simplificar, frasePronto, ehAtualizacaoAutomatica, juntarDecisoes, tarefaParada, situacaoSimples, fraseAcao } from './simples.mjs'
 import { estadoRobo, tituloAba, barraEstadoHtml, CSS_ESTADO } from './estado_robo.mjs'
-import { configAtividade, lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, CSS_ATIVIDADE } from './atividade.mjs'
+import { configAtividade, lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, situacaoTarefa, CSS_ATIVIDADE } from './atividade.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 // Onde cada subagente grava o próprio progresso (um arquivo por pasta). O painel só lê.
@@ -692,7 +692,8 @@ export function estadoTarefas(d) {
     const semNovidade = !!(p?.quando && Date.now() - p.quando > MIN_SEM_NOVIDADE * 60_000)
     const parado = tarefaParada({ oque: t.oque, progressoTexto: p && !p.invalido ? p.texto : '', progressoQuando: p?.quando, minSemNovidade: MIN_SEM_NOVIDADE })
     const ultima = Math.max(p?.quando || 0, s?.quando || 0, s?.ultimoCommit || 0) || t.inicio
-    return { t, s, p, parado, antiga: tarefaDeOutroDia(t), semNovidade: semNovidade && !parado, paradoDesde: ultima ? horaMin(ultima) : '?' }
+    const sit = situacaoTarefa(t, d.atividade)
+    return { t, s, p, parado, antiga: tarefaDeOutroDia(t), sumiu: sit.sumiu, paradoQ: sit.parado && !parado, semNovidade: semNovidade && !parado, paradoDesde: ultima ? horaMin(ultima) : '?' }
   })
 }
 /* Tarefas do CONTROLE.md de um dia que já passou: não contam como "trabalhando agora"; ficam numa linha recolhida. */
@@ -724,13 +725,13 @@ function blocoTrabalhando(d, v) {
   // Cada tarefa mostra a barra de progresso que o próprio subagente grava (ver lerProgresso);
   // sem arquivo válido, a barra animada de "está rodando, sem progresso informado".
   const todas = estadoTarefas(d)
-  const lista = todas.filter((x) => !x.antiga)
-  const tarefas = lista.map(({ t, s, p, parado, semNovidade, paradoDesde }) => {
+  const lista = todas.filter((x) => !x.antiga && !x.sumiu)
+  const tarefas = lista.map(({ t, s, p, parado, paradoQ, semNovidade, paradoDesde }) => {
     const progHtml = p && !p.invalido
       ? `<div class="barra prog"><span style="width:${Math.round((p.n / p.total) * 100)}%"></span></div>
       <div class="lin"><b>etapa ${p.n} de ${p.total}</b> (${Math.round((p.n / p.total) * 100)}%) — ${esc(p.texto)} <span class="mut">· atualizado ${desde(p.quando)}</span></div>`
       : `<div class="indet"><span></span></div><div class="lin mut">sem progresso informado${p?.invalido ? ' (o arquivo de progresso não está no formato “etapa 3 de 7 | o que faz”)' : ''}</div>`
-    return `<li class="tarefa${parado ? ' parado' : ''}"><div class="lin"><b>${esc(t.pasta)}</b> <span class="mut">— ${esc(t.oque)}</span></div>
+    return `<li class="tarefa${parado ? ' parado' : ''}"><div class="lin"><b>${esc(t.pasta)}</b> <span class="mut">— ${esc(t.oque)}</span>${paradoQ ? ' <span class="chip pen" title="Sem atividade há mais de 1 hora">parado?</span>' : ''}</div>
       <div class="lin mut">${parado ? `<b class="semnov">parado desde ${esc(paradoDesde)}</b>${t.inicio ? ` · começou às ${esc(t.hora)}` : ''}` : t.inicio ? `começou às ${esc(t.hora)} · rodando ${desde(t.inicio)}` : 'hora de início não informada'}${s ? '' : ' · pasta não encontrada no git'}</div>
       ${progHtml}${semNovidade ? `<div class="lin semnov">sem novidade ${desde(p.quando)}</div>` : ''}${vivoTxt(s)}</li>`
   }).join('')
@@ -946,15 +947,15 @@ const htmlSimples = (h) => String(h).replace(/, lidas dos ganchos/g, '').replace
 function trabalhandoSimples(d) {
   const { testes, bancos, ci } = d.vivo
   const todas = estadoTarefas(d)
-  const lista = todas.filter((x) => !x.antiga)
+  const lista = todas.filter((x) => !x.antiga && !x.sumiu)
   const nAtivas = lista.filter((x) => !x.parado).length, nParadas = lista.length - nAtivas
-  const itens = lista.map(({ t, p, parado, paradoDesde }) => {
+  const itens = lista.map(({ t, p, parado, paradoQ, paradoDesde }) => {
     const prog = p && !p.invalido
       ? `<div class="barra prog"><span style="width:${Math.round((p.n / p.total) * 100)}%"></span></div>
         <div class="lin">Etapa ${p.n} de ${p.total} — ${sEsc(p.texto)}</div>` : ''
     const oque = simplificar(String(t.oque).replace(/^\s*PARAD[OA]\s*(\([^)]*\))?\s*[—–-]\s*/i, ''))
     return `<li class="tarefa${parado ? ' parado' : ''}"><div class="lin"><b>${esc(oque)}</b></div>
-      <div class="lin">${parado ? `<span class="chip pen">parado desde ${esc(paradoDesde)}</span>` : `<span class="chip ok">trabalhando</span> <span class="mut">${t.inicio ? `há ${desde(t.inicio, haCurto(t.inicio).replace(/^há /, ''))}` : ''}</span>`}</div>${prog}</li>`
+      <div class="lin">${parado ? `<span class="chip pen">parado desde ${esc(paradoDesde)}</span>` : `${paradoQ ? '<span class="chip pen" title="Sem atividade há mais de 1 hora">parado?</span>' : '<span class="chip ok">trabalhando</span>'} <span class="mut">${t.inicio ? `há ${desde(t.inicio, haCurto(t.inicio).replace(/^há /, ''))}` : ''}</span>`}</div>${prog}</li>`
   }).join('')
   const nTestes = (testes.erro ? 0 : testes.lista.length) + (ci.erro ? 0 : ci.lista.length)
   const nBancos = bancos.erro ? 0 : bancos.lista.length

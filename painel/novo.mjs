@@ -242,8 +242,8 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
   const linhasTrab = []
   const rs = v.robo?.status
   if (rs?.estado === 'rodando') linhasTrab.push({ pasta: rs.pasta, pct: Math.round(((rs.etapa || 1) / 3) * 100), texto: `etapa ${rs.etapa || 1} de 3 · robô ${rs.tarefa}: ${rs.descricao || ''}`, quem: ['ok', 'robô'] })
-  for (const { t, p, parado } of estadoTarefas(d).filter((x) => !x.antiga))
-    linhasTrab.push({ pasta: t.pasta, pct: p && !p.invalido ? Math.round((p.n / p.total) * 100) : null, texto: `${p && !p.invalido ? `etapa ${p.n} de ${p.total} · ` : ''}${simplificar(String(t.oque).replace(/^\s*PARAD[OA]\s*(\([^)]*\))?\s*[—–-]\s*/i, ''))}${parado ? ' (parado)' : ''}`, quem: parado ? ['mut', 'parado'] : ['mut', 'sessão'] })
+  for (const { t, p, parado, paradoQ } of estadoTarefas(d).filter((x) => !x.antiga && !x.sumiu))
+    linhasTrab.push({ pasta: t.pasta, pct: p && !p.invalido ? Math.round((p.n / p.total) * 100) : null, texto: `${p && !p.invalido ? `etapa ${p.n} de ${p.total} · ` : ''}${simplificar(String(t.oque).replace(/^\s*PARAD[OA]\s*(\([^)]*\))?\s*[—–-]\s*/i, ''))}${parado ? ' (parado)' : paradoQ ? ' (parado?)' : ''}`, quem: parado || paradoQ ? ['mut', paradoQ ? 'parado?' : 'parado'] : ['mut', 'sessão'] })
   const trab = `<section class="card" aria-label="Trabalhando agora"><h2>Trabalhando agora · ${linhasTrab.length}</h2>${linhasTrab.map((x) => `<div class="lin"><code style="min-width:180px">${esc(x.pasta)}</code><div style="flex:1;min-width:200px"><div class="barra${x.pct == null ? ' indet' : ''}">${x.pct != null ? `<i style="width:${x.pct}%"></i>` : '<i></i>'}</div><div class="sub">${esc(x.texto)}</div></div>${selo(...x.quem)}</div>`).join('') || '<p class="vazio">Nada rodando agora.</p>'}</section>`
 
   // alertas
