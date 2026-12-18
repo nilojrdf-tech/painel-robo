@@ -69,7 +69,7 @@ export function lerProjetos() {
     const texto = (v) => (typeof v === 'string' && v.trim() ? v.trim() : '')
     lista.push({
       nome, apelido: p.apelido, pasta: resolve(p.pasta), github: texto(p.github),
-      controle: texto(p.controle), plano: texto(p.plano), progresso: texto(p.progresso), painelBonito: texto(p.graficos || p.painelBonito).replace(/\\/g, '/'),
+      controle: texto(p.controle), plano: texto(p.plano), estado: texto(p.estado), progresso: texto(p.progresso), painelBonito: texto(p.graficos || p.painelBonito).replace(/\\/g, '/'),
       logo: logoOk(p.logo), logoEscuro: logoOk(p.logoEscuro) || logoOk(p.logo),
       // O nome escrito ao lado do logo some quando o logo já traz o nome (em cada tema, pelo logo daquele
       // tema). "logoComNome": true ou false no projetos.json manda mais que a conta automática.

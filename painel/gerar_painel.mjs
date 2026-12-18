@@ -35,6 +35,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { rodar as rodarLista, git as gitLista, gh, pastaSegura, ARGS_PYTEST, ARGS_DOCKER } from './leitura.mjs'
 import { lerPagina, lerFasesEDecisoes, principal } from './implantacao.mjs'
 import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
+import { lerEstadoFases, percentualFase, classePct, textoPct, detalhePct, NOTA_REGRA } from './fases_percentual.mjs'
 import { lerRobo } from './robo.mjs'
 import { lerTrabalhoDoDia, HORA_GERENTE } from './gerente_rodada.mjs'
 import { comAuto, blocoPiloto } from './gerente_auto.mjs'
@@ -159,14 +160,18 @@ async function lerMain() {
     commits: r.ok ? r.saida.split('\n').filter(Boolean).map((l) => { const [t, h, ...s] = l.split('\t'); return { quando: Number(t) * 1000, hash: h, assunto: s.join('\t') } }) : [] }
 }
 
+/* Lê um arquivo do projeto (só leitura): da branch principal (o que já foi juntado); sem ela, da pasta. */
+async function lerArquivoDoProjeto(caminho) {
+  const rel = relativoAoProjeto(P(), caminho)
+  if (rel && P().ref) { const r = await git(['show', `${REF()}:${rel}`]); if (r.ok) return { texto: r.saida, fonte: `${REF()}:${rel}` } }
+  const abs = absolutoNoProjeto(P(), caminho)
+  if (existsSync(abs)) return { texto: readFileSync(abs, 'utf8').replace(/\r\n/g, '\n'), fonte: abs }
+  return { texto: null, fonte: null }
+}
+
 async function lerPlano() {
-  let texto = null, fonte = null
   if (!P().plano) return { vazio: true, fases: [] }
-  // Dentro do projeto: o da branch principal (o que já foi juntado); sem ela, o arquivo da pasta.
-  const rel = relativoAoProjeto(P(), P().plano)
-  if (rel && P().ref) { const r = await git(['show', `${REF()}:${rel}`]); if (r.ok) { texto = r.saida; fonte = `${REF()}:${rel}` } }
-  const abs = absolutoNoProjeto(P(), P().plano)
-  if (!texto && existsSync(abs)) { texto = readFileSync(abs, 'utf8').replace(/\r\n/g, '\n'); fonte = abs }
+  const { texto, fonte } = await lerArquivoDoProjeto(P().plano)
   if (!texto) return { erro: `${P().plano} não encontrado`, fases: [] }
   const fases = []
   let f = null
@@ -184,7 +189,11 @@ async function lerPlano() {
     else if (item && !/^(Item|---)/.test(item[1])) f.itens.push(item[2] ? `${item[1]}: ${item[2]}` : item[1])
     else if (l.trim() && !l.startsWith('|') && !f.itens.length) f.nota.push(l.trim())
   }
-  return { fonte, fases }
+  // Quanto de cada fase já foi feito (plano > arquivo de estado > "—"). Só leitura.
+  const est = P().estado ? await lerArquivoDoProjeto(P().estado) : { texto: null }
+  const mapa = lerEstadoFases(est.texto)
+  for (const f of fases) f.andamento = percentualFase(f, mapa)
+  return { fonte, fases, estado: P().estado || '' }
 }
 
 /* Trabalho do dia proposto pelo gerente de projeto (painel/gerente_rodada.mjs), lido de local/gerente/<hoje>/.
@@ -1039,7 +1048,8 @@ function html(d, v, geradoEm, opc = {}) {
   const pronto = (d.prs.erro || d.prs.semGithub ? '' : v.prontoPRs.map((p) => `<li><span class="quando">${data(p.quando)}</span> PR ${p.numero} — ${esc(p.titulo)}${link(p.url, 'ver')}</li>`).join(''))
   const commits = d.main.commits.map((c) => `<li><span class="quando">${data(c.quando)}</span> <code>${esc(c.hash)}</code> ${esc(c.assunto)}</li>`).join('')
   const limpo = (s) => s.replace(/\*\*|`/g, '')
-  const fases = d.plano.fases.map((f) => `<details><summary><b>${esc(f.n)}</b> — ${esc(limpo(f.titulo))}</summary>
+  const fases = d.plano.fases.map((f) => `<details><summary><b>${esc(f.n)}</b> — ${esc(limpo(f.titulo))} <span class="chip ${classePct(f.andamento?.pct)}">${esc(textoPct(f.andamento?.pct))}</span></summary>
+      <p class="nota tec">${esc(detalhePct(f.andamento || { fonte: 'nenhuma' }, d.plano.estado))}</p>
       ${f.nota.length ? `<p>${esc(limpo(f.nota.join(' ')))}</p>` : ''}${f.itens.length ? `<ul>${f.itens.map((i) => `<li>${esc(limpo(i))}</li>`).join('')}</ul>` : ''}
       ${f.saida ? `<p class="saida"><b>Pronta quando:</b> ${esc(limpo(f.saida))}</p>` : ''}
       ${f.tecnico?.length ? `<div class="tec"><p><b>Detalhes técnicos</b></p><ul>${f.tecnico.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>` : ''}</details>`).join('')
@@ -1098,7 +1108,7 @@ ${comAuto(Pj, blocoGerente(Pj))}
 <section><h2>${num(5)}. Fases do plano <span class="n tec">${d.plano.fonte ? `(de ${esc(d.plano.fonte)})` : ''}</span></h2><p class="acao simp">Nada para você fazer aqui.</p>
 ${d.plano.vazio ? '<p class="nota">Este projeto não tem plano no projetos.json (campo “plano”).</p>'
     : d.plano.erro ? `<p class="nota aviso">${esc(d.plano.erro)}</p>`
-    : d.plano.fases.length ? `<details><summary>Ver as ${d.plano.fases.length} fases</summary>${fases}</details>`
+    : d.plano.fases.length ? `<p class="nota tec">${esc(NOTA_REGRA)}</p><details><summary>Ver as ${d.plano.fases.length} fases</summary>${fases}</details>`
     : '<p class="nota">O plano não tem fases no formato “### Fase N — título”.</p>'}</section>
 
 <p class="nota tec" style="text-align:center">Gerado por painel/gerar_painel.mjs a partir do git, do GitHub, do plano, da página de gráficos, do CONTROLE.md, dos arquivos de progresso, da fila de tarefas e da atividade das sessões em ${((opc.ms || 0) / 1000).toFixed(1)} s${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? ` (git e GitHub guardados de ${dataHora(d.lidoEm)}; a leitura levou ${((opc.msComandos || 0) / 1000).toFixed(1)} s)` : ''}. Não edite: é refeito a cada abertura (o git e o GitHub ficam guardados por até ${PAGINA_MS / 1000} s e são lidos de novo depois de cada “git fetch” e pelo botão “Atualizar”). Esta página só mostra; não tem botão que execute comando.</p>
