@@ -131,7 +131,7 @@ Quando uma sessão do Claude Code tenta parar, o empurrador olha a fila do proje
 
 ## Chat com o robô
 
-Na barra de cima de todas as páginas do painel há o botão **Conversar com o robô**. Ele abre um painel à direita (sem sair da página). Na visão geral a conversa é sobre todos os projetos; na página de um projeto, sobre aquele projeto.
+Na barra de cima de todas as páginas do painel há o botão **Chat_IA**. Ele abre um painel à direita (sem sair da página). Na visão geral a conversa é sobre todos os projetos; na página de um projeto, sobre aquele projeto.
 
 **Conversa:** ele lê o plano, o `CONTROLE.md`, as perguntas, a fila, o trabalho do dia do gerente e (se der) os PRs de hoje, e responde em português simples.
 
@@ -140,7 +140,7 @@ Na barra de cima de todas as páginas do painel há o botão **Conversar com o r
 **Avisos sozinho (etapa 3):** o robô escreve no chat do projeto, sem você perguntar e sem chamar o Claude (custo zero), quando: terminou algo (tarefa da fila concluída, rodada do gerente que pôs tarefas na fila, PR juntado); algo travou (tarefa em `[!]` com o motivo, gerente parou por limite ou por "travou 2 vezes", erro na rodada); uma sessão parou (o empurrador deixou parar porque o que resta depende de você, ou por limite; sessão sem resposta); ou precisa de você (item novo em "Esperando por você", pergunta do gerente, cartão esperando há mais de 2 horas). Uma conferência por minuto, feita pelo próprio painel (funciona sem nenhuma página aberta).
 - Nunca avisa duas vezes a mesma coisa (`local/chat/avisados.json`). Ao ligar pela primeira vez, o que já era velho (mais de 12 horas) ou já estava lá não vira aviso.
 - No máximo 10 avisos por projeto por hora; o resto vira uma linha "e mais N coisas — veja no painel".
-- No botão **Conversar com o robô** aparece uma bolinha âmbar com o número de mensagens do robô que você ainda não leu. Ela some quando você abre o chat (a última leitura fica em `local/chat/lidos.json`). Na visão geral o número soma todos os projetos.
+- No botão **Chat_IA** aparece uma bolinha âmbar com o número de mensagens do robô que você ainda não leu. Ela some quando você abre o chat (a última leitura fica em `local/chat/lidos.json`). Na visão geral o número soma todos os projetos.
 - **Para desligar os avisos:** crie o arquivo `local/chat/AVISOS-DESLIGADOS` (pode ficar vazio). Apague o arquivo para ligar de novo.
 
 O que ele faz **sozinho**:

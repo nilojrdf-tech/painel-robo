@@ -43,6 +43,7 @@ import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './pr
 import { arquivoMarca } from './marca/tema.mjs'
 import { manifesto, SERVICE_WORKER, arquivoIcone, avisosDesde } from './app.mjs'
 import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo, paginaNovoAtividade } from './novo.mjs'
+import { postDoPainel } from './origem_post.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 // Porta: PAINEL_PORTA; senão "painel.porta" do projetos.json; senão 8766.
@@ -51,7 +52,7 @@ const PORTA = Number(process.env.PAINEL_PORTA) || portaDoJson() || 8766
 const ORIGEM = `http://127.0.0.1:${PORTA}`
 const FETCH_MS = 5 * 60_000
 const hostOk = (h) => h === `127.0.0.1:${PORTA}` || h === `localhost:${PORTA}`
-const BASE = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
+const BASE = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' }
 const csp = (nonce, extra = '') => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'${extra}`
 
 // A tela nova (em teste) tem CSS próprio, servido daqui (com cache); a CSP deixa só este arquivo e o estilo da própria página.
@@ -71,9 +72,7 @@ http.createServer(async (req, res) => {
   // ÚNICA ação que grava (exceção à regra "o painel só lê"; ver PLANO_MESTRE.md): ligar ou desligar os
   // ganchos de atividade. Só aceita formulário vindo da própria página do painel (Origin igual, mesmo site).
   if (req.method === 'POST' && rota === '/acao/ganchos') {
-    const origem = req.headers.origin
-    const site = req.headers['sec-fetch-site']
-    if (!(origem === ORIGEM || origem === `http://localhost:${PORTA}`) || (site && site !== 'same-origin')) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    if (!postDoPainel(req.headers, PORTA)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
@@ -88,9 +87,7 @@ http.createServer(async (req, res) => {
   // Segunda exceção, também só sobre o próprio PainelRobô: pausar/ligar o gerente DE UM PROJETO (cria ou apaga
   // local/gerente/PAUSAR-<apelido>). Mesma checagem de Origin da ação dos ganchos.
   if (req.method === 'POST' && rota === '/acao/gerente') {
-    const origem = req.headers.origin
-    const site = req.headers['sec-fetch-site']
-    if (!(origem === ORIGEM || origem === `http://localhost:${PORTA}`) || (site && site !== 'same-origin')) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    if (!postDoPainel(req.headers, PORTA)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
@@ -105,9 +102,7 @@ http.createServer(async (req, res) => {
   // Quarta exceção, só em local/chat do PainelRobô: o dono manda uma mensagem ao robô (chat, etapa 1: só conversa).
   // Mesma checagem de Origin; corpo de até 8 KB; a resposta é gerada em segundo plano e a página volta com o chat aberto.
   if (req.method === 'POST' && rota === '/acao/chat') {
-    const origem = req.headers.origin
-    const site = req.headers['sec-fetch-site']
-    if (!(origem === ORIGEM || origem === `http://localhost:${PORTA}`) || (site && site !== 'same-origin')) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    if (!postDoPainel(req.headers, PORTA)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 8192) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
@@ -123,9 +118,7 @@ http.createServer(async (req, res) => {
   // Quinta exceção (chat, etapa 2): o dono decide um cartão do chat ("Confirmar" ou "Cancelar"). Só vale por este botão:
   // texto digitado no chat nunca confirma nada. Mesma checagem de Origin.
   if (req.method === 'POST' && rota === '/acao/chat-cartao') {
-    const origem = req.headers.origin
-    const site = req.headers['sec-fetch-site']
-    if (!(origem === ORIGEM || origem === `http://localhost:${PORTA}`) || (site && site !== 'same-origin')) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    if (!postDoPainel(req.headers, PORTA)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
@@ -142,9 +135,7 @@ http.createServer(async (req, res) => {
   // Terceira exceção, também só em local/painel do PainelRobô: marcar um aviso como "já resolvi" (só esconde
   // na tela; nada muda nos arquivos dos projetos) e desfazer. Mesma checagem de Origin.
   if (req.method === 'POST' && rota === '/acao/resolvido') {
-    const origem = req.headers.origin
-    const site = req.headers['sec-fetch-site']
-    if (!(origem === ORIGEM || origem === `http://localhost:${PORTA}`) || (site && site !== 'same-origin')) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    if (!postDoPainel(req.headers, PORTA)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 4096) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
