@@ -36,6 +36,7 @@ import { rodar as rodarLista, git as gitLista, gh, pastaSegura, ARGS_PYTEST, ARG
 import { lerPagina, lerFasesEDecisoes, principal } from './implantacao.mjs'
 import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
 import { lerRobo } from './robo.mjs'
+import { lerTrabalhoDoDia } from './gerente_rodada.mjs'
 import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit, SCRIPT_TEMA, BOTAO_TEMA } from './marca/tema.mjs'
 import { semPrefixo, simplificar, frasePronto, ehAtualizacaoAutomatica, juntarDecisoes, tarefaParada, situacaoSimples, fraseAcao } from './simples.mjs'
 import { configAtividade, lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, CSS_ATIVIDADE } from './atividade.mjs'
@@ -181,6 +182,27 @@ async function lerPlano() {
     else if (l.trim() && !l.startsWith('|') && !f.itens.length) f.nota.push(l.trim())
   }
   return { fonte, fases }
+}
+
+/* Trabalho do dia proposto pelo gerente de projeto (painel/gerente_rodada.mjs), lido de local/gerente/<hoje>/.
+   Só aparece nos projetos com "gerente": true. Piloto: só propõe; nada aqui entra na fila. */
+function blocoGerente(Pj) {
+  if (!Pj.gerente) return ''
+  const r = lerTrabalhoDoDia(Pj.apelido)
+  const custo = (x) => x?.custoUSD ? ` · custo desta rodada: US$ ${x.custoUSD.toFixed(2)}` : ''
+  if (!r) return '<section id="gerente"><h2>Trabalho do dia (gerente)</h2><p class="nota">O gerente ainda não rodou hoje.</p></section>'
+  if (!r.ok) return `<section id="gerente"><h2>Trabalho do dia (gerente)</h2><p class="nota aviso">Sem trabalho do dia: ${esc(r.aviso)}</p><p class="nota">Rodou às ${horaMin(Date.parse(r.quando))}${custo(r)}.</p></section>`
+  const tarefas = r.tarefas.map((x) => `<li><b>${esc(x.titulo)}</b> <span class="chip">${esc(x.prioridade)}</span>${x.fase ? ` <small>Fase ${esc(x.fase)}</small>` : ''}<br><small>Por quê: ${esc(x.porque || x.item)}</small><small class="tec"> · onde: ${esc(x.escopo.join(', '))} · até ${esc(x.maxArquivos)} arquivos</small></li>`).join('')
+  const respostas = r.respostas.map((x) => `<li><b>${esc(x.pergunta)}</b> → ${esc(x.resposta)} <span class="chip ${x.simples ? 'ok' : 'and'}">${x.simples ? 'simples: ele decidiria' : 'precisa de você'}</span>${x.porque ? `<br><small>${esc(x.porque)}</small>` : ''}</li>`).join('')
+  const perguntas = r.perguntas.map((x) => `<li><b>${esc(x.texto)}</b>${x.sugestao ? `<br><small>Sugestão: ${esc(x.sugestao)}</small>` : ''}${x.mensagem ? `<br><small>Mensagem pronta: “${esc(x.mensagem)}”</small>` : ''}</li>`).join('')
+  return `<section id="gerente"><h2>Trabalho do dia (gerente)</h2>
+<p class="acao">Piloto: o gerente só propõe. Nada disto entrou na fila.</p>
+${tarefas ? `<p><b>Tarefas propostas (${r.tarefas.length})</b></p><ul>${tarefas}</ul>` : '<p class="nota">Nenhuma tarefa proposta hoje.</p>'}
+${respostas ? `<p><b>Respostas às perguntas das sessões</b></p><ul>${respostas}</ul>` : ''}
+${perguntas ? `<p><b>Perguntas para você</b></p><ul>${perguntas}</ul>` : ''}
+${r.riscos.length ? `<p><b>Riscos</b></p><ul>${r.riscos.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+${r.descartes.length ? `<details class="tec"><summary>Descartado pelas regras (${r.descartes.length})</summary><ul>${r.descartes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
+<p class="nota">Rodou às ${horaMin(Date.parse(r.quando))} em ${esc(r.segundos)} s${custo(r)}.</p></section>`
 }
 
 /* FASES e DECISOES da página bonita do projeto ("painelBonito", lida da branch principal), lidas
@@ -1018,6 +1040,7 @@ ${d.prs.erro ? '<p class="nota aviso">PRs juntados: indisponível (GitHub fora).
 <details><summary>Commits da ${esc(REF())} nesse período (${d.main.commits.length})</summary><ul>${commits}</ul></details>
 <p class="nota">${esc(fetchTxt)} ${esc(fetchNota)}</p></section>
 
+${blocoGerente(Pj)}
 <section><h2>${num(5)}. Fases do plano <span class="n tec">${d.plano.fonte ? `(de ${esc(d.plano.fonte)})` : ''}</span></h2><p class="acao simp">Nada para você fazer aqui.</p>
 ${d.plano.vazio ? '<p class="nota">Este projeto não tem plano no projetos.json (campo “plano”).</p>'
     : d.plano.erro ? `<p class="nota aviso">${esc(d.plano.erro)}</p>`

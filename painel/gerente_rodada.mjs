@@ -1,0 +1,186 @@
+/*
+ * Gerente de projeto, passo G2: RODADA DE TESTE ("só propõe").
+ * Para cada projeto com "gerente": true no projetos.json: lê o plano, o CONTROLE.md e o local/PERGUNTAS.md
+ * do projeto, monta um resumo (gerente.mjs), pede ao Claude o trabalho do dia e grava o resultado em
+ * local/gerente/AAAA-MM-DD/<apelido>.json (fora do git). O painel só lê esse arquivo.
+ *
+ * Nada entra na fila, nada é escrito nos projetos, nada é enviado: o Claude roda só com leitura
+ * (Read, Grep, Glob), no máximo 10 turnos e 5 minutos. Resposta fora do formato: sem plano do dia
+ * para o projeto e um aviso; não tenta de novo sozinho.
+ *
+ * Uso: node painel/gerente_rodada.mjs [apelido]      (sem apelido: todos os projetos com "gerente": true)
+ * Variáveis: PAINEL_GERENTE_DADOS (pasta dos resultados), GERENTE_MODELO (padrão "opus"), CLAUDE_CMD.
+ */
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { join, isAbsolute, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { resumoGerente } from './gerente.mjs'
+import { lerProjetos, PASTA_PAINEL, absolutoNoProjeto } from './projetos.mjs'
+
+export const PASTA_GERENTE = resolve(process.env.PAINEL_GERENTE_DADOS || join(PASTA_PAINEL, 'gerente'))
+export const MAX_TAREFAS = 5
+const LIMITE_TEXTO = 200 * 1024
+
+const hojeISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+function lerTexto(arq) {
+  if (!arq || !existsSync(arq)) return ''
+  const t = readFileSync(arq, 'utf8').replace(/\r\n/g, '\n')
+  return t.length > LIMITE_TEXTO ? t.slice(0, LIMITE_TEXTO) : t
+}
+
+/** Lê o que o gerente pode ler de um projeto: plano, controle e local/PERGUNTAS.md. */
+export function lerFontes(projeto) {
+  return {
+    plano: lerTexto(absolutoNoProjeto(projeto, projeto.plano)),
+    controle: lerTexto(absolutoNoProjeto(projeto, projeto.controle)),
+    perguntas: lerTexto(join(projeto.pasta, 'local', 'PERGUNTAS.md')),
+  }
+}
+
+/** O pedido ao Claude: o resumo (não o repositório inteiro), as regras e o formato fixo da resposta. */
+export function montarPedido(projeto, resumo, perguntasTexto) {
+  const pend = resumo.pendentes.slice(0, 40).map((p) => `- (Fase ${p.fase}) ${p.texto}`).join('\n') || '- (nada pendente encontrado)'
+  return `Você é o gerente de projeto do PainelRobô para o projeto "${projeto.nome}". Hoje: ${hojeISO()}.
+Objetivo: a pessoa não ficar levando mensagens de uma sessão para outra. Você SÓ PROPÕE: não altere nada.
+Pode usar Read, Grep e Glob dentro desta pasta só para entender um item. Não leia dados de clientes nem segredos.
+
+ITENS QUE FALTAM NO PLANO (só proponha tarefas que citem um destes, copiando o texto no campo "item"):
+${pend}
+
+JÁ DECIDIDO (respeite):
+${resumo.decidido.map((x) => `- ${x}`).join('\n') || '- (nada)'}
+
+TRABALHANDO AGORA (não repita):
+${resumo.trabalhando.map((x) => `- ${x}`).join('\n') || '- (nada)'}
+
+ESPERANDO A PESSOA (no controle):
+${resumo.perguntas.map((x) => `- ${x}`).join('\n') || '- (nada)'}
+
+PERGUNTAS DAS SESSÕES (local/PERGUNTAS.md):
+${perguntasTexto.trim() || '(arquivo vazio ou ausente)'}
+
+Responda SÓ com um JSON, sem texto antes ou depois, neste formato:
+{"tarefas":[{"titulo":"","item":"","fase":0,"prioridade":"ALTA|MEDIA|BAIXA","escopo":["pasta/ ou arquivo"],"maxArquivos":5,"porque":"1 linha"}],
+ "respostas":[{"pergunta":"","resposta":"","simples":true,"porque":"1 linha"}],
+ "perguntas":[{"texto":"","mensagem":"mensagem pronta para copiar","sugestao":""}],
+ "riscos":["no máximo 3"]}
+Regras: no máximo ${MAX_TAREFAS} tarefas. "simples" só é true se a resposta for segura e fácil de mudar depois;
+NUNCA é simples o que envolve dinheiro, servidor ou produção, dados reais de clientes, senhas ou segredos,
+apagar algo sem volta, ou algo que só a pessoa ou a equipe dela sabem. Escreva em português simples, sem jargão.`
+}
+
+function extrairJSON(texto) {
+  const t = String(texto || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '')
+  const i = t.indexOf('{'), j = t.lastIndexOf('}')
+  if (i < 0 || j <= i) return null
+  try { return JSON.parse(t.slice(i, j + 1)) } catch { return null }
+}
+
+const escopoValido = (e) => typeof e === 'string' && e.trim() && !isAbsolute(e) && !/(^|[\\/])\.\.([\\/]|$)/.test(e) && !/^[a-z]:/i.test(e)
+const norm = (s) => String(s || '').toLowerCase().replace(/[*`_]/g, '').replace(/\s+/g, ' ').trim()
+const PROIBIDO_SIMPLES = /dinheiro|pagamento|compra|assinatura|servidor|produ[çc][ãa]o|deploy|publicar|cliente|senha|segredo|chave|token|\.env|apagar|excluir|deletar/i
+
+/** Confere a resposta do Claude e descarta o que não segue as regras. Devolve { tarefas, respostas, perguntas, riscos, descartes }. */
+export function conferirResposta(obj, resumo) {
+  const descartes = []
+  const pend = resumo.pendentes.map((p) => norm(p.texto))
+  const emAndamento = resumo.trabalhando.map(norm)
+  const tarefas = []
+  for (const t of Array.isArray(obj?.tarefas) ? obj.tarefas : []) {
+    const item = norm(t?.item)
+    const titulo = String(t?.titulo || '').trim()
+    if (!titulo) { descartes.push('tarefa sem título'); continue }
+    if (!item || !pend.some((p) => p.includes(item) || item.includes(p))) { descartes.push(`"${titulo}": não cita um item do plano`); continue }
+    if (emAndamento.some((a) => a.includes(norm(titulo)))) { descartes.push(`"${titulo}": já está em andamento`); continue }
+    const escopo = (Array.isArray(t.escopo) ? t.escopo : [t.escopo]).filter(Boolean)
+    if (!escopo.length || !escopo.every(escopoValido)) { descartes.push(`"${titulo}": escopo inválido`); continue }
+    if (tarefas.length >= MAX_TAREFAS) { descartes.push(`"${titulo}": passou do limite de ${MAX_TAREFAS} tarefas`); continue }
+    tarefas.push({ titulo, item: String(t.item).trim(), fase: Number(t.fase) || null,
+      prioridade: /^(ALTA|MEDIA|BAIXA)$/.test(t.prioridade) ? t.prioridade : 'MEDIA',
+      escopo, maxArquivos: Math.min(Math.max(Number(t.maxArquivos) || 5, 1), 20), porque: String(t.porque || '').trim() })
+  }
+  const respostas = (Array.isArray(obj?.respostas) ? obj.respostas : []).filter((r) => r?.pergunta && r?.resposta).map((r) => {
+    const texto = `${r.pergunta} ${r.resposta}`
+    const simples = r.simples === true && !PROIBIDO_SIMPLES.test(texto)
+    if (r.simples === true && !simples) descartes.push(`resposta "${String(r.pergunta).slice(0, 60)}": tratada como NÃO simples (assunto sensível)`)
+    return { pergunta: String(r.pergunta).trim(), resposta: String(r.resposta).trim(), simples, porque: String(r.porque || '').trim() }
+  })
+  const perguntas = (Array.isArray(obj?.perguntas) ? obj.perguntas : []).filter((p) => p?.texto)
+    .map((p) => ({ texto: String(p.texto).trim(), mensagem: String(p.mensagem || '').trim(), sugestao: String(p.sugestao || '').trim() }))
+  const riscos = (Array.isArray(obj?.riscos) ? obj.riscos : []).map(String).slice(0, 3)
+  return { tarefas, respostas, perguntas, riscos, descartes }
+}
+
+/** Chama o Claude só com leitura. Devolve { ok, texto, custoUSD, tokens, erro }. */
+export function executarClaude(pedido, cwd, { modelo = process.env.GERENTE_MODELO || 'opus', minutos = 5, turnos = 10 } = {}) {
+  const cmd = process.env.CLAUDE_CMD || 'claude'
+  return new Promise((res) => {
+    const filho = spawn(`${cmd} -p --output-format json --model ${modelo} --max-turns ${turnos} --permission-mode default --allowedTools "Read Grep Glob" --disallowedTools "Bash Edit Write NotebookEdit WebFetch WebSearch"`,
+      { cwd, shell: true, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    let out = '', err = '', estourou = false
+    filho.stdout.setEncoding('utf8').on('data', (d) => { if (out.length < 16e6) out += d })
+    filho.stderr.setEncoding('utf8').on('data', (d) => { if (err.length < 1e6) err += d })
+    const relogio = setTimeout(() => {
+      estourou = true
+      if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', String(filho.pid)], { windowsHide: true, stdio: 'ignore' })
+      else filho.kill('SIGKILL')
+    }, minutos * 60000)
+    filho.on('error', (e) => { clearTimeout(relogio); res({ ok: false, erro: e.message }) })
+    filho.on('close', (status) => {
+      clearTimeout(relogio)
+      if (estourou) return res({ ok: false, erro: `passou de ${minutos} minutos` })
+      let j = null
+      try { j = JSON.parse(out) } catch {}
+      if (!j) return res({ ok: false, erro: `saída do Claude ilegível (código ${status}) ${err.slice(0, 300)}` })
+      const u = j.usage || {}
+      res({ ok: !j.is_error, texto: j.result || '', custoUSD: Number(j.total_cost_usd) || 0,
+        tokens: (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0),
+        erro: j.is_error ? String(j.result || j.subtype || 'erro').slice(0, 300) : '' })
+    })
+    filho.stdin.end(pedido)
+  })
+}
+
+/** Uma rodada para um projeto. executar é injetável (os testes usam um Claude falso). */
+export async function rodadaProjeto(projeto, { executar = executarClaude, pasta = PASTA_GERENTE, agora = new Date() } = {}) {
+  const t0 = Date.now()
+  const fontes = lerFontes(projeto)
+  const resumo = resumoGerente({ plano: fontes.plano, controle: fontes.controle })
+  const base = { projeto: projeto.apelido, nome: projeto.nome, quando: agora.toISOString(), modo: 'só propõe' }
+  let r
+  if (resumo.aviso) r = { ...base, ok: false, aviso: resumo.aviso }
+  else {
+    const e = await executar(montarPedido(projeto, resumo, fontes.perguntas), projeto.pasta)
+    const obj = e.ok ? extrairJSON(e.texto) : null
+    r = obj ? { ...base, ok: true, ...conferirResposta(obj, resumo) }
+      : { ...base, ok: false, aviso: e.ok ? 'a resposta não veio no formato combinado' : `o Claude falhou: ${e.erro}` }
+    r.custoUSD = e.custoUSD || 0
+    r.tokens = e.tokens || 0
+  }
+  r.segundos = Math.round((Date.now() - t0) / 1000)
+  const dir = join(pasta, hojeISO(agora))
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, `${projeto.apelido}.json`), JSON.stringify(r, null, 2))
+  return r
+}
+
+/** O painel lê aqui o resultado mais recente de hoje (ou null). */
+export function lerTrabalhoDoDia(apelido, { pasta = PASTA_GERENTE, agora = new Date() } = {}) {
+  const arq = join(pasta, hojeISO(agora), `${apelido}.json`)
+  if (!existsSync(arq)) return null
+  try { return JSON.parse(readFileSync(arq, 'utf8')) } catch { return null }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  const so = process.argv[2]
+  const lista = lerProjetos().lista.filter((p) => so ? p.apelido === so : p.gerente === true)
+  if (!lista.length) { console.log(so ? `Projeto "${so}" não encontrado.` : 'Nenhum projeto com "gerente": true no projetos.json.'); process.exit(0) }
+  for (const p of lista) {
+    console.log(`Gerente: ${p.nome}...`)
+    const r = await rodadaProjeto(p)
+    console.log(r.ok ? `  ${r.tarefas.length} tarefa(s), ${r.respostas.length} resposta(s), ${r.perguntas.length} pergunta(s); custo US$ ${r.custoUSD.toFixed(2)}; ${r.segundos} s`
+      : `  sem plano do dia: ${r.aviso}`)
+  }
+}

@@ -84,6 +84,8 @@ export function lerProjetos() {
       // false: pasta particular. O servidor não roda "git fetch" nela e a página não compara a pasta
       // com o GitHub (PRs e CI do "github" são de outro repositório, o público). Padrão: true.
       buscarNovidades: p.buscarNovidades !== false,
+      // true: o gerente de projeto (painel/gerente_rodada.mjs) propõe o trabalho do dia. Padrão: desligado.
+      gerente: p.gerente === true,
     })
   }
   return { lista, recusados }
