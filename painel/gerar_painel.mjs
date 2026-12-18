@@ -35,7 +35,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { rodar as rodarLista, git as gitLista, gh, pastaSegura, ARGS_PYTEST, ARGS_DOCKER } from './leitura.mjs'
 import { lerPagina, lerFasesEDecisoes, principal } from './implantacao.mjs'
-import { lerLigacoes } from './ligacao.mjs'
+import { lerLigacoes, chaveLinha } from './ligacao.mjs'
 import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
 import { lerEstadoFases, percentualFase, classePct, textoPct, detalhePct, NOTA_REGRA } from './fases_percentual.mjs'
 import { lerRobo } from './robo.mjs'
@@ -694,7 +694,7 @@ export function estadoTarefas(d) {
     const parado = tarefaParada({ oque: t.oque, progressoTexto: p && !p.invalido ? p.texto : '', progressoQuando: p?.quando, minSemNovidade: MIN_SEM_NOVIDADE })
     const ultima = Math.max(p?.quando || 0, s?.quando || 0, s?.ultimoCommit || 0) || t.inicio
     const sit = situacaoTarefa(t, d.atividade)
-    const lig = d.vivo.ligacoes?.get(t.pasta) || null
+    const lig = d.vivo.ligacoes?.get(chaveLinha(t)) || null
     const ult = Math.max(sit.ultima || 0, p?.quando || 0, s?.quando || 0, s?.ultimoCommit || 0) || null
     const paradoQ = !parado && ult != null && Date.now() - ult > MIN_PARADO * 60_000
     return { t, s, p, parado: parado || paradoQ, antiga: tarefaDeOutroDia(t), pronto: !!lig?.feito, motivoPronto: lig?.motivo || '', pastaSumiu: lig?.pastaExiste === false, paradoQ, ultimaAtiv: ult ? horaMin(ult) : '?', semNovidade: semNovidade && !parado, paradoDesde: ultima ? horaMin(ultima) : '?' }
