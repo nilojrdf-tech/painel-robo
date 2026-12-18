@@ -30,6 +30,7 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ligarGanchos, desligarGanchos, guardarMensagem } from './ganchos.mjs'
 import { gerarPainel, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
@@ -43,7 +44,7 @@ const ORIGEM = `http://127.0.0.1:${PORTA}`
 const FETCH_MS = 5 * 60_000
 const hostOk = (h) => h === `127.0.0.1:${PORTA}` || h === `localhost:${PORTA}`
 const BASE = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
-const csp = (nonce, extra = '') => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'${extra}`
+const csp = (nonce, extra = '') => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'${extra}`
 
 function texto(res, codigo, t) { res.writeHead(codigo, { ...BASE, 'content-type': 'text/plain; charset=utf-8' }); res.end(t) }
 function pagina(res, html, cabecalho) { res.writeHead(200, { ...BASE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': cabecalho }); res.end(html) }
@@ -52,6 +53,23 @@ http.createServer(async (req, res) => {
   if (!hostOk(req.headers.host)) return texto(res, 403, 'host não permitido')
   let rota, atualizar = false
   try { const u = new URL(req.url, 'http://x'); rota = decodeURIComponent(u.pathname); atualizar = u.searchParams.get('atualizar') === '1' } catch { rota = null }
+  // ÚNICA ação que grava (exceção à regra "o painel só lê"; ver PLANO_MESTRE.md): ligar ou desligar os
+  // ganchos de atividade. Só aceita formulário vindo da própria página do painel (Origin igual, mesmo site).
+  if (req.method === 'POST' && rota === '/acao/ganchos') {
+    const origem = req.headers.origin
+    const site = req.headers['sec-fetch-site']
+    if (!(origem === ORIGEM || origem === `http://localhost:${PORTA}`) || (site && site !== 'same-origin')) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    let corpo = ''
+    for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
+    const p = new URLSearchParams(corpo)
+    const acao = p.get('acao')
+    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    let r
+    try { r = acao === 'ligar' ? ligarGanchos() : acao === 'desligar' ? desligarGanchos() : { ok: false, texto: 'ação desconhecida' } }
+    catch (e) { r = { ok: false, texto: e.message } }
+    guardarMensagem(r)
+    res.writeHead(303, { ...BASE, location: volta }); return res.end()
+  }
   if (req.method !== 'GET' || !rota) return texto(res, 404, 'não encontrado')
   const { lista } = lerProjetos()
   try {

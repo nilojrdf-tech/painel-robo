@@ -39,6 +39,7 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 - **Blocos:** Esperando por você, Alertas, Trabalhando agora, Em andamento por pasta, Pronto, Fases do plano e Fila de tarefas.
 - **Decisões já tomadas** ficam numa seção "Já decidido" e deixam de aparecer como pendentes.
 - Funciona nos temas claro e escuro e no celular.
+- **O painel só lê.** Única exceção: o botão "Ligar/Desligar ganchos de atividade", na seção "Sessões do Claude". Motivo: sem os ganchos o painel não vê as sessões, e copiar o bloco à mão na configuração do Claude Code é o passo em que mais se erra. O botão pede confirmação na tela, guarda uma cópia da configuração em `local/ganchos` antes de mexer, só acrescenta as entradas do PainelRobô, e "Desligar" devolve o arquivo exatamente como era.
 
 ## 5. Ganchos de atividade
 
@@ -178,6 +179,10 @@ Para que serve: rodar o PainelRobô num servidor alugado, fora do meu computador
 - Substituir a revisão humana em decisões de negócio, jurídicas ou de segurança.
 
 ## 9. Ideias para depois (sem ordem)
+
+- **Robô na nuvem nos outros projetos,** depois que o piloto neste repositório der certo.
+- **Projeto de exemplo já organizado** (plano em fases, CONTROLE.md, PERGUNTAS.md), para quem baixar o PainelRobô ter um modelo.
+- **Acompanhar o painel pelo celular.**
 
 - **Andon:** a mesma falha duas vezes na mesma área para a área e chama a pessoa; indicadores de primeira passada sem retrabalho, tempo de ciclo contra espera e Pareto dos motivos de exceção.
 - **Custo visível:** ler a saída `stream-json` do Claude (linha do tempo, ferramentas, limite de uso); orçamento por tarefa e por dia com avisos em 50%, 80% e 100%.

@@ -88,9 +88,15 @@ Passos:
 2. **Fila de tarefas:** em `local/robo/config.json`, ponha em `projetos` cada projeto em que a fila pode
    trabalhar, com a pasta de trabalho (`<projeto>/.trabalho`) e a de progresso (`<projeto>/local/progresso`).
    Veja [A fila de tarefas](#a-fila-de-tarefas).
-3. **Ganchos (opcional):** copie o bloco `"hooks"` de `local/ganchos-settings.json` para o seu
-   `~/.claude/settings.json` (no Windows, `%USERPROFILE%\.claude\settings.json`). Guarde antes uma cópia do
-   seu settings.
+3. **Ganchos (opcional, recomendado):** no painel, na seção "Sessões do Claude", clique em "Ligar ganchos de
+   atividade" e confirme. O painel guarda antes uma cópia da sua configuração do Claude Code em `local/ganchos`,
+   só acrescenta as entradas do PainelRobô, e "Desligar" devolve o arquivo exatamente como era. (Também dá para
+   copiar à mão o bloco `"hooks"` de `local/ganchos-settings.json` para o `~/.claude/settings.json`.)
+
+   **O que os ganchos gravam** (só em `local/atividade`, neste computador): quando cada sessão do Claude começa e
+   termina, em que pasta, quando um ajudante começa e termina, e quando o Claude está esperando você.
+   **O que nunca gravam:** o que você escreve, o conteúdo dos arquivos, senhas, chaves ou o comando completo.
+   Nada sai do computador.
 
 Outros lugares, por variável de ambiente: `PAINEL_PROJETOS`, `PAINEL_PORTA`, `PAINEL_ROBO`,
 `PAINEL_ROBO_DADOS`, `PAINEL_ATIVIDADE`, `PAINEL_PROGRESSO`, `ROBO_DADOS`, `ROBO_PORTA`, `ATIVIDADE_DIR`.
