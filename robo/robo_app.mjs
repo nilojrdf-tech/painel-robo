@@ -63,18 +63,18 @@ function checar(origem) {
   }
   try {
     if (CONFIG.somenteTela) decisao = "somente tela: não dispara";
-    else if (filho) decisao = `robô rodando (PID ${filho.pid})`;
+    else if (filho) decisao = `tarefa rodando (PID ${filho.pid})`;
     else if (!roboAtivo()) decisao = "pausado: não dispara";
     else if (auto.esperaAte && agora < auto.esperaAte)
       decisao = auto.ultimoSemEfeito && auto.ultimoCodigo === 0 ? "esperando: a última execução não mudou a fila" : "esperando depois de um erro";
     else {
       const st = lerStatusRobo();
-      if (st?.estado === "rodando" && processoVivo(st.pid)) decisao = `robô rodando fora do app (PID ${st.pid})`;
+      if (st?.estado === "rodando" && processoVivo(st.pid)) decisao = `tarefa rodando fora do app (PID ${st.pid})`;
       else if (!fs.existsSync(FILA_PADRAO)) decisao = "fila não encontrada";
       else {
         const { escolhida } = avaliar(lerFila(FILA_PADRAO).tarefas);
         if (!escolhida) decisao = "nenhuma tarefa liberada";
-        else { disparar(escolhida.id); decisao = `disparou o robô para ${escolhida.id}`; }
+        else { disparar(escolhida.id); decisao = `disparou a tarefa ${escolhida.id}`; }
       }
     }
   } catch (e) { decisao = `erro ao olhar a fila: ${e.message}`; }
@@ -83,7 +83,7 @@ function checar(origem) {
 }
 
 function disparar(id) {
-  if (CONFIG.somenteTela) throw new Error("somente tela: não dispara o robô");
+  if (CONFIG.somenteTela) throw new Error("somente tela: não dispara tarefas");
   fs.mkdirSync(PASTA_ESTADO, { recursive: true });
   try { if (fs.statSync(ARQ_LOG).size > 2_000_000) fs.renameSync(ARQ_LOG, ARQ_LOG + ".1"); } catch {}
   fs.appendFileSync(ARQ_LOG, `\n===== ${new Date().toLocaleString("pt-BR")} · disparo automático (próxima: ${id}) =====\n`);
@@ -165,11 +165,11 @@ function linhaRevisao(t, d) {
   <div class="decisao">
     <form method="post" action="/tarefa/devolver" class="devolver"><input type="hidden" name="token" value="${TOKEN}"><input type="hidden" name="id" value="${esc(t.id)}">
       <label>Devolver com ajuste<textarea name="comentario" required minlength="5" maxlength="1000" rows="2" placeholder="ex.: faltou validar CNPJ nulo; cubra com teste"></textarea></label>
-      <button class="mini">Devolver ao robô</button></form>
+      <button class="mini">Devolver à fila</button></form>
     ${podeEnviar ? `<form method="post" action="/tarefa/enviar" class="enviar"><input type="hidden" name="token" value="${TOKEN}"><input type="hidden" name="id" value="${esc(t.id)}">
       <label class="chk"><input type="checkbox" name="conferi" value="1" required>Revisei o diff</label>
       <button class="mini bom">Aprovar e enviar (push)</button><small>git push sem força para a branch ${esc(r.branch)}. O merge do PR continua com você.</small></form>` : ""}
-  ${CONFIG.permitirEnvio === false ? '<small class="mut">O envio pela tela está desligado: quem envia, abre o PR e junta é a revisão. Ao ver o commit na branch principal, o robô marca [x] sozinho.</small>' : ""}
+  ${CONFIG.permitirEnvio === false ? '<small class="mut">O envio pela tela está desligado: quem envia, abre o PR e junta é a revisão. Ao ver o commit na branch principal, o PainelRobô marca [x] sozinho.</small>' : ""}
   </div></details></td></tr>`;
 }
 
@@ -203,7 +203,7 @@ function secaoMemoria(fila) {
       ${form("/memoria/descartar", { chave: p.chave }, "Descartar", "")}</li>`).join("");
   const lista = aprovadas.map((d) => `<li><span class="chip ${d.area === "global" ? "ok" : "pen"}">${esc(d.area)}</span> ${esc(d.texto)} <small class="mut">${esc(d.origem)}</small> ${form("/memoria/remover", { chave: d.chave }, "Remover", "")}</li>`).join("");
   return `<section id="memoria"><h2>Memória do projeto <span class="n">(${aprovadas.length}/${memoria.TETO} lições${pend.length ? ` · ${pend.length} para aprovar` : ""})</span>${pend.length ? ` <span class="chip and">${pend.length} proposta${pend.length > 1 ? "s" : ""} esperando você</span>` : ""}</h2>
-<p class="nota">Cada Claude novo recebe as lições "global" e as da área da tarefa. O robô só PROPÕE (linhas APRENDIZADO: das respostas); nada entra sem a sua aprovação. Texto com cara de senha ou token é recusado.${cheia ? ' <b class="erro">Memória cheia: remova uma lição para aprovar outra.</b>' : ""}</p>
+<p class="nota">Cada Claude novo recebe as lições "global" e as da área da tarefa. O PainelRobô só PROPÕE (linhas APRENDIZADO: das respostas); nada entra sem a sua aprovação. Texto com cara de senha ou token é recusado.${cheia ? ' <b class="erro">Memória cheia: remova uma lição para aprovar outra.</b>' : ""}</p>
 ${pend.length ? `<h3>Propostas</h3><ul class="mem">${propostas}</ul>` : ""}
 <h3>Na memória</h3><ul class="mem">${lista || '<li class="mut">Nenhuma lição ainda.</li>'}</ul>
 <details><summary>Escrever uma lição</summary><form method="post" action="/memoria/nova" class="mem"><input type="hidden" name="token" value="${TOKEN}">
@@ -226,12 +226,12 @@ function pagina(nonce) {
 
   // --- controle
   const botao = `<form method="post" action="${ativo ? "/pausar" : "/ativar"}"><input type="hidden" name="token" value="${TOKEN}">
-    <button class="grande ${ativo ? "pausar" : "ativar"}">${ativo ? "Pausar o robô" : "Ativar o robô"}</button></form>`;
+    <button class="grande ${ativo ? "pausar" : "ativar"}">${ativo ? "Pausar a fila" : "Ativar a fila"}</button></form>`;
   const rodando = st?.estado === "rodando" && processoVivo(st.pid);
   const controle = `<section class="controle ${ativo && !CONFIG.somenteTela ? "on" : "off"}">
     <div><div class="estado">${CONFIG.somenteTela ? "SOMENTE TELA (não executa tarefas)" : ativo ? "ATIVO" : "PAUSADO"}</div>
       <div class="mut">${CONFIG.somenteTela ? "Esta tela só mostra a fila e o estado: não começa tarefa, não faz git fetch e não aceita comandos (config \"somenteTela\")." : ativo
-        ? `Modo automático ligado: olha a fila a cada ${CONFIG.intervaloSegundos} s e sempre que ela muda; havendo tarefa liberada, o robô começa sozinho.`
+        ? `Modo automático ligado: olha a fila a cada ${CONFIG.intervaloSegundos} s e sempre que ela muda; havendo tarefa liberada, o PainelRobô começa sozinho.`
         : "Não começa nenhuma tarefa nova. Se houver uma em andamento, ela termina normalmente."}</div>
       <div class="mut">Última olhada ${desde(a.ultimaChecagem)}: <b>${esc(a.ultimaDecisao)}</b>${a.esperaAte && a.esperaAte > Date.now() ? ` · tenta de novo às ${esc(dh(a.esperaAte))}` : ""}</div></div>
     ${CONFIG.somenteTela ? "" : botao}</section>`;
@@ -246,10 +246,10 @@ function pagina(nonce) {
       <div class="lin">etapa <b>${st.etapa || 1} de 3</b> — ${esc(etapa)} <span class="mut">· ciclo ${esc(st.ciclo)}/${esc(st.maxCiclos)} · começou ${desde(st.inicioTarefa || st.inicio)}${barrou ? ` · <b class="erro">vigia barrou ${barrou}x</b>` : ""}</span></div>`;
   } else {
     const u = st?.ultimoResultado;
-    agora = `<div class="lin">${st?.estado === "morreu" ? '<b class="erro">O robô parou no meio</b> (o processo sumiu sem registrar o fim). Confira a pasta da última tarefa.' : "Parado agora."}
+    agora = `<div class="lin">${st?.estado === "morreu" ? '<b class="erro">A fila de tarefas parou no meio</b> (o processo sumiu sem registrar o fim). Confira a pasta da última tarefa.' : "Parado agora."}
       ${st?.motivo ? `<span class="mut">${esc(st.motivo)}${st.fim ? ` · ${desde(st.fim)}` : ""}</span>` : ""}</div>
       ${u ? `<div class="lin">Último resultado: <b>${esc(u.tarefa)}</b> → <span class="chip ${u.status === "!" ? "blq" : "ok"}">${esc(ROT[u.status] || u.status)}</span> ${u.falha ? `<span class="mut">${esc(u.falha)}</span>` : ""}</div>` : ""}
-      <div class="lin">${fila.escolhida ? `Próxima tarefa liberada: <b>${esc(fila.escolhida.id)}</b>${ativo ? " (começa na próxima olhada)" : " (o robô está pausado)"}` : '<span class="mut">Nenhuma tarefa liberada na fila.</span>'}</div>`;
+      <div class="lin">${fila.escolhida ? `Próxima tarefa liberada: <b>${esc(fila.escolhida.id)}</b>${ativo ? " (começa na próxima olhada)" : " (a fila está pausada)"}` : '<span class="mut">Nenhuma tarefa liberada na fila.</span>'}</div>`;
   }
 
   // --- fila
@@ -276,7 +276,7 @@ function pagina(nonce) {
   const n = (k) => fila.avaliadas.filter((t) => t.situacao === k).length;
 
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${ativo && !CONFIG.somenteTela ? "●" : "⏸"} Robô — ${CONFIG.somenteTela ? "somente tela" : rodando ? `rodando ${esc(st.tarefa)}` : ativo ? "ativo" : "pausado"}</title><style>
+<title>${ativo && !CONFIG.somenteTela ? "●" : "⏸"} Fila de tarefas — ${CONFIG.somenteTela ? "somente tela" : rodando ? `rodando ${esc(st.tarefa)}` : ativo ? "ativa" : "pausada"}</title><style>
 /* Cores da identidade do PainelRobô (painel/marca/IDENTIDADE.md): verde = ativo, âmbar = esperando você, vermelho = só alerta. */
 :root{--bg:#F7F6F2;--card:#FFFFFF;--tx:#15202B;--mut:#5B6672;--bd:#DCDAD3;--marca:#15202B;--ok:#0F7A5C;--okbg:#DDF3EA;--and:#8A5300;--andbg:#FCEFD2;--pen:#5B6672;--penbg:#EFEDE6;--blq:#B3362A;--blqbg:#F9E3DF;--ac:#0F7A5C;--acbg:#DDF3EA}
 @media(prefers-color-scheme:dark){:root{--bg:#11171D;--card:#18212A;--tx:#EEF1F4;--mut:#A3AFBA;--bd:#2A3540;--marca:#EEF1F4;--ok:#34C38F;--okbg:#123B2F;--and:#FFC24D;--andbg:#3A2C0C;--pen:#A3AFBA;--penbg:#202B36;--blq:#F28B78;--blqbg:#3D1A15;--ac:#34C38F;--acbg:#123B2F}}
@@ -313,7 +313,7 @@ form.mem label{display:flex;flex-direction:column;font-size:12px;color:var(--mut
 li.prop{background:var(--andbg);border-radius:8px;padding:8px!important;margin-bottom:6px}h3{font-size:13px;margin:10px 0 2px;color:var(--mut)}.mini[disabled]{opacity:.5;cursor:not-allowed}
 details summary{cursor:pointer;color:var(--mut);font-size:12px}code{font:12px "JetBrains Mono",Consolas,ui-monospace,monospace}.nota{font-size:12px;color:var(--mut)}
 </style></head><body>
-<header><h1>Robô empurrador</h1><span class="mut" id="recarga"></span><a class="btn" href="/">Atualizar</a></header>
+<header><h1>Fila de tarefas</h1><span class="mut" id="recarga"></span><a class="btn" href="/">Atualizar</a></header>
 ${avisoHtml}${controle}
 <section><h2>Agora</h2>${agora}</section>
 <section><h2>Fila <span class="n">(${fila.avaliadas.length} tarefas · ${n("feita")} concluídas · ${n("espera_voce")} esperando você · ${n("travada")} travadas)</span>${fila.wip.teto ? ` <span class="chip ${fila.wip.aguardando >= fila.wip.teto ? "blq" : "pen"}" title="Limite de WIP: tarefas [~] esperando você">WIP ${fila.wip.aguardando}/${fila.wip.teto} esperando você</span>` : ""}</h2>
@@ -336,7 +336,7 @@ ${secaoMemoria(fila)}
 </form></section>
 <section><h2>Atividade <span class="n">(tarefas executadas e atuações do vigia)</span></h2><ul>${atividade || '<li class="mut">Nada ainda.</li>'}</ul></section>
 <section><h2>Saída das execuções automáticas</h2>${log ? `<details><summary>últimas linhas de ${esc(ARQ_LOG)}</summary><pre>${esc(log)}</pre></details>` : '<p class="mut">Nenhuma execução automática ainda.</p>'}</section>
-<p class="nota" style="text-align:center">App do robô (PID ${a.pid}) ligado ${desde(a.desde)} · ${a.disparos} disparo(s) desde então. Esta tela só muda uma coisa: ativo ou pausado.</p>
+<p class="nota" style="text-align:center">Tela da fila de tarefas (PID ${a.pid}) ligada ${desde(a.desde)} · ${a.disparos} disparo(s) desde então. Esta tela só muda uma coisa: ativa ou pausada.</p>
 <script nonce="${nonce}">(function(){var t0=Date.now();function f(ms){var s=Math.max(0,Math.round(ms/1000));if(s<60)return s+' s';var m=Math.floor(s/60);if(m<60)return m+' min';var h=Math.floor(m/60);if(h<48)return h+' h '+(m%60)+' min';return Math.floor(h/24)+' dias'}
 function t(){var n=Date.now();document.querySelectorAll('[data-desde]').forEach(function(e){e.textContent='há '+f(n-Number(e.getAttribute('data-desde')))});
 var r=Math.max(0,10-Math.floor((n-t0)/1000)),el=document.activeElement,d=document.getElementById('desc'),aberto=document.querySelector('details[open]')||(el&&/INPUT|TEXTAREA|SELECT/.test(el.tagName))||(d&&d.value),c=document.getElementById('recarga');
@@ -376,11 +376,11 @@ function executarComando(rota, p) {
     const novo = adicionarTarefa(FILA_PADRAO, { prioridade: p.get("prioridade"), area: p.get("area"), pasta: p.get("pasta"),
       descricao: p.get("descricao"), permite: p.get("permite"), depende: p.getAll("depende"),
       escopo: p.get("escopo"), maxArquivos: p.get("maxArquivos") });
-    return { ok: true, texto: `Tarefa ${novo} criada.${roboAtivo() ? " O robô olha a fila em instantes." : " O robô está pausado."}` };
+    return { ok: true, texto: `Tarefa ${novo} criada.${roboAtivo() ? " O PainelRobô olha a fila em instantes." : " A fila está pausada."}` };
   }
   if (rota === "/tarefa/devolver") {
     devolverTarefa(FILA_PADRAO, id, p.get("comentario"));
-    return { ok: true, texto: `${id} devolvida com o seu ajuste.${roboAtivo() ? " O robô pega de novo em instantes." : " O robô está pausado."}` };
+    return { ok: true, texto: `${id} devolvida com o seu ajuste.${roboAtivo() ? " O PainelRobô pega de novo em instantes." : " A fila está pausada."}` };
   }
   if (rota === "/tarefa/enviar") {
     if (p.get("conferi") !== "1") throw new Error("marque \"Revisei o diff\" para enviar");
@@ -429,11 +429,11 @@ const servidor = http.createServer((req, res) => {
 });
 
 servidor.on("error", (e) => {
-  if (e.code === "EADDRINUSE") { console.log(`A porta ${PORTA} já está em uso: o app do robô provavelmente já está ligado. Saindo.`); process.exit(0); }
+  if (e.code === "EADDRINUSE") { console.log(`A porta ${PORTA} já está em uso: a fila de tarefas provavelmente já está ligada. Saindo.`); process.exit(0); }
   throw e;
 });
 servidor.listen(PORTA, "127.0.0.1", () => {
-  console.log(`Robô: http://127.0.0.1:${PORTA}/  (Ctrl+C para desligar; o robô em andamento continua)`);
+  console.log(`Fila de tarefas: http://127.0.0.1:${PORTA}/  (Ctrl+C para desligar; a tarefa em andamento continua)`);
   checar("início do app");
 });
 

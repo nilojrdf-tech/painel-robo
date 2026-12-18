@@ -45,7 +45,7 @@ test('roboDoProjeto: só as tarefas das pastas do projeto; status e erro de fora
 
 test('projeto com tarefas no robô: seção de serviço separado só com as dele', async () => {
   const { html } = await gerarPainel(comRobo, { servidor: true, projetos: [comRobo, semRobo] })
-  assert.match(html, /3\. Painel Robô \(serviço separado\) — tarefas deste projeto/)
+  assert.match(html, /3\. Fila de tarefas do PainelRobô — tarefas deste projeto/)
   assert.match(html, /href="\/robo"/)
   assert.match(html, /<b>T1<\/b>/)
   assert.doesNotMatch(html, /<b>T2<\/b>/)
@@ -63,12 +63,12 @@ test('projeto com tarefas no robô: seção de serviço separado só com as dele
 test('projeto sem tarefas no robô: a seção some e a numeração se ajusta', async () => {
   const { html, visao } = await gerarPainel(semRobo, { servidor: true, projetos: [comRobo, semRobo] })
   assert.doesNotMatch(html, /id="fila-robo"/)
-  assert.doesNotMatch(html, /Painel Robô \(serviço separado\)/)
+  assert.doesNotMatch(html, /Fila de tarefas do PainelRobô — tarefas/)
   assert.doesNotMatch(html, /parou no meio|Não deu para ler o robô/)
   assert.ok(!visao.esperando.some((e) => e.tipo === 'robô'))
   assert.match(html, /3\. Em andamento/)
   assert.match(html, /5\. Fases do plano/)
-  assert.match(html, />Robô <span class="chip/)   // o selo do robô na barra de cima continua
+  assert.match(html, />Fila de tarefas <span class="chip/)   // o selo do robô na barra de cima continua
 })
 
 test('comCache: devolve o mesmo resultado, uma busca só, e invalidarCache força ler de novo', async () => {

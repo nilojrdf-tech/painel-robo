@@ -79,14 +79,14 @@ function avaliar(tarefas, cfg) {
     if (t.status === '~') {
       const ult = t.anotacoes.find((a) => a.tipo === 'NOTA')
       const enviada = ult && /^enviada/.test(ult.texto)
-      return { ...t, situacao: 'espera_voce', motivo: enviada ? `${ult.texto}; falta o merge do PR` : cfg.permitirEnvio === false ? 'esperando revisão: commit local pronto; quem envia e junta é a revisão (o robô marca [x] ao ver o merge)' : 'commit pronto; revise e aprove (envia) ou devolva com ajuste' }
+      return { ...t, situacao: 'espera_voce', motivo: enviada ? `${ult.texto}; falta o merge do PR` : cfg.permitirEnvio === false ? 'esperando revisão: commit local pronto; quem envia e junta é a revisão (o PainelRobô marca [x] ao ver o merge)' : 'commit pronto; revise e aprove (envia) ou devolva com ajuste' }
     }
     if (t.status === '!') { const u = t.anotacoes.find((a) => a.tipo === 'MOTIVO'); return { ...t, situacao: 'travada', motivo: u ? u.texto : 'travou (sem motivo anotado)' } }
     const faltam = t.depende.filter((d) => porId[d]?.status !== 'x')
     if (faltam.length) return { ...t, situacao: 'aguarda', motivo: `esperando ${faltam.map((d) => porId[d] ? `${d} (${ROTULO[porId[d].status]})` : `${d} (não existe na fila)`).join(', ')}` }
     if (teto && aguardando >= teto && !t.devolvida) return { ...t, situacao: 'wip', motivo: `limite de WIP: ${aguardando} tarefas esperando você (máx. ${teto})` }
     if (presa.has(t.area)) return { ...t, situacao: 'area', motivo: `área "${t.area}" ocupada por ${presa.get(t.area)}` }
-    return { ...t, situacao: 'pronta', motivo: 'pronta para rodar (a tela do robô confere a pasta)' }
+    return { ...t, situacao: 'pronta', motivo: 'pronta para rodar (a tela da fila de tarefas confere a pasta)' }
   })
   const proxima = avaliadas.filter((t) => t.situacao === 'pronta').sort((a, b) => (PESO[a.prioridade] ?? 9) - (PESO[b.prioridade] ?? 9) || a.indice - b.indice)[0]
   return { avaliadas, proxima: proxima?.id || null }

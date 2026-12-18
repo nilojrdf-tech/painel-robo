@@ -1,15 +1,15 @@
 # PainelRobô
 
-O painel e o robô de tarefas para quem trabalha com várias sessões do Claude Code ao mesmo tempo. A identidade é **calma, precisa e sinalizadora**: fundo claro e neutro, texto escuro, e só três cores que dizem alguma coisa: verde (anda), âmbar (espera você) e vermelho (alerta).
+O PainelRobô, painel e fila de tarefas, para quem trabalha com várias sessões do Claude Code ao mesmo tempo. A identidade é **calma, precisa e sinalizadora**: fundo claro e neutro, texto escuro, e só três cores que dizem alguma coisa: verde (anda), âmbar (espera você) e vermelho (alerta).
 
 ## A marca
 
 A marca é **a cabeça de um robô que também é um painel**:
 
 - **A cabeça** (quadrado de cantos arredondados, cor `ink`) é o painel.
-- **Os dois olhos são luzes de estado:** o esquerdo verde (`brand-bright`, o robô está ativo) e o direito âmbar (`amber`, há algo esperando você). São as duas cores que a pessoa mais vê no produto.
+- **Os dois olhos são luzes de estado:** o esquerdo verde (`brand-bright`, a fila de tarefas está ativa) e o direito âmbar (`amber`, há algo esperando você). São as duas cores que a pessoa mais vê no produto.
 - **A boca é a fila:** três segmentos curtos, dois acesos e um apagado (`ink-muted`), ou seja, uma fila andando.
-- **A antena** termina numa luz verde: o robô está ligado.
+- **A antena** termina numa luz verde: o PainelRobô está ligado.
 
 Versões (grupo **Logos**):
 
