@@ -20,3 +20,9 @@ test('entrega de outro assunto, ou anterior à pergunta, não tira', () => {
 test('pergunta curta demais nunca sai sozinha (pouco texto para comparar)', () => {
   assert.equal(entregaQueCobre('Pode seguir?', [{ titulo: 'Pode seguir com tudo', quando: T + 1 }], T), null)
 })
+
+test('pergunta sensível ou sem hora nunca sai sozinha (revisão de segurança)', () => {
+  assert.equal(perguntasPendentes([{ texto: 'Posso apagar a tabela antiga de clientes?' }], null, T, { entregas: [{ titulo: 'docs: tabela antiga de clientes fica (não apagar)', quando: T + 1 }] }).length, 1)
+  assert.equal(perguntasPendentes([{ texto: 'Pode subir para produção a versão nova?' }], null, T, { entregas: [{ titulo: 'chore: versão nova pronta, falta subir para produção', quando: T + 1 }] }).length, 1)
+  assert.equal(perguntasPendentes([{ texto: pergunta }], null, undefined, { entregas: [pr78] }).length, 1)
+})
