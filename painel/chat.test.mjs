@@ -194,3 +194,18 @@ test('chat: Enter envia e Shift+Enter pula linha', async () => {
   assert.match(src, /Enter envia, Shift\+Enter pula linha/)
   void painelChatHtml
 })
+
+test('chat no celular: tela cheia (100dvh), alvos >= 44px, fonte 16px e ajuste pelo visualViewport', async () => {
+  const { CSS_CHAT } = await import('./chat.mjs')
+  const src = (await import('node:fs')).readFileSync(new URL('./chat.mjs', import.meta.url), 'utf8')
+  const m = CSS_CHAT.match(/@media\(max-width:600px\)\{\.chatlat\{[\s\S]*$/)
+  assert.ok(m, 'regra do celular')
+  assert.match(m[0], /height:100dvh/)
+  assert.match(m[0], /env\(safe-area-inset-bottom\)/)
+  assert.match(m[0], /textarea\{font-size:16px/)
+  assert.match(m[0], /min-height:48px/)
+  assert.match(src, /visualViewport/)
+  for (const f of ['gerar_painel.mjs', 'novo.mjs']) {
+    assert.match((await import('node:fs')).readFileSync(new URL('./' + f, import.meta.url), 'utf8'), /interactive-widget=resizes-content/)
+  }
+})
