@@ -226,6 +226,7 @@ Travas obrigatórias:
    - VPS atual isolada ou VPS nova, com o custo de cada uma;
    - o passo a passo do que o dono precisa fazer.
    Nada vai para o servidor sem o OK do dono.
+6. Depois que o servidor estiver no ar: fechar o que a Fase 8 deixou pendente (ícone e instalação no celular; avisos com o app fechado, com chaves VAPID).
 
 **Saída:** o painel abre pela VPN no computador e no celular, com o robô trabalhando mesmo com o computador desligado.
 
