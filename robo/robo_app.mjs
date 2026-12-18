@@ -34,6 +34,9 @@ const PORTA = Number(process.env.ROBO_PORTA) || CONFIG.porta;
 const TOKEN = randomBytes(24).toString("hex");
 // Só estas páginas podem exibir a tela dentro delas (config "painelOrigens"); o resto não.
 const MOLDURAS = (CONFIG.painelOrigens || []).filter((o) => /^https?:\/\/(127\.0\.0\.1|localhost):\d+$/.test(o)).join(" ");
+// Para onde o botão "Voltar ao painel" leva: a origem do painel que a config já autoriza a me mostrar
+// (painelOrigens); sem ela, a porta do painel (PAINEL_PORTA, padrão 8766).
+const PAINEL_URL = (CONFIG.painelOrigens || []).find((o) => /^https?:\/\/(127\.0\.0\.1|localhost):\d+$/.test(o)) || `http://127.0.0.1:${Number(process.env.PAINEL_PORTA) || 8766}`;
 const ORIGENS = [`http://127.0.0.1:${PORTA}`, `http://localhost:${PORTA}`];
 
 /* ======================= modo automático ======================= */
@@ -308,7 +311,7 @@ function pagina(nonce) {
       <div class="lin">etapa <b>${st.etapa || 1} de 3</b> — ${esc(etapa)} <span class="mut">· ciclo ${esc(st.ciclo)}/${esc(st.maxCiclos)} · começou ${desde(st.inicioTarefa || st.inicio)}${barrou ? ` · <b class="erro">vigia barrou ${barrou}x</b>` : ""}</span></div>`;
   } else {
     const u = st?.ultimoResultado;
-    agora = `<div class="lin">${st?.estado === "morreu" ? '<b class="erro">A fila de tarefas parou no meio</b> (o processo sumiu sem registrar o fim). Confira a pasta da última tarefa.' : "Parado agora."}
+    agora = `<div class="lin">${st?.estado === "morreu" ? '<b class="erro">A fila de tarefas parou no meio</b> (o processo sumiu sem registrar o fim). Confira a pasta da última tarefa.' : "Sem tarefa rodando agora."}
       ${st?.motivo ? `<span class="mut">${esc(st.motivo)}${st.fim ? ` · ${desde(st.fim)}` : ""}</span>` : ""}</div>
       ${u ? `<div class="lin">Último resultado: <b>${esc(u.tarefa)}</b> → <span class="chip ${u.status === "!" ? "blq" : "ok"}">${esc(ROT[u.status] || u.status)}</span> ${u.falha ? `<span class="mut">${esc(u.falha)}</span>` : ""}</div>` : ""}
       <div class="lin">${fila.escolhida ? `Próxima tarefa liberada: <b>${esc(fila.escolhida.id)}</b>${ativo ? " (começa na próxima olhada)" : " (a fila está pausada)"}` : '<span class="mut">Nenhuma tarefa liberada na fila.</span>'}</div>`;
@@ -373,9 +376,10 @@ ul.mem{list-style:none;padding:0;margin:6px 0}ul.mem li{padding:6px 0;border-bot
 form.mem{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}form.mem textarea{flex:1;min-width:280px;font:inherit;font-size:13px;padding:6px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx)}
 form.mem label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);font-weight:600}form.mem select{font:inherit;padding:4px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}form.mem small{flex-basis:100%;color:var(--mut)}
 li.prop{background:var(--andbg);border-radius:8px;padding:8px!important;margin-bottom:6px}h3{font-size:13px;margin:10px 0 2px;color:var(--mut)}.mini[disabled]{opacity:.5;cursor:not-allowed}
-details summary{cursor:pointer;color:var(--mut);font-size:12px}code{font:12px "JetBrains Mono",Consolas,ui-monospace,monospace}.nota{font-size:12px;color:var(--mut)}
+details summary{cursor:pointer;color:var(--mut);font-size:12px}.btn.voltar{font-size:13px;padding:6px 14px;background:var(--marca);color:var(--card);border-color:var(--marca)}
+code{font:12px "JetBrains Mono",Consolas,ui-monospace,monospace}.nota{font-size:12px;color:var(--mut)}
 </style></head><body>
-<header><h1>Fila de tarefas</h1><span class="mut" id="recarga"></span><a class="btn" href="/">Atualizar</a></header>
+<header><a class="btn voltar" id="voltar" href="${esc(PAINEL_URL)}/" target="_top">← Voltar ao painel</a><h1>Fila de tarefas</h1><span class="mut" id="recarga"></span><a class="btn" href="/">Atualizar</a></header>
 ${avisoHtml}${controle}
 <section><h2>Agora</h2>${agora}</section>
 ${secaoGerente()}
@@ -400,7 +404,7 @@ ${secaoMemoria(fila)}
 <section><h2>Atividade <span class="n">(tarefas executadas e atuações do vigia)</span></h2><ul>${atividade || '<li class="mut">Nada ainda.</li>'}</ul></section>
 <section><h2>Saída das execuções automáticas</h2>${log ? `<details><summary>últimas linhas de ${esc(ARQ_LOG)}</summary><pre>${esc(log)}</pre></details>` : '<p class="mut">Nenhuma execução automática ainda.</p>'}</section>
 <p class="nota" style="text-align:center">Tela da fila de tarefas (PID ${a.pid}) ligada ${desde(a.desde)} · ${a.disparos} disparo(s) desde então. Esta tela só muda uma coisa: ativa ou pausada.</p>
-<script nonce="${nonce}">(function(){var t0=Date.now();function f(ms){var s=Math.max(0,Math.round(ms/1000));if(s<60)return s+' s';var m=Math.floor(s/60);if(m<60)return m+' min';var h=Math.floor(m/60);if(h<48)return h+' h '+(m%60)+' min';return Math.floor(h/24)+' dias'}
+<script nonce="${nonce}">(function(){if(self!==top){var v=document.getElementById('voltar');if(v)v.style.display='none'}var t0=Date.now();function f(ms){var s=Math.max(0,Math.round(ms/1000));if(s<60)return s+' s';var m=Math.floor(s/60);if(m<60)return m+' min';var h=Math.floor(m/60);if(h<48)return h+' h '+(m%60)+' min';return Math.floor(h/24)+' dias'}
 function t(){var n=Date.now();document.querySelectorAll('[data-desde]').forEach(function(e){e.textContent='há '+f(n-Number(e.getAttribute('data-desde')))});
 var r=Math.max(0,10-Math.floor((n-t0)/1000)),el=document.activeElement,d=document.getElementById('desc'),aberto=document.querySelector('details[open]')||(el&&/INPUT|TEXTAREA|SELECT/.test(el.tagName))||(d&&d.value),c=document.getElementById('recarga');
 if(c)c.textContent=aberto?'atualização pausada (você está usando a tela)':'atualiza em '+r+' s';if(r===0&&!aberto)location.reload()}t();setInterval(t,1000)})()</script>

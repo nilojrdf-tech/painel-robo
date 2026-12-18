@@ -66,7 +66,17 @@ async function juntar(projeto) {
 
 export async function versaoImplantacao(projeto) { return (await juntar(projeto)).versao }
 
-export async function paginaImplantacao(projeto, nonce) {
+/* Script de fora para a caixa "copiar à mão" que a página do portal abre quando o navegador bloqueia a cópia:
+   troca o texto por uma frase simples e faz o Esc fechar (o clique fora a página já trata). Não mexe no arquivo do
+   portal: observa a tela e, ao ver a caixa (um textarea somente-leitura dentro de uma camada fixa), ajusta. */
+export const SCRIPT_CAIXA_COPIAR = `(function(){var FRASE='Selecionei o texto: aperte Ctrl+C para copiar';
+function caixa(n){if(!n||n.nodeType!==1)return null;var t=n.matches&&n.matches('textarea[readonly]')?n:n.querySelector&&n.querySelector('textarea[readonly]');if(!t)return null;var f=t;while(f.parentElement&&f.parentElement!==document.body)f=f.parentElement;return {t:t,f:f}}
+function ajustar(c){if(c.f.__ajustada)return;c.f.__ajustada=true;var p=c.t.parentElement&&c.t.parentElement.querySelector('p');if(p)p.textContent=FRASE;
+try{c.t.focus();c.t.select()}catch(e){}}
+new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){var c=caixa(n);if(c)ajustar(c)})})}).observe(document.documentElement,{childList:true,subtree:true});
+document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var t=document.querySelector('body > div textarea[readonly]');var c=t&&caixa(t.closest('body > div'));if(c){c.f.remove();e.preventDefault()}},true)})()`
+
+export async function paginaImplantacao(projeto, nonce, barra = null) {
   const t0 = Date.now()
   const { html, versao, fonte, entregas } = await juntar(projeto)
   const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -78,8 +88,11 @@ export async function paginaImplantacao(projeto, nonce) {
   // O tema escolhido no painel (claro, escuro ou automático) vale também aqui: o script vai no fim do
   // <head>, depois dos estilos da página.
   const comNonce = html.replace(/<script>/g, `<script nonce="${nonce}">`).replace('</body>', () => selo + '\n</body>')
-  const tema = `<script nonce="${nonce}">${SCRIPT_TEMA}</script>`
-  return comNonce.includes('</head>') ? comNonce.replace('</head>', () => tema + '\n</head>') : tema + comNonce
+  // A barra de cima do painel (opcional) entra por fora: o estilo no <head>, antes do script de tema (que
+  // reescreve as regras de modo escuro das folhas que já existem), e o html logo depois de <body>.
+  const tema = (barra?.estilo || '') + `<script nonce="${nonce}">${SCRIPT_TEMA}</script><script nonce="${nonce}">${SCRIPT_CAIXA_COPIAR}</script>`
+  const comTema = comNonce.includes('</head>') ? comNonce.replace('</head>', () => tema + '\n</head>') : tema + comNonce
+  return barra?.html ? comTema.replace(/<body[^>]*>/, (m) => m + '\n' + barra.html) : comTema
 }
 
 /* ---------------- FASES e DECISOES, lidas do texto da página (sem eval) ---------------- */
