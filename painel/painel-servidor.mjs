@@ -11,7 +11,7 @@
  *   "/p/<apelido>/graficos"         a página de GRÁFICOS do projeto (campo "graficos"; "painelBonito" e
  *                                   "/implantacao" são nomes antigos que continuam valendo); pergunta
  *                                   a cada 30 s em ".../implantacao/versao" se mudou e só então recarrega.
- *   "/novo", "/novo/p/<apelido>", "/novo/atividade", "/novo/robo"  a tela nova (em teste), ao lado da atual; "/novo.css" é o estilo dela.
+ *   "/novo", "/novo/p/<apelido>", ".../graficos", "/novo/atividade", "/novo/robo"  a tela nova (em teste), ao lado da atual; "/novo.css" é o estilo dela.
  *   "/robo"                         a aba do robô: estado e fila lidos dos arquivos do robô, e a tela do
  *                                   app do robô num iframe quando o robô aceita esta origem.
  *   "/logo/<arquivo>"               os logos citados no projetos.json (só esses).
@@ -41,8 +41,9 @@ import { decidirCartao } from './chat_acoes.mjs'
 import { marcarResolvido, desfazerResolvido } from './avisos.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
 import { arquivoMarca } from './marca/tema.mjs'
+import { VERSAO } from './versao.mjs'
 import { manifesto, SERVICE_WORKER, arquivoIcone, avisosDesde } from './app.mjs'
-import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo, paginaNovoAtividade } from './novo.mjs'
+import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo, paginaNovoAtividade, paginaNovoGraficos } from './novo.mjs'
 import { postDoPainel } from './origem_post.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
@@ -56,8 +57,10 @@ const BASE = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
 const csp = (nonce, extra = '') => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'${extra}`
 
 // A tela nova (em teste) tem CSS próprio, servido daqui (com cache); a CSP deixa só este arquivo e o estilo da própria página.
-const cspNovo = (nonce, extra = '') => csp(nonce, extra).replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") + "; manifest-src 'self'; worker-src 'self'"
+const cspNovo = (nonce, extra = '') => csp(nonce, extra).replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'") + "; manifest-src 'self'; worker-src 'self'; frame-src 'self'"
 let cssNovo = null
+// Arquivos de visual: com ?v=<versão> o navegador guarda para sempre (o endereço muda a cada versão); sem ?v=, nunca guarda.
+const cacheV = (comV) => (comV ? 'public, max-age=31536000, immutable' : 'no-store')
 function texto(res, codigo, t) { res.writeHead(codigo, { ...BASE, 'content-type': 'text/plain; charset=utf-8' }); res.end(t) }
 // O painel do chat traz scripts com a marca MARCA_NONCE; aqui ela vira o nonce desta resposta (a CSP só deixa rodar script com ele).
 function pagina(res, html, cabecalho) {
@@ -67,8 +70,8 @@ function pagina(res, html, cabecalho) {
 
 http.createServer(async (req, res) => {
   if (!hostOk(req.headers.host)) return texto(res, 403, 'host não permitido')
-  let rota, atualizar = false, lido = false
-  try { const u = new URL(req.url, 'http://x'); rota = decodeURIComponent(u.pathname); atualizar = u.searchParams.get('atualizar') === '1'; lido = u.searchParams.get('lido') === '1' } catch { rota = null }
+  let rota, atualizar = false, lido = false, embutido = false, comV = false
+  try { const u = new URL(req.url, 'http://x'); rota = decodeURIComponent(u.pathname); atualizar = u.searchParams.get('atualizar') === '1'; lido = u.searchParams.get('lido') === '1'; embutido = u.searchParams.get('embutido') === '1'; comV = u.searchParams.get('v') === VERSAO.id } catch { rota = null }
   // ÚNICA ação que grava (exceção à regra "o painel só lê"; ver PLANO_MESTRE.md): ligar ou desligar os
   // ganchos de atividade. Só aceita formulário vindo da própria página do painel (Origin igual, mesmo site).
   if (req.method === 'POST' && rota === '/acao/ganchos') {
@@ -172,18 +175,25 @@ http.createServer(async (req, res) => {
       return pagina(res, await paginaGeral({ nonce, arquivo: ARQ_PROJETOS }), csp(nonce, "; connect-src 'self'"))
     }
     if (rota === '/app.webmanifest') {
-      res.writeHead(200, { 'cache-control': 'max-age=300', 'x-content-type-options': 'nosniff', 'content-type': 'application/manifest+json; charset=utf-8' })
+      res.writeHead(200, { 'cache-control': cacheV(comV), 'x-content-type-options': 'nosniff', 'content-type': 'application/manifest+json; charset=utf-8' })
       return res.end(JSON.stringify(manifesto()))
     }
     if (rota === '/sw.js') {
-      res.writeHead(200, { 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'content-type': 'text/javascript; charset=utf-8', 'service-worker-allowed': '/',
-        'content-security-policy': "default-src 'none'; connect-src 'self'" })
+      res.writeHead(200, { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-type': 'text/javascript; charset=utf-8', 'service-worker-allowed': '/',
+      })
       return res.end(SERVICE_WORKER)
+    }
+    // O navegador pede /favicon.ico sozinho; sem isto aparecia um 404 no console de toda página sem <link rel="icon">.
+    if (rota === '/favicon.ico') {
+      const abs = arquivoIcone('icone-192.png')
+      if (!abs) return texto(res, 404, 'não encontrado')
+      res.writeHead(200, { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-type': 'image/png' })
+      return res.end(readFileSync(abs))
     }
     if (rota.startsWith('/app/icones/')) {
       const abs = arquivoIcone(rota.slice('/app/icones/'.length))
       if (!abs) return texto(res, 404, 'não encontrado')
-      res.writeHead(200, { 'cache-control': 'max-age=3600', 'x-content-type-options': 'nosniff', 'content-type': 'image/png' })
+      res.writeHead(200, { 'cache-control': cacheV(comV), 'x-content-type-options': 'nosniff', 'content-type': 'image/png' })
       return res.end(readFileSync(abs))
     }
     // Só leitura: avisos do robô depois de ?desde=<ms>; a tela mostra como aviso do navegador (título, projeto, quando).
@@ -193,9 +203,16 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { ...BASE, 'content-type': 'application/json; charset=utf-8' })
       return res.end(JSON.stringify(avisosDesde(new URL(req.url, 'http://x').searchParams.get('desde'), lista)))
     }
+    // Só leitura: a versão que está rodando. A tela aberta consulta isto e, se mudou, mostra "Versão nova disponível".
+    if (rota === '/versao.json') {
+      const site = req.headers['sec-fetch-site']
+      if (site && site !== 'same-origin') return texto(res, 403, 'pedido recusado')
+      res.writeHead(200, { ...BASE, 'content-type': 'application/json; charset=utf-8' })
+      return res.end(JSON.stringify({ versao: VERSAO.id }))
+    }
     if (rota === '/novo.css') {
-      cssNovo ??= readFileSync(join(aqui, 'app', 'novo.css'))
-      res.writeHead(200, { 'cache-control': 'max-age=300', 'x-content-type-options': 'nosniff', 'content-type': 'text/css; charset=utf-8' })
+      cssNovo ??= Buffer.from(readFileSync(join(aqui, 'app', 'novo.css'), 'utf8').replace(/\.woff2\)/g, `.woff2?v=${VERSAO.id})`))
+      res.writeHead(200, { 'cache-control': cacheV(comV), 'x-content-type-options': 'nosniff', 'content-type': 'text/css; charset=utf-8' })
       return res.end(cssNovo)
     }
     // Tela nova (em teste), ao lado da atual: só GET, mesmos dados, nada grava.
@@ -211,10 +228,11 @@ http.createServer(async (req, res) => {
       const nonce = randomBytes(16).toString('base64')
       return pagina(res, await paginaNovoRobo({ lista, nonce }), cspNovo(nonce, "; connect-src 'self'"))
     }
-    const mn = /^\/novo\/p\/([a-z0-9-]+)(?:\/(atividade))?\/?$/.exec(rota)
+    const mn = /^\/novo\/p\/([a-z0-9-]+)(?:\/(atividade|graficos))?\/?$/.exec(rota)
     if (mn) {
       const pj = lista.find((p) => p.apelido === mn[1])
       if (!pj) return texto(res, 404, 'não encontrado')
+      if (mn[2] === 'graficos') { const nonce = randomBytes(16).toString('base64'); return pagina(res, await paginaNovoGraficos(pj, { lista, nonce }), cspNovo(nonce, "; connect-src 'self'")) }
       if (mn[2]) { const nonce = randomBytes(16).toString('base64'); return pagina(res, await paginaNovoAtividade({ projeto: pj, lista, nonce }), cspNovo(nonce, "; connect-src 'self'")) }
       if (atualizar) { invalidarPagina(pj); res.writeHead(302, { ...BASE, location: `/novo/p/${pj.apelido}` }); return res.end() }
       const nonce = randomBytes(16).toString('base64')
@@ -228,7 +246,7 @@ http.createServer(async (req, res) => {
     if (rota.startsWith('/marca/')) {
       const a = arquivoMarca(rota.slice('/marca/'.length))
       if (!a) return texto(res, 404, 'não encontrado')
-      res.writeHead(200, { 'cache-control': 'max-age=3600', 'x-content-type-options': 'nosniff', 'content-type': a.tipo,
+      res.writeHead(200, { 'cache-control': cacheV(comV), 'x-content-type-options': 'nosniff', 'content-type': a.tipo,
         'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" })
       return res.end(readFileSync(a.abs))
     }
@@ -251,6 +269,8 @@ http.createServer(async (req, res) => {
     if (m[2]) {
       if (!projeto.painelBonito) return texto(res, 404, `${projeto.nome} não tem página de gráficos no projetos.json`)
       const nonce = randomBytes(16).toString('base64')
+      // ?embutido=1: a mesma página, sem a barra do painel e sem o selo, para a tela nova mostrá-la dentro do layout dela (iframe da mesma origem).
+      if (embutido) return pagina(res, await paginaImplantacao(projeto, nonce, null, { embutido: true }), csp(nonce, "; connect-src 'self'").replace("frame-ancestors 'none'", "frame-ancestors 'self'"))
       return pagina(res, await paginaImplantacao(projeto, nonce, barraParaPortal(lista, projeto)), csp(nonce, "; connect-src 'self'"))
     }
     // "Atualizar": esquece o guardado deste projeto e redireciona, para o F5 seguinte não forçar de novo.

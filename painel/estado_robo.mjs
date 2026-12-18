@@ -10,10 +10,12 @@
  *   ligado       a fila está ativa ou algum gerente está ligado;
  *   pausado      fila pausada (arquivo PAUSAR) e gerente pausado em todos os projetos (ou sem projeto com gerente).
  *
- * "Esperando por você" (o número que aparece na barra, igual nas duas telas) = itens "Esperando" dos
- * CONTROLE.md dos projetos + tarefas [~] e [!] da fila + perguntas do gerente de hoje. As aprovações pedidas
- * pelas sessões do Claude (ganchos) continuam só na seção "Esperando por você" da visão geral: a tela da
- * fila não lê os ganchos, então elas ficam fora deste número para as duas telas nunca discordarem.
+ * "Esperando por você": UMA regra, UMA fonte (esta lista, est.itens), que todas as telas usam:
+ *   SUAS    = o dono precisa decidir: itens "Esperando" dos CONTROLE.md + perguntas do gerente de hoje
+ *             + cartões do chat aguardando + aprovações pendentes das sessões do Claude (ganchos);
+ *   NO TOTAL = suas + tarefas da fila esperando revisão ([~]) ou travadas ([!]).
+ * est.esperando = suas; est.total = no total; est.porProjeto[apelido] = o mesmo par, só do projeto.
+ * Texto padrão: "4 suas, 8 no total" (textoPar).
  *
  * A barra copia o modelo aprovado (logo por estado, medidas, cores, tempos e textos); só o tema escuro
  * troca fundo, borda e texto. Clicar no logo abre o resumo do gerente (sem script: caixa de seleção + rótulo).
@@ -25,7 +27,8 @@ import { lerProjetos, absolutoNoProjeto } from './projetos.mjs'
 import { lerControle } from './gerente.mjs'
 import { PASTA_GERENTE, lerTrabalhoDoDia, historicoCusto, deveRodarAgora, HORA_GERENTE } from './gerente_rodada.mjs'
 import { gerentePausado, resumoDoDia, lerDecisoes, MAX_POR_DIA } from './gerente_auto.mjs'
-import { CSS_CHAT, botaoChatHtml, painelChatHtml } from './chat.mjs'
+import { CSS_CHAT, botaoChatHtml, painelChatHtml, lerCartoes, estadoDoCartao, pastaChat } from './chat.mjs'
+import { lerAtividade, doProjeto } from './atividade.mjs'
 
 const hojeISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -64,6 +67,13 @@ function curto(texto, max = 80) {
   const f = /^(.{12,}?[.:;])(\s|$)/.exec(t)
   const base = f && f[1].length <= max ? f[1].replace(/[.:;]$/, '') : t
   return base.length > max ? base.slice(0, max - 1).trimEnd() + '…' : base
+}
+
+/** Projeto (do projetos.json) de uma pasta de tarefa, ou null. */
+function projetoDe(pasta, lista) {
+  const p = semAcento(pasta)
+  if (!p) return null
+  return lista.find((x) => [x.apelido, x.nome].some((n) => { const k = semAcento(n).replace(/[^a-z0-9]/g, ''); return k && p.replace(/[^a-z0-9]/g, '').startsWith(k) })) || null
 }
 
 /** Nome do projeto de uma pasta de tarefa ("Projeto/pasta" ou "Projeto_algo"): o do projetos.json que casa. */
@@ -107,7 +117,7 @@ export function textoEspera(ms) {
  * O estado do robô. Tudo opcional (os testes passam pastas temporárias):
  *   agora, dados (pasta de dados da fila), pastaGerente, lista (projetos do projetos.json).
  */
-export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pastaGerente = PASTA_GERENTE, lista = lerProjetos().lista } = {}) {
+export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pastaGerente = PASTA_GERENTE, lista = lerProjetos().lista, atividade, pastaDoChat } = {}) {
   const gerentes = lista.filter((p) => p.gerente)
   // --- fila
   const filaPausada = existsSync(join(dados, 'PAUSAR'))
@@ -126,12 +136,39 @@ export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pas
       custoUSD: custoHoje?.custoUSD ?? dia.custoUSD ?? 0 }
   })
   const decisoes = lerDecisoes({ pasta: pastaGerente }).filter((d) => hojeISO(new Date(d.quando)) === hojeISO(agora)).slice(-6).reverse()
-  // --- esperando você
-  let nControle = 0, nFila = 0, nPerguntas = 0
-  for (const p of lista) { try { nControle += lerControle(lerTexto(absolutoNoProjeto(p, p.controle))).esperando.length } catch { /* sem controle */ } }
-  nFila = tarefas.filter((t) => t.status === '~' || t.status === '!').length
-  for (const p of gerentes) nPerguntas += lerTrabalhoDoDia(p.apelido, { pasta: pastaGerente, agora })?.perguntas?.length || 0
-  const esperando = nControle + nFila + nPerguntas
+  // --- esperando você (a lista única; os números saem dela)
+  const itens = []
+  const mais = (i) => itens.push({ proj: '', ...i })
+  for (const p of lista) {
+    let c = []; try { c = lerControle(lerTexto(absolutoNoProjeto(p, p.controle))).esperando } catch { /* sem controle */ }
+    for (const t of c) mais({ proj: p.apelido, tipo: 'decisão', suas: true, texto: String(t) })
+    if (p.gerente) for (const q of lerTrabalhoDoDia(p.apelido, { pasta: pastaGerente, agora })?.perguntas || []) mais({ proj: p.apelido, tipo: 'pergunta', suas: true, texto: String(q.texto || '') })
+  }
+  let cartoes = {}; try { cartoes = lerCartoes(pastaDoChat) } catch { /* sem chat */ }
+  for (const c of Object.values(cartoes)) {
+    if (!c || !c.acao || estadoDoCartao(c, agora) !== 'aguardando') continue
+    const ap = c.projeto || (c.conversa && c.conversa !== 'geral' ? c.conversa : '')
+    mais({ proj: lista.some((p) => p.apelido === ap) ? ap : '', tipo: 'cartão', suas: true, texto: String(c.descricao || ''), id: c.id })
+  }
+  let ativ = atividade; if (ativ === undefined) { try { ativ = lerAtividade({ agora }) } catch { ativ = null } }
+  for (const w of ativ?.esperando || []) {
+    const p = lista.find((x) => doProjeto(x)(w))
+    mais({ proj: p?.apelido || '', tipo: 'aprovação', suas: true, sessao: String(w.sessao || ''), ferramenta: String(w.ferramenta || ''), haMs: w.haMs })
+  }
+  for (const t of tarefas) {
+    if (t.status !== '~' && t.status !== '!') continue
+    mais({ proj: projetoDe(t.pasta, lista)?.apelido || '', tipo: t.status === '~' ? 'revisão' : 'travou', suas: false, id: t.id, texto: t.descricao })
+  }
+  const partes = { controle: 0, perguntas: 0, cartoes: 0, aprovacoes: 0, revisao: 0, travadas: 0 }
+  const CH = { 'decisão': 'controle', pergunta: 'perguntas', 'cartão': 'cartoes', 'aprovação': 'aprovacoes', 'revisão': 'revisao', travou: 'travadas' }
+  const porProjeto = {}
+  for (const p of lista) porProjeto[p.apelido] = { suas: 0, total: 0 }
+  for (const i of itens) {
+    partes[CH[i.tipo]]++
+    if (i.proj && porProjeto[i.proj]) { porProjeto[i.proj].total++; if (i.suas) porProjeto[i.proj].suas++ }
+  }
+  const suas = itens.filter((i) => i.suas).length, total = itens.length
+  const esperando = suas
 
   const gerenteAgora = projetos.find((p) => p.rodando)
   const trabalhando = filaRodando || !!gerenteAgora
@@ -143,14 +180,14 @@ export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pas
     agoraTexto = filaRodando
       ? `${curto(status.descricao || naFila?.descricao || status.tarefa || 'uma tarefa da fila')} (${projetoDaPasta(status.pasta || naFila?.pasta, lista) || 'fila'})`
       : `${gerenteAgora.rodando.texto || 'montando o plano do dia'} (${gerenteAgora.nome})`
-  } else if (esperando > 0) estado = 'precisa'
+  } else if (total > 0) estado = 'precisa'
   else if (!filaPausada || gerenteLigado) estado = 'ligado'
   else estado = 'pausado'
 
   const proxMs = estado === 'ligado' && gerenteLigado
     ? msAteProximaRodada(agora, gerentes.filter((p) => !projetos.find((x) => x.apelido === p.apelido).pausado), { filaVazia: !filaRodando && pendentes === 0, pasta: pastaGerente }) : null
   const alvoPausa = (gerenteAgora || projetos.find((p) => !p.pausado)) || null
-  return { estado, trabalhando, esperando, esperandoPartes: { controle: nControle, fila: nFila, perguntas: nPerguntas },
+  return { estado, trabalhando, esperando, total, esperandoPartes: partes, porProjeto, itens,
     filaPausada, filaRodando, tarefasHoje, agoraTexto, proximaRodadaMs: proxMs,
     proximaRodadaTexto: proxMs == null ? '' : textoEspera(proxMs),
     projetos, decisoes, alvoPausa: alvoPausa ? { apelido: alvoPausa.apelido, nome: alvoPausa.nome } : null }
@@ -158,20 +195,23 @@ export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pas
 
 /** Título da aba: Trabalhando = "● Trabalhando — PainelRobô"; Precisa de você = "(N) PainelRobô"; o resto, "PainelRobô". */
 export function tituloAba(est) {
-  return est.estado === 'trabalhando' ? '● Trabalhando — PainelRobô' : est.estado === 'precisa' ? `(${est.esperando}) PainelRobô` : 'PainelRobô'
+  return est.estado === 'trabalhando' ? '● Trabalhando — PainelRobô' : est.estado === 'precisa' ? `(${est.esperando || est.total}) PainelRobô` : 'PainelRobô'
 }
 
-export const textoEsperando = (n) => `${n} ${n === 1 ? 'coisa esperando' : 'coisas esperando'} você`
+/** "4 suas, 8 no total" (ou "2 coisas esperando você" quando tudo é seu). */
+export const textoEsperando = (n, total = n) => (total > n ? `${n} ${n === 1 ? 'sua' : 'suas'}, ${total} no total` : `${n} ${n === 1 ? 'coisa esperando' : 'coisas esperando'} você`)
+/** Para listas curtas: "em dia", "2 suas" ou "2 suas, 5 no total". */
+export const textoPar = (n, total = n) => (total === 0 ? 'em dia' : total > n ? `${n} ${n === 1 ? 'sua' : 'suas'}, ${total} no total` : `${n} ${n === 1 ? 'sua' : 'suas'}`)
 
 /* ---------------- a barra ---------------- */
 
-const CORES_CLARO = '--eb-bg:#fff;--eb-bd:#e3e1dc;--eb-tx:#1f1f1f;--eb-mut:#666;--eb-mut2:#999;--eb-verde:#3B6D11;--eb-ambar:#854F0B;--eb-pill:#666;--eb-hover:#f3f1ec'
+const CORES_CLARO = '--eb-bg:#fff;--eb-bd:#e3e1dc;--eb-tx:#1f1f1f;--eb-mut:#5f5f5f;--eb-mut2:#6b6b6b;--eb-verde:#3B6D11;--eb-ambar:#854F0B;--eb-pill:#666;--eb-hover:#f3f1ec'
 const CORES_ESCURO = '--eb-bg:#18212A;--eb-bd:#2A3540;--eb-tx:#EEF1F4;--eb-mut:#A3AFBA;--eb-mut2:#8793A0;--eb-verde:#97C459;--eb-ambar:#FFC24D;--eb-pill:#A3AFBA;--eb-hover:#202B36'
 
 /** CSS da barra (medidas, cores e tempos do modelo). Seletores por classe, para o painel poder pôr prefixo. */
 export const CSS_ESTADO = `
 .estwrap{position:relative;margin:0}.estwrap *{box-sizing:border-box}
-.estbar{${CORES_CLARO};display:flex;align-items:center;gap:14px;background:var(--eb-bg);color:var(--eb-tx);border:1px solid var(--eb-bd);border-radius:12px;padding:10px 14px;position:relative;overflow:hidden;font:14px/1.5 system-ui,sans-serif}
+.estbar{${CORES_CLARO};display:flex;align-items:center;gap:14px;background:var(--eb-bg);color:var(--eb-tx);border:1px solid var(--eb-bd);border-radius:12px;padding:10px 14px;position:relative;font:14px/1.5 system-ui,sans-serif}
 @media(prefers-color-scheme:dark){.estbar{${CORES_ESCURO}}}
 .estbar.est-trabalhando{border:1.5px solid #639922;padding:14px 16px}.estbar.est-precisa{border:1.5px solid #BA7517}
 .esthead{position:relative;background:#2C2C2C;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:7px;flex-shrink:0;cursor:pointer}
@@ -183,28 +223,42 @@ export const CSS_ESTADO = `
 @keyframes eb-ba{0%,49%{background:#3a3a3a}50%,100%{background:#EF9F27}}
 .estring{position:absolute;inset:-5px;border-radius:14px;border:2px solid #97C459;animation:eb-pulse 1.6s infinite;pointer-events:none}
 @keyframes eb-pulse{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.25)}}
+.eststripe-box{position:absolute;top:0;left:0;right:0;height:3px;overflow:hidden;border-radius:inherit;pointer-events:none}
 .eststripe{position:absolute;top:0;left:0;height:3px;width:35%;background:#639922;animation:eb-run 1.8s linear infinite}
 @keyframes eb-run{0%{left:-35%}100%{left:100%}}
-.esttxt{flex:1;min-width:0}.estnome{font-size:16px;font-weight:500}.estsub{font-size:13px;color:var(--eb-mut)}
+.esttxt{flex:1;min-width:0}.estnome{font-size:16px;font-weight:500}.estsub{font-size:14px;color:var(--eb-mut)}
 .estpills{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end}
 .estpills .btn,.estpills .estpill{font:inherit;font-size:12px;font-weight:400;padding:4px 10px;border-radius:8px;border:1px solid var(--eb-bd);color:var(--eb-pill);background:transparent;cursor:pointer;text-decoration:none;display:inline-block;line-height:1.5}
 .estpills .btn:hover,.estpills .estpill:hover{background:var(--eb-hover)}
 .estpills .btn.atual{color:var(--eb-tx);font-weight:600;background:transparent}
-.estpills .btn.tema{min-width:30px;padding:4px 8px;font-size:13px}
+.estpills .btn.tema{min-width:30px;padding:4px 8px;font-size:14px}
 .estpills .estpill.verde{border-color:#97C459;color:var(--eb-verde)}.estpills .estpill.ambar{border-color:#EF9F27;color:var(--eb-ambar)}
 .estcont{display:inline-block;min-width:20px;height:20px;line-height:20px;padding:0 6px;border-radius:99px;background:#EF9F27;color:#2b1a00;font-size:12px;font-weight:700;text-align:center;vertical-align:middle;margin-left:8px;text-decoration:none}
+.estcont.nv-cm{display:none}
 .est-tg{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}.est-tg:focus-visible~.estbar .estlogo{outline:2px solid #639922;outline-offset:3px;border-radius:12px}
-.estresumo{display:none;position:absolute;z-index:30;left:0;top:calc(100% + 6px);width:min(560px,calc(100vw - 32px));background:var(--eb-bg2,#fff);color:var(--eb-tx2,#1f1f1f);border:1px solid #e3e1dc;border-radius:12px;padding:12px 16px;font:13px/1.5 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.12)}
+.estresumo{display:none;position:absolute;z-index:30;left:0;top:calc(100% + 6px);width:min(560px,calc(100vw - 32px));background:var(--eb-bg2,#fff);color:var(--eb-tx2,#1f1f1f);border:1px solid #e3e1dc;border-radius:12px;padding:12px 16px;font:14px/1.5 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.12)}
 @media(prefers-color-scheme:dark){.estresumo{background:#18212A;color:#EEF1F4;border-color:#2A3540;box-shadow:0 4px 18px rgba(0,0,0,.5)}}
 .est-tg:checked~.estresumo{display:block}
-.estresumo h4{margin:0 0 4px;font-size:13px;font-weight:600}.estresumo p{margin:2px 0}.estresumo ul{list-style:none;margin:2px 0 8px;padding:0}.estresumo li{padding:2px 0;border:0;display:block}
-.estresumo .mut{color:#888}.estresumo .gerprj{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:4px 0;border-top:1px solid #e3e1dc}
-@media(prefers-color-scheme:dark){.estresumo .mut{color:#8793A0}.estresumo .gerprj{border-color:#2A3540}}
+.estresumo h4{margin:0 0 4px;font-size:14px;font-weight:600}.estresumo p{margin:2px 0}.estresumo ul{list-style:none;margin:2px 0 8px;padding:0}.estresumo li{padding:2px 0;border:0;display:block}
+.estresumo .mut{color:#5f5f5f}.estresumo .gerprj{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:4px 0;border-top:1px solid #e3e1dc}
+@media(prefers-color-scheme:dark){.estresumo .mut{color:#A3AFBA}.estresumo .gerprj{border-color:#2A3540}}
 .estresumo .estpill{font:inherit;font-size:12px;padding:3px 10px;border-radius:8px;border:1px solid #97C459;color:#3B6D11;background:transparent;cursor:pointer}
 @media(prefers-color-scheme:dark){.estresumo .estpill{color:#97C459}}
 .estwrap form{display:inline;margin:0}
 @media (prefers-reduced-motion:reduce){.estblinkG,.estblinkA,.estring,.eststripe{animation:none}.estblinkG{background:#97C459}.estblinkA{background:#EF9F27}}
 @media(max-width:700px){.estbar{flex-wrap:wrap}.estpills{justify-content:flex-start;width:100%}}
+/* menu do celular (só quando a página pede): um botão "Menu" (caixa de seleção, sem script) abre o resto */
+.estpills .nv-mt{display:none}
+.estmenu{display:contents}
+@media(max-width:600px){
+.estpills .nv-mt{display:inline-block;-webkit-appearance:none;appearance:none;margin:0;width:auto;min-width:76px;height:44px;border:1px solid var(--eb-bd);border-radius:10px;background:transparent;color:var(--eb-tx);cursor:pointer;font:600 14px/42px system-ui,sans-serif;text-align:center;padding:0 12px}
+.estpills .nv-mt::after{content:"Menu"}.estpills .nv-mt:checked::after{content:"Fechar"}
+.estpills .nv-mt:checked{background:var(--eb-hover)}
+.estmenu{display:none;position:absolute;z-index:45;left:0;right:0;top:100%;flex-direction:column;align-items:stretch;gap:8px;padding:12px 16px 16px;background:var(--eb-bg);border-bottom:1px solid var(--eb-bd);box-shadow:0 8px 18px rgba(0,0,0,.18);max-height:calc(100vh - 72px);overflow:auto}
+.nv-mt:checked~.estmenu{display:flex}
+.estcont.nv-cm{display:inline-block;margin-left:0}
+.est-extra{display:none!important}
+}
 ${CSS_CHAT}`
 
 const LOGO = {
@@ -233,7 +287,7 @@ function resumoHtml(est, { formPausa }) {
   return `<div class="estresumo" role="region" aria-label="Resumo do gerente">
 <h4>Agora</h4><p>${agora}</p>
 <h4>O que decidiu hoje e por quê</h4>${dec}
-<h4>Custo do dia</h4><p>US$ ${custo.toFixed(2)} (estimado)${est.esperando ? ` · ${esc(textoEsperando(est.esperando))}` : ''}</p>
+<h4>Custo do dia</h4><p>US$ ${custo.toFixed(2)} (estimado)${est.total ? ` · ${esc(textoEsperando(est.esperando, est.total))}` : ''}</p>
 <h4>Gerente por projeto</h4>${proj || '<p class="mut">Nenhum projeto com gerente.</p>'}
 </div>`
 }
@@ -245,24 +299,24 @@ function resumoHtml(est, { formPausa }) {
  *   chat      { conversa, nome, volta }: põe o botão "Chat_IA" e o painel lateral (só o painel passa isto);
  *   hrefVer   para onde "Ver agora" leva; alvoVer: target do link (a tela da fila usa "_top").
  */
-export function barraEstadoHtml(est, { pills = '', formPausa = null, hrefVer = '/#esperando', alvoVer = '', chat = null } = {}) {
+export function barraEstadoHtml(est, { pills = '', formPausa = null, hrefVer = '/#esperando', alvoVer = '', chat = null, menuMovel = false } = {}) {
   const e = est.estado
   const rotulo = e === 'trabalhando' ? 'Robô trabalhando: ver o resumo do gerente' : 'Ver o resumo do gerente'
   const logo = logoHtml(e, rotulo)
   let texto = '', extra = ''
-  if (e === 'pausado') texto = `<div class="esttxt"><span style="font-size:14px;font-weight:500;color:var(--eb-mut)">PainelRobô</span> <span style="font-size:13px;color:var(--eb-mut2);margin-left:6px">Robô pausado</span></div>`
+  if (e === 'pausado') texto = `<div class="esttxt"><span style="font-size:14px;font-weight:500;color:var(--eb-mut)">PainelRobô</span> <span style="font-size:14px;color:var(--eb-mut2);margin-left:6px">Robô pausado</span></div>`
   else if (e === 'ligado') texto = `<div class="esttxt"><div class="estnome">PainelRobô</div><div class="estsub" style="color:var(--eb-verde)">Gerente ligado${est.proximaRodadaTexto ? ` · próxima rodada em ${esc(est.proximaRodadaTexto)}` : ''}</div></div>`
   else if (e === 'precisa') {
-    texto = `<div class="esttxt"><div class="estnome">PainelRobô</div><div class="estsub" style="color:var(--eb-ambar)">${esc(textoEsperando(est.esperando))}</div></div>`
-    extra = `<a class="estpill ambar" href="${esc(hrefVer)}"${alvoVer ? ` target="${esc(alvoVer)}"` : ''}>Ver agora</a>`
+    texto = `<div class="esttxt"><div class="estnome">PainelRobô</div><div class="estsub" style="color:var(--eb-ambar)">${esc(textoEsperando(est.esperando, est.total))}</div></div>`
+    extra = `<a class="estpill ambar est-extra" href="${esc(hrefVer)}"${alvoVer ? ` target="${esc(alvoVer)}"` : ''}>Ver agora</a>`
   } else {
-    const cont = est.esperando > 0 ? `<a class="estcont" href="${esc(hrefVer)}"${alvoVer ? ` target="${esc(alvoVer)}"` : ''} title="${esc(textoEsperando(est.esperando))}" aria-label="${esc(textoEsperando(est.esperando))}">${est.esperando}</a>` : ''
+    const cont = est.total > 0 ? `<a class="estcont" href="${esc(hrefVer)}"${alvoVer ? ` target="${esc(alvoVer)}"` : ''} title="${esc(textoEsperando(est.esperando, est.total))}" aria-label="${esc(textoEsperando(est.esperando, est.total))}">${est.esperando}</a>` : ''
     const n = est.tarefasHoje
-    texto = `<div class="esttxt"><div class="estnome" style="font-size:18px">Robô trabalhando${cont}</div><div class="estsub">${n ? `${n} ${n === 1 ? 'tarefa' : 'tarefas'} hoje · ` : ''}agora: ${esc(est.agoraTexto)}</div></div>`
+    texto = `<div class="esttxt"><div class="estnome" style="font-size:20px">Robô trabalhando${cont}</div><div class="estsub">${n ? `${n} ${n === 1 ? 'tarefa' : 'tarefas'} hoje · ` : ''}agora: ${esc(est.agoraTexto)}</div></div>`
     if (formPausa && est.alvoPausa) extra = formPausa(est.alvoPausa.apelido, 'pausar', 'Pausar gerente', 'estpill verde')
   }
   return `<div class="estwrap"><input type="checkbox" id="est-tg" class="est-tg" aria-label="Abrir ou fechar o resumo do gerente">`
-    + `<div class="estbar est-${e}" data-estado="${e}">${e === 'trabalhando' ? '<div class="eststripe"></div>' : ''}${logo}${texto}<div class="estpills">${extra}${chat ? botaoChatHtml({ conversa: chat.conversa }) : ''}${pills}</div></div>`
+    + `<div class="estbar est-${e}" data-estado="${e}">${e === 'trabalhando' ? '<div class="eststripe-box"><div class="eststripe"></div></div>' : ''}${logo}${texto}${menuMovel && e !== 'trabalhando' && est.total > 0 ? `<a class="estcont nv-cm" href="${esc(hrefVer)}" title="${esc(textoEsperando(est.esperando, est.total))}" aria-label="${esc(textoEsperando(est.esperando, est.total))}">${est.esperando}</a>` : ''}<div class="estpills">${extra}${menuMovel ? '<input type="checkbox" id="nv-mt" class="nv-mt" aria-label="Abrir o menu (páginas, projetos, tema, conversa)">' : ''}${menuMovel ? '<div class="estmenu">' : ''}${chat ? botaoChatHtml({ conversa: chat.conversa }) : ''}${pills}${menuMovel ? '</div>' : ''}</div></div>`
     + `${resumoHtml(est, { formPausa })}${chat ? painelChatHtml(chat) : ''}</div>`
 }
 

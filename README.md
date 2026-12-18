@@ -168,6 +168,7 @@ Uma tela nova, no desenho aprovado (cores claro e escuro, fontes e cantos do des
 - Visão geral: `http://127.0.0.1:8766/novo`
 - Um projeto: `http://127.0.0.1:8766/novo/p/<apelido>` (o apelido é o do projetos.json)
 - Fila do robô: `http://127.0.0.1:8766/novo/robo` (tarefa atual, fila, diário de hoje e lições em quarentena)
+- Gráficos e fases: `http://127.0.0.1:8766/novo/p/<apelido>/graficos` (a página de gráficos do projeto dentro do layout novo, com as fases e o percentual)
 - Atividade das sessões: `http://127.0.0.1:8766/novo/atividade` (ou só de um projeto: `/novo/p/<apelido>/atividade`): aprovações pendentes, alertas, árvore de sessões e subagentes, sem resposta e terminados hoje
 - Plano do dia: dentro da página de cada projeto (`/novo/p/<apelido>#gerente`) e, na visão geral, um resumo por projeto
 
@@ -176,6 +177,8 @@ Pausar a fila, criar tarefa, aprovar lição, Pôr na fila e Agora não ficam na
 Mostra os mesmos dados da tela atual, só leitura. Vale também no celular (a janela estreita vira uma coluna). O botão do tema (◐ ☀ ☾) e o "Modo simples / Detalhes técnicos" funcionam igual.
 
 **Como voltar:** é só abrir o endereço de sempre (`http://127.0.0.1:8766/`). Trocar a tela atual pela nova é decisão do dono, depois de testar.
+
+**Quanto está "esperando":** os números são sempre o mesmo par, "4 suas, 8 no total". "Suas" = o que só você decide (itens "Esperando" dos CONTROLE.md, perguntas do gerente, cartões do chat e aprovações das sessões). "No total" soma as tarefas da fila esperando revisão ou travadas. A tela abre no modo simples; os detalhes técnicos (repositório, branch, CI e como cada percentual foi contado) ficam no botão "Detalhes técnicos".
 
 ## Instalar o PainelRobô como app
 
@@ -188,7 +191,11 @@ O PainelRobô pode virar um aplicativo, com ícone próprio e janela sem a barra
 
 **Avisos na tela:** na barra de cima, clique em "Ligar avisos na tela" e permita. Quando o robô precisar de você, terminar algo ou travar, o Windows mostra um aviso; clicar nele abre o projeto. Os avisos chegam enquanto o app ou o navegador estiver aberto. Para parar, clique de novo no botão.
 
-**Sem internet ou com o painel desligado:** o app abre a última versão de cada página, com a faixa "Sem conexão — mostrando o último dado conhecido".
+**Sem internet ou com o painel desligado:** o app não guarda cópia de nada: com o painel desligado ele só mostra que não conseguiu abrir. Isso é de propósito, para o ícone **nunca** abrir uma versão antiga.
+
+**Como conferir a versão:** no pé de qualquer página da tela nova aparece, discreto, "versão DD/MM HH:MM" (data e hora da última entrega juntada). Quando o painel é reiniciado com uma versão mais nova do que a da janela aberta, aparece no topo a faixa "Versão nova disponível" com o botão "Atualizar" (recarrega com um clique). O número da versão também vai no endereço dos arquivos de visual (`/novo.css?v=...`), por isso o navegador nunca usa um arquivo antigo.
+
+**Como reinstalar o app (se um dia precisar):** no Edge, abra `edge://apps` (no Chrome, `chrome://apps`), clique com o botão direito em "PainelRobô" e escolha "Desinstalar". Depois abra `http://127.0.0.1:8766/novo` e instale de novo (passo 2 acima). Não precisa limpar nada do navegador.
 
 **No celular (depois da VPS):** ainda não dá. Quando o robô estiver na VPS, o celular entra pela VPN privada (Tailscale), abre o endereço do painel no Chrome e escolhe "Adicionar à tela inicial". Os avisos com o app fechado também só vêm depois da VPS.
 

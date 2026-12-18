@@ -76,14 +76,14 @@ try{c.t.focus();c.t.select()}catch(e){}}
 new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){var c=caixa(n);if(c)ajustar(c)})})}).observe(document.documentElement,{childList:true,subtree:true});
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var t=document.querySelector('body > div textarea[readonly]');var c=t&&caixa(t.closest('body > div'));if(c){c.f.remove();e.preventDefault()}},true)})()`
 
-export async function paginaImplantacao(projeto, nonce, barra = null) {
+export async function paginaImplantacao(projeto, nonce, barra = null, { embutido = false } = {}) {
   const t0 = Date.now()
   const { html, versao, fonte, entregas } = await juntar(projeto)
   const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
   const base = `/p/${projeto.apelido}`
-  const selo = `<div class="ao-vivo" title="Entregas: ${entregas}. Montado em ${((Date.now() - t0) / 1000).toFixed(1)} s." style="position:fixed;right:12px;bottom:12px;z-index:50;background:var(--card,#fff);color:var(--tx,#14202e);border:1px solid var(--bd,#999);border-radius:99px;padding:6px 14px;font:12px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.15);max-width:calc(100vw - 24px)">`
+  const selo = embutido ? '' : `<div class="ao-vivo" title="Entregas: ${entregas}. Montado em ${((Date.now() - t0) / 1000).toFixed(1)} s." style="position:fixed;right:12px;bottom:12px;z-index:50;background:var(--card,#fff);color:var(--tx,#14202e);border:1px solid var(--bd,#999);border-radius:99px;padding:6px 14px;font:12px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.15);max-width:calc(100vw - 24px)">`
     + `Ao vivo (${fonte}) · montado às ${hora} · <a href="${base}" style="color:var(--ac,#1d4ed8)">o que fazer agora</a> · <a href="/" style="color:var(--ac,#1d4ed8)">todos os projetos</a></div>`
-    + `<style>@media print{.ao-vivo{display:none!important}}</style>`
+    + (embutido ? '' : `<style>@media print{.ao-vivo{display:none!important}}</style>`)
     + `<script nonce="${nonce}">(function(){var v=${JSON.stringify(versao)};setInterval(function(){fetch(${JSON.stringify(base + '/graficos/versao')},{cache:'no-store'}).then(function(r){return r.ok?r.text():v}).then(function(n){if(n&&n!==v)location.reload()}).catch(function(){})},30000)})()</script>`
   // O tema escolhido no painel (claro, escuro ou automático) vale também aqui: o script vai no fim do
   // <head>, depois dos estilos da página.

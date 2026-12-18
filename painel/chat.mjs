@@ -406,29 +406,32 @@ export const CSS_CHAT = `
 @media(prefers-color-scheme:dark){.chatlat{background:#18212A;color:#EEF1F4;border-color:#2A3540}}
 .chatlat header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-bottom:1px solid #e3e1dc}
 @media(prefers-color-scheme:dark){.chatlat header{border-color:#2A3540}}
-.chatlat header b{font-size:15px}.chatlat header a{color:inherit;text-decoration:none;font-size:20px;line-height:1;padding:2px 8px;border-radius:8px}
-.chatlat .chatcusto{font-size:12px;color:#888;padding:4px 14px}
-.chatlat .chatordens{padding:4px 14px;background:#e8f3e8;color:#1d4d1d;font-size:13px}.chatlat .chatordens:empty{display:none}.chatlat .chatordens p{margin:2px 0}
+.chatlat header b{font-size:16px}.chatlat header a{color:inherit;text-decoration:none;font-size:20px;line-height:1;padding:2px 8px;border-radius:8px;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.chatlat a:focus-visible,.chatlat button:focus-visible,.chatlat textarea:focus-visible{outline:2px solid #2f6f2f;outline-offset:2px}
+@media(prefers-color-scheme:dark){.chatlat a:focus-visible,.chatlat button:focus-visible,.chatlat textarea:focus-visible{outline-color:#34C38F}}
+.chatlat .chatcusto{font-size:12px;color:#5f5f5f;padding:4px 14px}
+.chatlat .chatordens{padding:4px 14px;background:#e8f3e8;color:#1d4d1d;font-size:14px}.chatlat .chatordens:empty{display:none}.chatlat .chatordens p{margin:2px 0}
 @media(prefers-color-scheme:dark){.chatlat .chatordens{background:#1d3320;color:#bfe8bf}}
 .chatlat .chathist{flex:1;overflow:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px}
 .chatlat .msg{max-width:88%;padding:8px 12px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .chatlat .msg.dono{align-self:flex-end;background:#2f6f2f;color:#fff}
 .chatlat .msg.robo{align-self:flex-start;background:#f0eee8;color:#1f1f1f}
-.chatlat .msg.aviso{align-self:center;background:#eceae4;color:#666;font-size:13px}
-.chatlat .msg.cartao{align-self:center;background:#fff4dd;color:#5a3b00;font-size:13px;max-width:96%}
+.chatlat .msg.aviso{align-self:center;background:#eceae4;color:#5f5f5f;font-size:14px}
+.chatlat .msg.cartao{align-self:center;background:#fff4dd;color:#5a3b00;font-size:14px;max-width:96%}
 .chatlat .msg.cartao.pronta{background:#e8eef8;color:#1b2f55}
 .chatlat .msg .msgtexto{margin:4px 0;padding:6px 8px;background:rgba(255,255,255,.6);border-radius:8px;user-select:all}
 .chatlat .msg small{display:block;color:inherit;opacity:.8}
-@media(prefers-color-scheme:dark){.chatlat .msg.robo{background:#243140;color:#EEF1F4}.chatlat .msg.aviso{background:#202b36;color:#9aa7b4}.chatlat .msg.cartao{background:#3a2e12;color:#ffd98a}.chatlat .msg.cartao.pronta{background:#1d2c45;color:#cfe0ff}.chatlat .msg .msgtexto{background:rgba(0,0,0,.25)}}
-.chatlat .pensando{display:none;padding:0 14px 6px;font-size:13px;color:#888}.chatlat.ocupado .pensando{display:block}
+@media(prefers-color-scheme:dark){.chatlat .msg.robo{background:#243140;color:#EEF1F4}.chatlat .msg.aviso{background:#202b36;color:#b3bec9}.chatlat .msg.cartao{background:#3a2e12;color:#ffd98a}.chatlat .msg.cartao.pronta{background:#1d2c45;color:#cfe0ff}.chatlat .msg .msgtexto{background:rgba(0,0,0,.25)}}
+.chatlat .pensando{display:none;padding:0 14px 6px;font-size:14px;color:#5f5f5f}.chatlat.ocupado .pensando{display:block}
+@media(prefers-color-scheme:dark){.chatlat .chatcusto,.chatlat .pensando{color:#A3AFBA}}
 .chatlat form.enviar{display:flex;gap:8px;padding:10px 14px;border-top:1px solid #e3e1dc;align-items:flex-end}
 @media(prefers-color-scheme:dark){.chatlat form.enviar{border-color:#2A3540}}
 .chatlat form.cartaoform{display:flex;gap:8px;margin-top:6px}
 .chatlat textarea{flex:1;font:inherit;padding:8px;border-radius:8px;border:1px solid #c9c6bd;background:transparent;color:inherit;resize:vertical;min-height:44px;max-height:160px}
-.chatlat button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #2f6f2f;background:#2f6f2f;color:#fff;cursor:pointer}
+.chatlat button{font:inherit;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid #2f6f2f;background:#2f6f2f;color:#fff;cursor:pointer}
 .chatlat button.sec,.chatlat button.copiar{background:transparent;color:inherit;border-color:currentColor}
 .chatlat.ocupado form.enviar button{opacity:.5}
-.chatn{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;margin-left:6px;border-radius:99px;background:#EF9F27;color:#2b1a00;font-size:11px;font-weight:700;text-align:center;vertical-align:middle}`
+.chatn{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;margin-left:6px;border-radius:99px;background:#EF9F27;color:#2b1a00;font-size:12px;font-weight:700;text-align:center;vertical-align:middle}`
 
 const ROTULO_CARTAO = { confirmado: 'Confirmado por você.', cancelado: 'Cancelado por você.', vencido: 'Vencido (passou de 24 horas).' }
 

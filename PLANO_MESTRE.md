@@ -179,7 +179,8 @@ Para que serve: deixar o painel mais bonito e rápido, no mesmo padrão visual d
 3. Abre em menos de 2 segundos. **Feito.**
 4. Já vem com o logo dos 4 estados e o chat com o robô. **Feito.**
 5. Telas que faltavam do desenho: Atividade, Plano do dia e a fila completa (com lições), também no celular de 390 px. **Feito.**
-6. Trocar a tela atual pela nova: espera o OK do dono.
+6. Auditoria do front corrigida (menu de projetos por cima de tudo, Gráficos e fases novos, app instalável, uma regra só para "esperando", modo simples, celular e acessibilidade). **Feito.**
+7. Trocar a tela atual pela nova: espera o OK do dono.
 
 **Saída:** a tela nova mostra tudo o que o painel de hoje mostra, com o logo e o chat, e abre em menos de 2 segundos.
 
@@ -188,6 +189,8 @@ Para que serve: deixar o painel mais bonito e rápido, no mesmo padrão visual d
 - Rotas novas, só GET, no mesmo servidor: `/novo` (visão geral), `/novo/p/<apelido>` (projeto), `/novo/robo` (fila) e `/novo.css` (estilo, com cache). As telas atuais não mudaram.
 - Os dados saem das mesmas funções da tela atual: `dadosGeral()` e `dadosProjeto()` em `painel/gerar_painel.mjs` (a tela atual passou a usá-las também). A visão geral guarda o git e o GitHub por 20 s em memória; com o guardado quente a página abre em cerca de 0,1 s.
 - `painel/novo.mjs` monta o HTML; `painel/app/novo.css` traz as cores, fontes, espaços e cantos do design system (claro e escuro, pelo mesmo seletor de tema); a barra de cima é a `barraEstadoHtml` (logo dos 4 estados e botão do chat).
+- **Auditoria do front (18/12/2026):** (1) a faixa animada da barra tem recorte próprio (`.eststripe-box`), a barra não corta mais o menu `.nv-sel`, que abre por cima de tudo (z-index 50); (2) `/novo/p/<apelido>/graficos` (`paginaNovoGraficos`): a página do projeto entra num iframe da mesma origem (`/p/<apelido>/graficos?embutido=1`, sem barra velha nem selo) ao lado das fases com percentual; (3) o service worker registra e fica "activated" no Chrome (não reproduzimos o erro; endurecido: registro depois do `load`, `updateViaCache:'none'`, aviso claro no console se falhar; o erro típico vem de uma consulta ao `/sw.js` enquanto o painel reinicia) e `/favicon.ico` não dá mais 404; (4) regra única em `painel/estado_robo.mjs` (`est.itens`, `est.esperando` = suas, `est.total`, `est.porProjeto`, `textoPar`): suas = CONTROLE.md + perguntas do gerente + cartões do chat + aprovações das sessões; total = suas + fila [~]/[!]; (5)(6) sem bolinhas; o menu abre sob a barra inteira; (7) chave própria `painel-novo-modo`, padrão simples; linha técnica e "como foi contado" na classe `tec`; (8) `details.rec` é o visual único de recolher/expandir (Pronto e Decisões de hoje); (9) até 600 px: topo com logo, contador e botão "Menu" (caixa de seleção, sem script, `#nv-mt`) com tudo dentro; (10) alvos de toque de 44 px no celular; (11) nada passa da largura; (12) escala de letras 12/14/16/20/28; (13) contraste AA medido por script nos dois temas, Tab/Enter/Esc no menu de projetos e no chat.
+- **Regra do app instalável:** o service worker não guarda cópia de nada (só permite instalar e mostra avisos; `skipWaiting` e `clients.claim`; apaga caches antigos); arquivos de visual com `?v=<versão>` (`painel/versao.mjs`: hash do HEAD + data dos arquivos + hora da partida), imutáveis só com a versão certa e `no-store` sem ela; `GET /versao.json`; rodapé "versão DD/MM HH:MM"; faixa "Versão nova disponível — atualizar".
 - Testes em `painel/novo.test.mjs`: 3 rotas, tema, projeto sem CONTROLE.md e sem logo, nenhum POST novo, escape de HTML.
 - Atividade: `/novo/atividade` e `/novo/p/<apelido>/atividade` (`paginaNovoAtividade`, reaproveita `lerAtividade`, `filtrar`, `itensAlerta` e `blocoSessoes` de `painel/atividade.mjs`).
 - Plano do dia: `planoDoDiaHtml` (página do projeto) e `resumoPlanosHtml` (visão geral), com `lerTrabalhoDoDia` e `resumoDoDia`/`lerDecisoes`. "Pôr na fila" e "Agora não" são links para a tela da fila (8770, com token); só "Pausar/Ligar gerente" usa o POST /acao/gerente que já existia.
@@ -231,7 +234,7 @@ Para que serve: abrir o PainelRobô como um aplicativo, com ícone próprio, no 
 **Saída:** o dono instala o app pelo navegador, no computador e no celular, e recebe os avisos.
 
 #### Detalhes técnicos
-- Computador (feito): `/app.webmanifest` (start_url `/novo`, display standalone), ícones PNG em `painel/app/icones/` (gerados uma vez por `ferramentas/gerar_icones.mjs`), `/sw.js` (cache `painelrobo-v1`; guarda só CSS, marca, ícones e a última versão de cada página `/novo`; rede primeiro; nunca guarda POST, `/chat/*`, `/acao/*` nem `/avisos.json`; mostra o selo "sem conexão").
+- Computador (feito): `/app.webmanifest` (start_url `/novo`, display standalone), ícones PNG em `painel/app/icones/` (gerados uma vez por `ferramentas/gerar_icones.mjs`), `/sw.js` (sem cache nenhum; ver "Regra do app instalável" na Fase 6).
 - Avisos locais: a página consulta `GET /avisos.json?desde=<ms>` a cada 60 s (só leitura; título, projeto e quando; vem do registro do chat) e mostra Notification; o botão pede permissão só com clique. CSP das páginas `/novo` com `manifest-src 'self'` e `worker-src 'self'`. Código em `painel/app.mjs`, testes em `painel/app.test.mjs`.
 - **Pendente da Fase 7:** Web Push de verdade (aviso no celular com o app fechado) precisa do servidor na VPS, com chaves VAPID e a VPN (Tailscale); o app no celular também só depois disso.
 
