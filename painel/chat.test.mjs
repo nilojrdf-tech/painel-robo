@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn, spawnSync } from 'node:child_process'
+import { portaLivre } from './porta_livre.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 const raiz = mkdtempSync(join(tmpdir(), 'chat-'))
@@ -130,7 +131,7 @@ test('a cada 20 mensagens novas pede o resumo e guarda', async () => {
 /* ---- servidor, com um Claude falso ---- */
 const falso = join(raiz, 'claude-falso.mjs')
 writeFileSync(falso, `let e='';process.stdin.on('data',d=>e+=d).on('end',()=>{console.log(JSON.stringify({result:JSON.stringify({resposta:'Resposta de teste',resumo:null}),total_cost_usd:0.01,usage:{}}))})\n`)
-const PORTA = 8800 + Math.floor(Math.random() * 150)
+const PORTA = await portaLivre()
 const filho = spawn(process.execPath, [join(aqui, 'painel-servidor.mjs')], { env: { ...process.env, CHAT_DADOS: sub('chat-servidor'), PAINEL_PORTA: String(PORTA), CLAUDE_CMD: `"${process.execPath}" "${falso}"` }, stdio: 'ignore' })
 after(() => { try { filho.kill() } catch { /* ok */ } })
 const base = `http://127.0.0.1:${PORTA}`

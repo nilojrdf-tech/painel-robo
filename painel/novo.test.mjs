@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { spawn, spawnSync } from 'node:child_process'
 import http from 'node:http'
 import { readFileSync } from 'node:fs'
+import { portaLivre } from './porta_livre.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 const raiz = mkdtempSync(join(tmpdir(), 'novo-'))
@@ -39,7 +40,7 @@ mkdirSync(join(roboDir, 'estado'), { recursive: true })
 writeFileSync(join(roboDir, 'FILA_ATUAL.md'), '- [ ] T1 | ALTA | Area: geral | Depende: nenhuma | Pasta: ficticio | testes do <b>carrinho</b>\n- [!] T2 | MEDIA | Area: x | Depende: nenhuma | Pasta: ficticio | travou aqui\n  - MOTIVO: 9 arquivos\n')
 writeFileSync(join(roboDir, 'DESCOBERTAS.md'), '# Memória\n- [global] lição aprovada ok  (T0, 01/01)\n')
 writeFileSync(join(roboDir, 'estado', 'descobertas_pendentes.json'), JSON.stringify([{ chave: 'k', texto: 'proposta <i>nova</i>', area: 'global', tarefa: 'T1', quando: Date.now() }]))
-const PORTA = 8700 + Math.floor(Math.random() * 90)
+const PORTA = await portaLivre()
 let filho
 const pedir = (caminho, { metodo = 'GET', host = `127.0.0.1:${PORTA}` } = {}) => new Promise((ok, falha) => {
   const r = http.request({ host: '127.0.0.1', port: PORTA, path: caminho, method: metodo, headers: { host } }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => ok({ status: res.statusCode, corpo: b, h: res.headers })) })
