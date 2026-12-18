@@ -31,7 +31,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ligarGanchos, desligarGanchos, guardarMensagem } from './ganchos.mjs'
-import { gerarPainel, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
+import { gerarPainel, barraParaPortal, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
 import { arquivoMarca } from './marca/tema.mjs'
@@ -108,7 +108,7 @@ http.createServer(async (req, res) => {
     if (m[2]) {
       if (!projeto.painelBonito) return texto(res, 404, `${projeto.nome} não tem página de gráficos no projetos.json`)
       const nonce = randomBytes(16).toString('base64')
-      return pagina(res, await paginaImplantacao(projeto, nonce), csp(nonce, "; connect-src 'self'"))
+      return pagina(res, await paginaImplantacao(projeto, nonce, barraParaPortal(lista, projeto)), csp(nonce, "; connect-src 'self'"))
     }
     // "Atualizar": esquece o guardado deste projeto e redireciona, para o F5 seguinte não forçar de novo.
     if (atualizar) { invalidarPagina(projeto); res.writeHead(302, { ...BASE, location: `/p/${projeto.apelido}` }); return res.end() }

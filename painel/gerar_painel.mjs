@@ -733,8 +733,12 @@ function blocoRoboAgora(r, nome = 'Fila de tarefas') {
   if (r.erro) return `<h3>${esc(nome)}</h3><p class="nota aviso">Não deu para ler a fila de tarefas (${esc(r.erro)}).</p>`
   const s = r.status
   if (!s) return `<h3>${esc(nome)}</h3><p class="vazio">A fila de tarefas ainda não rodou nenhuma vez${r.proxima ? `; a próxima tarefa seria <b>${esc(r.proxima)}</b>` : ''}.</p>`
-  const [cls, rot] = ESTADO_ROBO[s.estado] || ['pen', s.estado]
-  const pausa = s.pausaPedida ? ` <span class="chip and">pausa pedida: não abre o próximo ciclo</span>` : ''
+  // Mesma fonte da tela da fila (porta 8770): ativa ou pausada vem do arquivo PAUSAR (r.ativo); "rodando"
+  // ou "sem tarefa agora" vem do estado do último processo. "parado" sozinho confundia com "pausada".
+  const [cls, rot] = s.estado === 'rodando' ? ESTADO_ROBO.rodando
+    : s.estado === 'morreu' ? ESTADO_ROBO.morreu
+    : r.ativo === false ? ['and', 'pausada, sem tarefa agora'] : ['ok', 'ativa, sem tarefa agora']
+  const pausa = s.estado === 'rodando' && s.pausaPedida ? ` <span class="chip and">pausa pedida: não abre o próximo ciclo</span>` : ''
   let corpo
   if (s.estado === 'rodando' && s.tarefa) {
     const pct = Math.round(((s.etapa || 1) / 3) * 100)
@@ -784,7 +788,7 @@ const SCRIPT = `(function(){var t0=Date.now(),foi=false;function f(ms){var s=Mat
 function tique(){var n=Date.now();document.querySelectorAll('[data-desde]').forEach(function(e){var d=n-Number(e.getAttribute('data-desde'));e.textContent='há '+f(d);var p=e.closest('[data-pulso]');if(p&&d>120000)p.classList.remove('vivo')});
 var r=Math.max(0,30-Math.floor((n-t0)/1000)),c=document.getElementById('recarga');if(c)c.textContent='atualiza em '+r+' s';if(r===0&&!foi){foi=true;location.reload()}}
 tique();setInterval(tique,1000);
-var b=document.getElementById('modo');if(b)b.addEventListener('click',function(){var h=document.documentElement,tec=!h.classList.contains('tecnico');h.classList.toggle('tecnico',tec);try{localStorage.setItem('painel-modo',tec?'tecnico':'simples')}catch(e){}})})()`
+var b=document.getElementById('modo');if(b){var marca=function(){b.setAttribute('aria-pressed',document.documentElement.classList.contains('tecnico')?'true':'false')};marca();b.addEventListener('click',function(){var h=document.documentElement,tec=!h.classList.contains('tecnico');h.classList.toggle('tecnico',tec);try{localStorage.setItem('painel-modo',tec?'tecnico':'simples')}catch(e){}marca()})}})()`
 /* Roda no <head>, antes de desenhar: quem escolheu o modo técnico não vê o simples piscar. */
 const SCRIPT_MODO_CEDO = `try{if(localStorage.getItem('painel-modo')==='tecnico')document.documentElement.classList.add('tecnico')}catch(e){}`
 
@@ -872,6 +876,9 @@ ${CSS_ATIVIDADE}
 ${CSS_TOPO}
 html:not(.tecnico) .tec{display:none!important}html.tecnico .simp{display:none!important}
 .modo-linha{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin:-6px 0 10px;font-size:12px}
+.btn.modo{display:inline-flex;padding:2px;gap:2px}.btn.modo .seg{padding:3px 11px;border-radius:99px;color:var(--mut)}
+html:not(.tecnico) .btn.modo .seg-simp,html.tecnico .btn.modo .seg-tec{background:var(--marca);color:var(--card)}
+.btn.modo:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .acao{margin:0 0 8px;font-weight:650;font-size:14px}
 #esperando-s{background:var(--andbg);border-color:transparent}#esperando-s h2{color:var(--and);font-size:18px}#agora-s h2{font-size:18px}
 #alertas-s li{border-left:4px solid var(--and);margin:6px 0;border-top:0;background:var(--bg);border-radius:0 8px 8px 0;padding:6px 10px}
@@ -1021,7 +1028,7 @@ function html(d, v, geradoEm, opc = {}) {
 <script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT_TEMA}</script>
 <noscript><meta http-equiv="refresh" content="30"></noscript></head><body>
 ${opc.servidor ? barraTopo(opc.projetos, Pj, 'agora', v.roboGeral, linhaEstado) : `<div class="linha-topo"><span></span>${linhaEstado}</div>`}
-<div class="modo-linha"><span class="simp mut">Modo simples</span><span class="tec mut">Modo técnico</span><button id="modo" class="btn" type="button"><span class="simp">Detalhes técnicos</span><span class="tec">Voltar ao modo simples</span></button></div>
+<div class="modo-linha"><button id="modo" class="btn modo" type="button" aria-pressed="false" title="Troca entre o modo simples e os detalhes técnicos"><span class="seg seg-simp">Modo simples</span><span class="seg seg-tec">Detalhes técnicos</span></button></div>
 ${d.prs.erro ? `<div class="aviso-topo">GitHub indisponível: ${esc(d.prs.erro)}. PRs, CI e conflitos com a main não estão nesta tela. Nada antigo foi mostrado no lugar.</div>` : ''}
 ${d.prs.semGithub ? '<p class="nota aviso" style="margin:0 0 12px">Este projeto não tem “github” no projetos.json: PRs e CI não aparecem.</p>' : ''}
 ${particular(Pj) ? `<p class="nota aviso" style="margin:0 0 12px">${esc(Pj.github ? `${NOTA_PARTICULAR} (${Pj.github})` : 'A pasta local é particular e não é comparada com o GitHub.')} ${esc(TXT_SEM_BUSCA[0].toUpperCase() + TXT_SEM_BUSCA.slice(1))}.</p>` : ''}
@@ -1100,6 +1107,39 @@ function barraTopo(projetos = [], atual, aba, robo, direita = '') {
   return `<nav class="topo">${marcaTopo({ trabalhando })}<div class="abas">${abas}${botaoRobo(robo, aba === 'robo')}${BOTAO_TEMA}</div></nav>
 <div class="linha-topo"><details class="seletor"><summary title="Trocar de projeto">${resumo}</summary><ul>${lista}</ul></details>${direita}</div>`
 }
+
+/* ---------------- barra de cima para a página de gráficos (que é do portal do projeto) ---------------- */
+/* Põe um prefixo em cada seletor (e troca :root por ele), inclusive dentro de @media. */
+export function escoparCss(css, pre) {
+  let i = 0, saida = ''
+  const bloco = (ini) => { let d = 0, k = ini; for (; k < css.length; k++) { if (css[k] === '{') d++; else if (css[k] === '}' && --d === 0) break } return k }
+  while (i < css.length) {
+    const a = css.indexOf('{', i)
+    if (a < 0) break
+    const cab = css.slice(i, a).trim(), fim = bloco(a)
+    if (cab.startsWith('@media')) saida += `${cab}{${escoparCss(css.slice(a + 1, fim), pre)}}`
+    else if (cab.startsWith('@')) saida += css.slice(i, fim + 1)
+    else saida += cab.split(',').map((x) => { x = x.trim(); return x === ':root' ? pre : `${pre} ${x}` }).join(',') + css.slice(a, fim + 1)
+    i = fim + 1
+  }
+  return saida
+}
+const CSS_BARRA_BASE = `.btn{font:inherit;font-size:12px;font-weight:600;padding:5px 12px;border-radius:99px;border:1px solid var(--bd);background:var(--card);color:var(--tx);cursor:pointer;text-decoration:none;display:inline-block}
+a{color:var(--ac)}.chip{display:inline-block;font-size:11px;font-weight:650;padding:2px 8px;border-radius:99px;white-space:nowrap;margin:1px 0}
+.ok{background:var(--okbg);color:var(--ok)}.and{background:var(--andbg);color:var(--and)}.pen{background:var(--penbg);color:var(--pen)}.blq{background:var(--blqbg);color:var(--blq)}
+.mini.inicial{font-size:12px}summary{cursor:pointer}.marca-topo{display:inline-flex;align-items:center;margin-right:6px}.marca-topo img{height:26px;width:auto;display:block}
+.abas{align-items:center}`
+/* A barra de cima das outras páginas, pronta para entrar numa página que não é nossa (a do portal do
+   projeto): CSS todo com prefixo #painel-barra e "all: revert" nos filhos, para não brigar com o CSS da
+   página; as variáveis de cor ficam no próprio elemento. Devolve { estilo, html }; o estilo vai no <head>
+   (antes do script de tema, que reescreve as regras de modo escuro) e o html logo depois de <body>. */
+export function barraParaPortal(projetos, atual) {
+  const pre = '#painel-barra'
+  const css = `${pre}{display:block;margin:0 0 14px;font:14px/1.5 Inter,"Segoe UI",system-ui,sans-serif;color:var(--tx);text-align:left}`
+    + `${pre} :where(*){all:revert}` + escoparCss(CORES_BARRA() + CSS_BARRA_BASE + CSS_TOPO, pre)
+  return { estilo: `<style>${css}</style>`, html: `<div id="painel-barra">${barraTopo(projetos, atual, 'graficos', lerRobo())}</div>` }
+}
+const CORES_BARRA = () => CSS_TEMA.slice(CSS_TEMA.indexOf(':root{'), CSS_TEMA.indexOf('body{font-family'))
 
 /* ---------------- aba "Robô" ---------------- */
 /* Botão do topo: leva à aba do robô e já diz se ele está ativo ou pausado. */

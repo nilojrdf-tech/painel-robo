@@ -106,3 +106,37 @@ test('página guardada: 2ª visita usa o cache; o git fetch e o "Atualizar" inva
   assert.ok(p4.dados.lidoEm > p3.dados.lidoEm)
   assert.match(p4.html, /href="\?atualizar=1"/)
 })
+
+test('modo simples: um botão de verdade com dois estados (aria-pressed)', async () => {
+  const { html } = await gerarPainel(semRobo, { servidor: true, forcar: true })
+  assert.match(html, /<button id="modo" class="btn modo" type="button" aria-pressed="false"[^>]*>.*Modo simples.*Detalhes técnicos/)
+  assert.match(html, /setAttribute\('aria-pressed'/)
+  assert.doesNotMatch(html, /Voltar ao modo simples/)
+})
+
+test('barra de cima para a página de gráficos: isolada por prefixo e sem tocar na página do portal', async () => {
+  const { barraParaPortal, escoparCss } = await import('./gerar_painel.mjs')
+  assert.equal(escoparCss(':root{--a:1}.x,.y{b:2}@media(prefers-color-scheme:dark){:root{--a:2}.x{b:3}}', '#p'),
+    '#p{--a:1}#p .x,#p .y{b:2}@media(prefers-color-scheme:dark){#p{--a:2}#p .x{b:3}}')
+  const b = barraParaPortal([{ apelido: 'meu', nome: 'Meu', painelBonito: 'x.html' }], { apelido: 'meu', nome: 'Meu', painelBonito: 'x.html' })
+  assert.match(b.html, /^<div id="painel-barra"><nav class="topo">/)
+  assert.match(b.html, /href="\/p\/meu\/graficos"/)
+  assert.match(b.html, /id="tema"/)
+  assert.match(b.html, /class="seletor"/)
+  assert.match(b.estilo, /#painel-barra :where\(\*\)\{all:revert\}/)
+  // toda regra do estilo começa pelo prefixo (nada solto que atinja a página do portal)
+  const css = b.estilo.replace(/^<style>|<\/style>$/g, '')
+  assert.ok(!/(^|\})\s*[.a-z]/.test(css.replace(/@media[^{]*\{/g, '')), 'regra sem prefixo')
+})
+
+test('página de gráficos: barra entra por fora, caixa de copiar ganha frase simples e Esc', async () => {
+  const { paginaImplantacao } = await import('./implantacao.mjs')
+  const proj = { apelido: 'este', nome: 'Este', pasta: repo, painelBonito: 'painel/marca/IDENTIDADE.md' }
+  const { writeFileSync: wf } = await import('node:fs')
+  const dir = pasta('portal'); wf(join(dir, 'p.html'), '<!DOCTYPE html><html><head><title>t</title></head><body><h1>x</h1></body></html>')
+  const html = await paginaImplantacao({ ...proj, pasta: dir, painelBonito: 'p.html' }, 'NONCE', { estilo: '<style>#painel-barra{}</style>', html: '<div id="painel-barra">BARRA</div>' })
+  assert.match(html, /<body>\n<div id="painel-barra">BARRA<\/div>/)
+  assert.ok(html.indexOf('#painel-barra{}') < html.indexOf('painelrobo-tema'), 'estilo antes do script de tema')
+  assert.match(html, /Selecionei o texto: aperte Ctrl\+C para copiar/)
+  assert.match(html, /e\.key!=='Escape'/)
+})
