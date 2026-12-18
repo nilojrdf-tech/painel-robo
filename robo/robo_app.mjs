@@ -25,7 +25,7 @@ import {
   CONFIG, RAIZ_ROBO, FILA_PADRAO, PASTA_ESTADO, PASTA_DIARIO, ARQ_AUTOMATICO, ARQ_LOG, ARQ_PAUSAR,
   lerFila, avaliar, lerStatusRobo, processoVivo, roboAtivo, definirAtivo, lerVigia, lerLog, lerJSON,
   adicionarTarefa, mudarEstado, moverTarefa, pastasDisponiveis, proximoId, PRIORIDADES,
-  dadosRevisao, devolverTarefa, enviarTarefa, prontidao, toleranciaDe, impedeLiberar, detectarMerges,
+  pastasDoProjeto, nomesDoProjeto, caminhoDaPasta, dadosRevisao, devolverTarefa, enviarTarefa, prontidao, toleranciaDe, impedeLiberar, detectarMerges,
 } from "./escalonador.mjs";
 import * as memoria from "./memoria.mjs";
 
@@ -126,19 +126,49 @@ setInterval(() => checar("intervalo"), CONFIG.intervaloSegundos * 1000);
    (GERENTE_HORA), nos projetos com "gerente": true. Um projeto por vez, num processo à parte; respeita a
    pausa (PAUSAR) e o modo somente tela. Sem a pasta painel/ ao lado (ex.: testes), fica desligado. */
 let gerenteRodando = false;
-let G = null, PJ = null; // módulos do gerente e dos projetos (carregados se a pasta painel/ existir)
+let G = null, PJ = null, GA = null; // módulos do gerente e dos projetos (carregados se a pasta painel/ existir)
 async function carregarGerente() {
   if (G || !fs.existsSync(ARQ_GERENTE)) return;
-  try { G = await import(pathToFileURL(ARQ_GERENTE).href); PJ = await import(pathToFileURL(path.join(path.dirname(ARQ_GERENTE), "projetos.mjs")).href); } catch (e) { console.error("gerente:", e.message); }
+  try { G = await import(pathToFileURL(ARQ_GERENTE).href); PJ = await import(pathToFileURL(path.join(path.dirname(ARQ_GERENTE), "projetos.mjs")).href); const a = path.join(path.dirname(ARQ_GERENTE), "gerente_auto.mjs"); if (fs.existsSync(a)) GA = await import(pathToFileURL(a).href); } catch (e) { console.error("gerente:", e.message); }
 }
 const ARQ_GERENTE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "painel", "gerente_rodada.mjs");
+const ARQ_GERENTE_AUTO = path.join(path.dirname(ARQ_GERENTE), "gerente_auto.mjs");
+function filaDoProjetoVazia(pj) {
+  const nomes = nomesDoProjeto(pj);
+  const { tarefas } = lerFila(FILA_PADRAO);
+  const dele = tarefas.filter((t) => nomes.includes(t.projeto));
+  const st = lerStatusRobo();
+  const rodando = st?.estado === "rodando" && dele.some((t) => t.id === st.tarefa);
+  return !rodando && !dele.some((t) => t.status === " ");
+}
 async function agendaGerente() {
   if (gerenteRodando || CONFIG.somenteTela || CONFIG.gerente === false || !roboAtivo() || !fs.existsSync(ARQ_GERENTE)) return;
   try {
     const g = await import(pathToFileURL(ARQ_GERENTE).href);
     const { lerProjetos } = await import(pathToFileURL(path.join(path.dirname(ARQ_GERENTE), "projetos.mjs")).href);
+    const ga = fs.existsSync(ARQ_GERENTE_AUTO) ? await import(pathToFileURL(ARQ_GERENTE_AUTO).href) : null;
     const agora = new Date();
-    const p = lerProjetos().lista.find((x) => x.gerente && g.deveRodarAgora(agora, g.jaRodouAutomaticaHoje(x.apelido, { agora })));
+    const lista = lerProjetos().lista.filter((x) => x.gerente && !(ga && ga.gerentePausado(x.apelido)));
+    // 1) o que o gerente decide sozinho (só com "gerenteAuto"): põe na fila e anota as respostas simples.
+    if (ga) for (const x of lista.filter((y) => y.gerenteAuto)) {
+      try {
+        ga.aplicarAuto(x, {
+          filaAtiva: roboAtivo(), pastas: pastasDoProjeto(x), caminhoDe: caminhoDaPasta,
+          tarefasFila: () => lerFila(FILA_PADRAO).tarefas,
+          adicionar: (d) => adicionarTarefa(FILA_PADRAO, d),
+        }, { pessoas: ga.lerPessoas() });
+      } catch (e) { console.error("gerente (sozinho):", e.message); }
+    }
+    // 2) quando rodar: às 8h (uma vez por dia útil) ou quando a fila do projeto esvaziar (a cada 30 min, no máximo).
+    const porFilaVazia = (x) => {
+      if (!ga || !x.gerenteAuto) return false;
+      try {
+        const r = g.lerTrabalhoDoDia(x.apelido, { agora });
+        if (ga.postasHoje(x.apelido, { agora }) >= ga.MAX_POR_DIA || (r?.rodadas || 0) >= 8) return false;
+        return ga.deveRodarPorFilaVazia(agora, r?.quando || null, filaDoProjetoVazia(x));
+      } catch { return false; }
+    };
+    const p = lista.find((x) => g.deveRodarAgora(agora, g.jaRodouAutomaticaHoje(x.apelido, { agora })) || porFilaVazia(x));
     if (!p) return;
     gerenteRodando = true;
     fs.mkdirSync(g.PASTA_GERENTE, { recursive: true });
@@ -154,19 +184,16 @@ setTimeout(agendaGerente, 20 * 1000);
 carregarGerente();
 
 /* Projetos do gerente e as pastas da fila de cada um (pastas .trabalho do projeto, como "Projeto/pasta"). */
-const normal = (s) => String(s || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-function pastasDoProjeto(pj) {
-  const nomes = Object.entries(CONFIG.projetos || {}).filter(([, p]) => normal(p.trabalho).startsWith(normal(pj.pasta) + "/")).map(([n]) => n);
-  return pastasDisponiveis().filter((x) => nomes.includes(x.split("/")[0]));
-}
 function secaoGerente() {
   if (!G || !PJ) return "";
   const lista = PJ.lerProjetos().lista.filter((p) => p.gerente);
   if (!lista.length) return "";
   const blocos = lista.map((pj) => {
+    const pausado = GA ? GA.gerentePausado(pj.apelido) : false;
+    const botaoPausa = GA ? `<form method="post" action="/gerente/pausa" style="display:inline"><input type="hidden" name="token" value="${TOKEN}"><input type="hidden" name="projeto" value="${esc(pj.apelido)}"><input type="hidden" name="acao" value="${pausado ? "ligar" : "pausar"}"><button class="mini">${pausado ? "Ligar gerente" : "Pausar gerente"}</button></form> <span class="mut">${pausado ? "pausado" : pj.gerenteAuto ? "ligado (decide sozinho o baixo risco)" : "ligado (só propõe)"}</span>` : "";
     const r = G.lerTrabalhoDoDia(pj.apelido);
-    if (!r) return `<h3>${esc(pj.nome)}</h3><p class="mut">O gerente ainda não rodou hoje.</p>`;
-    if (!r.ok) return `<h3>${esc(pj.nome)}</h3><p class="mut">Sem trabalho do dia: ${esc(r.aviso)}</p>`;
+    if (!r) return `<h3>${esc(pj.nome)}</h3><p>${botaoPausa}</p><p class="mut">O gerente ainda não rodou hoje.</p>`;
+    if (!r.ok) return `<h3>${esc(pj.nome)}</h3><p>${botaoPausa}</p><p class="mut">Sem trabalho do dia: ${esc(r.aviso)}</p>`;
     const pastas = pastasDoProjeto(pj);
     const itens = r.tarefas.map((x, i) => {
       const area = (String(x.escopo[0] || "geral").split(/[\\/]/)[0].toLowerCase().replace(/[^a-z0-9_-]/g, "") || "geral").slice(0, 30);
@@ -178,9 +205,9 @@ function secaoGerente() {
           <form method="post" action="/gerente/agora-nao" style="display:inline"><input type="hidden" name="token" value="${TOKEN}"><input type="hidden" name="projeto" value="${esc(pj.apelido)}"><input type="hidden" name="indice" value="${i}"><button class="mini">Agora não</button></form>`;
       return `<li class="prop"><b>${esc(x.titulo)}</b> <span class="chip">${esc(x.prioridade)}</span><br><small>Por quê: ${esc(x.porque || x.item)} · onde: ${esc(x.escopo.join(", "))}</small><div>${acoes}</div></li>`;
     }).join("");
-    return `<h3>${esc(pj.nome)} <span class="mut">(rodou às ${esc(new Date(r.quando).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }))})</span></h3><ul>${itens || '<li class="mut">Nenhuma tarefa proposta.</li>'}</ul>`;
+    return `<h3>${esc(pj.nome)} <span class="mut">(rodou às ${esc(new Date(r.quando).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }))})</span></h3><p>${botaoPausa}</p><ul>${itens || '<li class="mut">Nenhuma tarefa proposta.</li>'}</ul>`;
   }).join("");
-  return `<section id="gerente"><h2>Trabalho do dia (gerente) <span class="n">(nada entra na fila sem o seu clique)</span></h2>${blocos}</section>`;
+  return `<section id="gerente"><h2>Trabalho do dia (gerente) <span class="n">(só entra na fila sem o seu clique o que o gerente decide sozinho nos projetos com "gerenteAuto")</span></h2>${blocos}</section>`;
 }
 
 
@@ -419,7 +446,7 @@ function tokenOk(recebido) {
 
 /* Comandos da tela. Tudo validado no escalonador; nada do pedido vira caminho ou comando. */
 const ROTAS_POST = ["/ativar", "/pausar", "/tarefa/nova", "/tarefa/estado", "/tarefa/mover", "/tarefa/devolver", "/tarefa/enviar",
-  "/memoria/aprovar", "/memoria/descartar", "/memoria/remover", "/memoria/nova", "/gerente/fila", "/gerente/agora-nao"];
+  "/memoria/aprovar", "/memoria/descartar", "/memoria/remover", "/memoria/nova", "/gerente/fila", "/gerente/agora-nao", "/gerente/pausa"];
 function executarComando(rota, p) {
   if (CONFIG.somenteTela) throw new Error("Esta tela está em modo somente tela (config \"somenteTela\"): nenhum comando é aceito.");
   if (rota === "/ativar" || rota === "/pausar") {
@@ -432,6 +459,12 @@ function executarComando(rota, p) {
     if (!G || !PJ) throw new Error("o gerente não está disponível nesta instalação");
     const pj = PJ.lerProjetos().lista.find((x) => x.gerente && x.apelido === String(p.get("projeto") || ""));
     if (!pj) throw new Error("projeto sem gerente ligado");
+    if (rota === "/gerente/pausa") {
+      if (!GA) throw new Error("o gerente não está disponível nesta instalação");
+      const r = GA.definirPausaGerente(String(p.get("projeto") || ""), p.get("acao") === "pausar", PJ.lerProjetos().lista);
+      if (!r.ok) throw new Error(r.texto);
+      return r;
+    }
     const i = Number(p.get("indice"));
     if (!Number.isInteger(i) || i < 0) throw new Error("proposta inválida");
     if (rota === "/gerente/agora-nao") { G.marcarProposta(pj.apelido, i, "agora não"); return { ok: true, texto: "Proposta deixada para depois." }; }

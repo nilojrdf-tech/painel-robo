@@ -1,0 +1,295 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import http from 'node:http'
+import {
+  podeSozinho, FAMILIAS, escolherPastaLivre, aplicarAuto, acrescentarDecidido, deveRodarPorFilaVazia, MAX_POR_DIA,
+  gerentePausado, definirPausaGerente, lerDecisoes, registrarDecisao, comAuto, respostaPodeSozinha,
+} from './gerente_auto.mjs'
+import { rodadaProjeto, lerTrabalhoDoDia } from './gerente_rodada.mjs'
+
+const base = { titulo: 'Escrever testes da tela', item: 'testes da tela', porque: 'cobrir a tela', escopo: ['painel/'], maxArquivos: 3, tipo: 'teste', mexeNoBanco: false, prioridade: 'MEDIA' }
+const com = (o) => ({ ...base, ...o })
+
+test('podeSozinho: caso permitido e tipos aceitos', () => {
+  assert.equal(podeSozinho(base).ok, true)
+  for (const tipo of ['teste', 'documentacao', 'plano', 'painel', 'conserto_pequeno']) assert.equal(podeSozinho(com({ tipo })).ok, true, tipo)
+})
+
+test('podeSozinho recusa tipo outro, banco incerto e arquivos demais', () => {
+  assert.equal(podeSozinho(com({ tipo: 'outro' })).ok, false)
+  assert.equal(podeSozinho(com({ tipo: undefined })).ok, false)
+  assert.equal(podeSozinho(com({ mexeNoBanco: true })).ok, false)
+  assert.equal(podeSozinho(com({ mexeNoBanco: undefined })).ok, false)
+  assert.equal(podeSozinho(com({ maxArquivos: 6 })).ok, false)
+  assert.equal(podeSozinho(com({ maxArquivos: 5 })).ok, true)
+  assert.equal(podeSozinho(com({ maxArquivos: 0 })).ok, false)
+})
+
+test('podeSozinho recusa escopo de migração ou banco', () => {
+  for (const e of ['migrations/', 'app/migracoes/001.py', 'alembic/', 'dados/x.sql', 'app/schema.py', 'db/', 'src/banco/']) {
+    assert.equal(podeSozinho(com({ escopo: [e] })).ok, false, e)
+  }
+})
+
+test('podeSozinho recusa cada família de palavra sensível, em qualquer campo', () => {
+  const exemplos = {
+    banco: 'ajustar o banco de dados', migracao: 'rodar a migração', seguranca: 'revisar a segurança',
+    empresas: 'separação entre empresas', lgpd: 'tratar dado pessoal', backup: 'testar o backup',
+    servidor: 'mexer no servidor', dinheiro: 'ajustar o pagamento', dadosReais: 'usar dados reais', apagar: 'apagar os logs antigos',
+  }
+  for (const nome of Object.keys(FAMILIAS)) assert.ok(exemplos[nome], `falta exemplo para ${nome}`)
+  for (const [nome, frase] of Object.entries(exemplos)) {
+    for (const campo of ['titulo', 'item', 'porque']) assert.equal(podeSozinho(com({ [campo]: frase })).ok, false, `${nome}/${campo}`)
+    assert.equal(podeSozinho(com({ escopo: [`docs/${frase.replace(/ /g, '-')}.md`] })).ok, false, `${nome}/escopo`)
+  }
+  for (const frase of ['tela de login', 'trocar a senha', 'a chave do cofre', 'token de acesso', 'arquivo .env', 'subida da versão', 'EasyPanel', 'bucket R2', 'cobrança mensal', 'cliente real', 'excluir tudo', 'deploy', 'produção', 'permissão', 'autenticação', 'tenant', 'multi empresa']) {
+    assert.equal(podeSozinho(com({ titulo: frase })).ok, false, frase)
+  }
+})
+
+test('podeSozinho: nomes de pessoas vêm da configuração; gerenteBloqueia por projeto sem acento nem caixa', () => {
+  assert.equal(podeSozinho(com({ titulo: 'Perguntar à Fulana sobre o texto' })).ok, true)
+  assert.equal(podeSozinho(com({ titulo: 'Perguntar à Fulana sobre o texto' }), {}, { pessoas: ['Fulana'] }).ok, false)
+  const falso = { gerenteBloqueia: ['reiniciar', 'porta 8766', 'Fase 6', 'desenho'] }
+  assert.equal(podeSozinho(com({ titulo: 'Reiniciar o painel' }), falso).ok, false)
+  assert.equal(podeSozinho(com({ item: 'usar a PORTA 8766' }), falso).ok, false)
+  assert.equal(podeSozinho(com({ porque: 'parte da fase 6' }), falso).ok, false)
+  assert.equal(podeSozinho(com({ escopo: ['docs/DESENHO.md'] }), falso).ok, false)
+  assert.equal(podeSozinho(com({ titulo: 'Reinício rápido' }), { gerenteBloqueia: ['reinicio'] }).ok, false)
+  assert.equal(podeSozinho(base, falso).ok, true)
+  assert.equal(podeSozinho(base, { gerenteBloqueia: ['reiniciar'] }).ok, true)
+})
+
+test('respostaPodeSozinha rebaixa assunto sensível e pessoa', () => {
+  assert.equal(respostaPodeSozinha({ pergunta: 'Cor do botão?', resposta: 'azul', simples: true }).ok, true)
+  assert.equal(respostaPodeSozinha({ pergunta: 'Cor do botão?', resposta: 'azul', simples: false }).ok, false)
+  assert.equal(respostaPodeSozinha({ pergunta: 'Qual senha usar?', resposta: 'x', simples: true }).ok, false)
+  assert.equal(respostaPodeSozinha({ pergunta: 'Fulana aprova?', resposta: 'sim', simples: true }, {}, { pessoas: ['Fulana'] }).ok, false)
+})
+
+test('escolherPastaLivre: pula pasta em uso e nunca devolve a pasta principal', () => {
+  const projeto = { pasta: 'D:/proj/Meu' }
+  const caminhoDe = (p) => ({ 'Meu/a': 'D:/proj/Meu/.trabalho/a', 'Meu/b': 'D:/proj/Meu/.trabalho/b', 'Meu/raiz': 'D:/proj/Meu', 'Meu/fora': 'D:/outro/x', 'Meu/solta': 'D:/proj/Meu/solta' })[p] || null
+  const fila = [{ status: ' ', projeto: 'Meu', pasta: 'a' }, { status: 'x', projeto: 'Meu', pasta: 'b' }]
+  assert.equal(escolherPastaLivre(['Meu/a', 'Meu/b'], fila, { projeto, caminhoDe }), 'Meu/b')
+  for (const st of ['~', '!']) assert.equal(escolherPastaLivre(['Meu/a'], [{ status: st, projeto: 'Meu', pasta: 'a' }], { projeto, caminhoDe }), null)
+  assert.equal(escolherPastaLivre(['Meu/raiz', 'Meu/fora', 'Meu/solta'], [], { projeto, caminhoDe }), null)
+  assert.equal(escolherPastaLivre([], [], { projeto, caminhoDe }), null)
+})
+
+test('deveRodarPorFilaVazia', () => {
+  const seg = (h, m = 0) => new Date(2026, 11, 21, h, m) // segunda-feira
+  assert.equal(deveRodarPorFilaVazia(seg(10), null, true), true)
+  assert.equal(deveRodarPorFilaVazia(seg(10), null, false), false)
+  assert.equal(deveRodarPorFilaVazia(seg(10), seg(9, 45), true), false)
+  assert.equal(deveRodarPorFilaVazia(seg(10), seg(9, 30), true), true)
+  assert.equal(deveRodarPorFilaVazia(seg(7, 59), null, true), false)
+  assert.equal(deveRodarPorFilaVazia(seg(19), null, true), false)
+  assert.equal(deveRodarPorFilaVazia(seg(18, 59), null, true), true)
+  assert.equal(deveRodarPorFilaVazia(new Date(2026, 11, 19, 10), null, true), false) // sábado
+  assert.equal(deveRodarPorFilaVazia(new Date(2026, 11, 20, 10), null, true), false) // domingo
+  assert.equal(deveRodarPorFilaVazia(seg(10), seg(9, 0).toISOString(), true), true)
+})
+
+test('acrescentarDecidido: cria a seção, não duplica e preserva o resto byte a byte', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ga-ctrl-'))
+  const a = join(dir, 'CONTROLE.md')
+  const antes = '# Controle\r\n\r\n## Trabalhando agora\r\n- algo | 10:00\r\n\r\n## Esperando\r\n- Fulana responde\r\n'
+  writeFileSync(a, antes)
+  acrescentarDecidido(a, '2026-12-18 (decidido pelo gerente): P → R. Motivo: M')
+  const t1 = readFileSync(a, 'utf8')
+  assert.ok(t1.startsWith(antes))
+  assert.match(t1, /\r\n## Já decidido\r\n- 2026-12-18 \(decidido pelo gerente\): P → R\. Motivo: M\r\n$/)
+  acrescentarDecidido(a, '2026-12-18 (decidido pelo gerente): P2 → R2. Motivo: M2')
+  const t2 = readFileSync(a, 'utf8')
+  assert.equal(t2.split('## Já decidido').length, 2)
+  assert.ok(t2.startsWith(t1.replace(/\r\n$/, '')))
+  assert.ok(t2.indexOf('P → R') < t2.indexOf('P2 → R2'))
+  // seção existente no meio: a linha entra no fim dela, o resto fica igual
+  const b = join(dir, 'B.md')
+  const meio = '## Já decidido\n- velha\n\n## Outra\n- x\n'
+  writeFileSync(b, meio)
+  acrescentarDecidido(b, 'nova')
+  assert.equal(readFileSync(b, 'utf8'), '## Já decidido\n- velha\n- nova\n\n## Outra\n- x\n')
+  // arquivo sem quebra de linha final
+  const c = join(dir, 'C.md')
+  writeFileSync(c, '# T\n## Já decidido\n- velha')
+  acrescentarDecidido(c, 'nova')
+  assert.equal(readFileSync(c, 'utf8'), '# T\n## Já decidido\n- velha\n- nova')
+})
+
+/* ---- ambiente falso para aplicarAuto ---- */
+function ambiente({ pessoas = [], extra = {}, controle = '# C\n\n## Esperando\n- x\n' } = {}) {
+  const raiz = mkdtempSync(join(tmpdir(), 'ga-'))
+  const pasta = join(raiz, 'gerente'); mkdirSync(pasta)
+  writeFileSync(join(raiz, 'PLANO.md'), '### Fase 1 — X: em andamento\n- [ ] item um\n')
+  writeFileSync(join(raiz, 'CONTROLE.md'), controle)
+  const pj = { nome: 'Falso', apelido: 'falso', pasta: raiz, plano: 'PLANO.md', controle: 'CONTROLE.md', gerente: true, gerenteAuto: true, gerenteBloqueia: [], ...extra }
+  const fila = []
+  const deps = {
+    filaAtiva: true, pastas: ['Falso/a', 'Falso/b'], caminhoDe: (p) => join(raiz, '.trabalho', p.split('/')[1]),
+    tarefasFila: () => fila,
+    adicionar: (d) => { const id = `T${fila.length + 1}`; fila.push({ id, status: ' ', projeto: 'Falso', pasta: d.pasta.split('/')[1], descricao: d.descricao }); return id },
+  }
+  return { raiz, pasta, pj, fila, deps, opc: { pasta, pessoas } }
+}
+async function gravarDia(amb, obj) {
+  const e = async () => ({ ok: true, texto: JSON.stringify(obj), custoUSD: 0.1 })
+  await rodadaProjeto(amb.pj, { executar: e, pasta: amb.pasta })
+}
+const tarefaJson = (i, o = {}) => ({ titulo: `Tarefa ${i}`, item: 'item um', fase: 1, prioridade: 'MEDIA', escopo: ['painel/'], maxArquivos: 2, tipo: 'teste', mexeNoBanco: false, porque: 'p', ...o })
+
+test('aplicarAuto: põe na fila em pasta livre e marca sozinho; respeita pastas ocupadas', async () => {
+  const amb = ambiente()
+  await gravarDia(amb, { tarefas: [tarefaJson(1), tarefaJson(2), tarefaJson(3)], respostas: [], perguntas: [], riscos: [] })
+  const r = aplicarAuto(amb.pj, amb.deps, amb.opc)
+  assert.equal(r.postas, 2)                     // só 2 pastas livres
+  const dia = lerTrabalhoDoDia('falso', { pasta: amb.pasta })
+  assert.equal(dia.tarefas[0].estado, 'na fila'); assert.equal(dia.tarefas[0].sozinho, true)
+  assert.equal(dia.tarefas[2].estado, undefined)
+  assert.ok(dia.perguntas.some((p) => /Prepare uma pasta de trabalho/.test(p.texto)))
+  const dec = lerDecisoes({ pasta: amb.pasta })
+  assert.equal(dec.filter((d) => d.decisao === 'pôs na fila').length, 2)
+  assert.ok(dec.some((d) => d.decisao === 'não pôs' && /sem pasta de trabalho livre/.test(d.motivo)))
+  // de novo: não duplica nem repete o registro
+  aplicarAuto(amb.pj, amb.deps, amb.opc)
+  assert.equal(lerDecisoes({ pasta: amb.pasta }).length, dec.length)
+})
+
+test('aplicarAuto: sem gerenteAuto não faz nada; tarefa arriscada só é proposta', async () => {
+  const amb = ambiente()
+  await gravarDia(amb, { tarefas: [tarefaJson(1), tarefaJson(2, { tipo: 'outro' })], respostas: [], perguntas: [], riscos: [] })
+  assert.ok(aplicarAuto({ ...amb.pj, gerenteAuto: false }, amb.deps, amb.opc).pulou)
+  assert.equal(amb.fila.length, 0)
+  aplicarAuto(amb.pj, amb.deps, amb.opc)
+  assert.equal(amb.fila.length, 1)
+  assert.ok(lerDecisoes({ pasta: amb.pasta }).some((d) => d.decisao === 'só propôs' && d.item === 'Tarefa 2'))
+})
+
+test('aplicarAuto: fila pausada não recebe nada', async () => {
+  const amb = ambiente()
+  await gravarDia(amb, { tarefas: [tarefaJson(1)], respostas: [], perguntas: [], riscos: [] })
+  aplicarAuto(amb.pj, { ...amb.deps, filaAtiva: false }, amb.opc)
+  assert.equal(amb.fila.length, 0)
+})
+
+test('aplicarAuto: limite de 10 por dia, por projeto', async () => {
+  const amb = ambiente()
+  const muitas = Array.from({ length: 5 }, (_, i) => tarefaJson(i + 1))
+  await gravarDia(amb, { tarefas: muitas, respostas: [], perguntas: [], riscos: [] })
+  for (let i = 0; i < MAX_POR_DIA; i++) registrarDecisao({ projeto: 'falso', decisao: 'pôs na fila', motivo: 'x', item: `antiga ${i}` }, { pasta: amb.pasta })
+  aplicarAuto(amb.pj, amb.deps, amb.opc)
+  assert.equal(amb.fila.length, 0)
+  assert.ok(lerDecisoes({ pasta: amb.pasta }).some((d) => d.decisao === 'não pôs' && /limite do dia/.test(d.motivo)))
+  // outro projeto não é afetado pelo limite do primeiro
+  const outro = { ...amb.pj, apelido: 'outro' }
+  await rodadaProjeto(outro, { executar: async () => ({ ok: true, texto: JSON.stringify({ tarefas: [tarefaJson(1)], respostas: [], perguntas: [], riscos: [] }) }), pasta: amb.pasta })
+  assert.equal(aplicarAuto(outro, amb.deps, amb.opc).postas, 1)
+})
+
+test('aplicarAuto: a mesma tarefa que travou 2 vezes não é posta de novo e vira pedido de ajuda', async () => {
+  const amb = ambiente()
+  await gravarDia(amb, { tarefas: [tarefaJson(1)], respostas: [], perguntas: [], riscos: [] })
+  amb.fila.push({ id: 'T1', status: '!', projeto: 'Falso', pasta: 'x', descricao: 'Tarefa 1. Motivo (plano): item um. p' })
+  amb.fila.push({ id: 'T2', status: '!', projeto: 'Falso', pasta: 'y', descricao: 'Tarefa 1. Motivo (plano): item um. p' })
+  aplicarAuto(amb.pj, amb.deps, amb.opc)
+  assert.equal(amb.fila.length, 2)
+  assert.ok(lerDecisoes({ pasta: amb.pasta }).some((d) => /travou 2 vezes/.test(d.motivo)))
+  assert.ok(lerTrabalhoDoDia('falso', { pasta: amb.pasta }).perguntas.some((p) => /travou 2 vezes/.test(p.texto)))
+})
+
+test('aplicarAuto: travou 1 vez ainda pode ser tentada em outra pasta (a ocupada fica de fora)', async () => {
+  const amb = ambiente()
+  await gravarDia(amb, { tarefas: [tarefaJson(1)], respostas: [], perguntas: [], riscos: [] })
+  amb.fila.push({ id: 'T1', status: '!', projeto: 'Falso', pasta: 'a', descricao: 'Tarefa 1. Motivo (plano): item um. p' })
+  assert.equal(aplicarAuto(amb.pj, amb.deps, amb.opc).postas, 1)
+  assert.equal(amb.fila[1].pasta, 'b')
+})
+
+test('aplicarAuto: gerente pausado não põe nada; pausar um projeto não pausa o outro', async () => {
+  const amb = ambiente()
+  await gravarDia(amb, { tarefas: [tarefaJson(1)], respostas: [{ pergunta: 'Cor?', resposta: 'azul', simples: true, porque: 'fácil' }], perguntas: [], riscos: [] })
+  const lista = [amb.pj, { ...amb.pj, apelido: 'outro', nome: 'Outro' }]
+  assert.equal(definirPausaGerente('falso', true, lista, { pasta: amb.pasta }).ok, true)
+  assert.equal(gerentePausado('falso', { pasta: amb.pasta }), true)
+  assert.equal(gerentePausado('outro', { pasta: amb.pasta }), false)
+  assert.ok(aplicarAuto(amb.pj, amb.deps, amb.opc).pulou)
+  assert.equal(amb.fila.length, 0)
+  assert.equal(readFileSync(join(amb.raiz, 'CONTROLE.md'), 'utf8'), '# C\n\n## Esperando\n- x\n')
+  assert.equal(definirPausaGerente('falso', false, lista, { pasta: amb.pasta }).ok, true)
+  assert.equal(gerentePausado('falso', { pasta: amb.pasta }), false)
+  assert.equal(definirPausaGerente('../x', true, lista, { pasta: amb.pasta }).ok, false)
+  assert.equal(definirPausaGerente('naoexiste', true, lista, { pasta: amb.pasta }).ok, false)
+  assert.equal(aplicarAuto(amb.pj, amb.deps, amb.opc).postas, 1)
+})
+
+test('aplicarAuto: responde pergunta simples no CONTROLE.md uma única vez; sensível não', async () => {
+  const amb = ambiente()
+  const resp = [
+    { pergunta: 'Qual cor do botão?', resposta: 'Azul', simples: true, porque: 'fácil de mudar' },
+    { pergunta: 'Qual senha do servidor?', resposta: 'x', simples: true, porque: 'x' },
+    { pergunta: 'Fulana aprova o texto?', resposta: 'sim', simples: true, porque: 'x' },
+    { pergunta: 'Outra coisa?', resposta: 'depende', simples: false, porque: 'x' },
+  ]
+  await gravarDia(amb, { tarefas: [], respostas: resp, perguntas: [], riscos: [] })
+  const antes = readFileSync(join(amb.raiz, 'CONTROLE.md'), 'utf8')
+  const r = aplicarAuto(amb.pj, amb.deps, { ...amb.opc, pessoas: ['Fulana'] })
+  assert.equal(r.respondidas, 1)
+  const depois = readFileSync(join(amb.raiz, 'CONTROLE.md'), 'utf8')
+  assert.ok(depois.startsWith(antes))
+  assert.match(depois, /## Já decidido\n- \d{4}-\d{2}-\d{2} \(decidido pelo gerente\): Qual cor do botão\? → Azul\. Motivo: fácil de mudar\n$/)
+  assert.equal(aplicarAuto(amb.pj, amb.deps, { ...amb.opc, pessoas: ['Fulana'] }).respondidas, 0)
+  assert.equal(readFileSync(join(amb.raiz, 'CONTROLE.md'), 'utf8'), depois)
+  assert.ok(existsSync(join(amb.pasta, 'respondidas.json')))
+  assert.equal(existsSync(join(amb.raiz, 'local', 'PERGUNTAS.md')), false)
+  assert.equal(lerDecisoes({ pasta: amb.pasta }).filter((d) => d.decisao === 'respondeu').length, 1)
+})
+
+test('comAuto só mexe em projeto com gerenteAuto e mostra estado, números e decisões', async () => {
+  const amb = ambiente()
+  await gravarDia(amb, { tarefas: [tarefaJson(1)], respostas: [], perguntas: [], riscos: [] })
+  aplicarAuto(amb.pj, amb.deps, amb.opc)
+  const html = '<section id="gerente"><h2>Trabalho do dia (gerente)</h2><p class="acao">Piloto: o gerente só propõe. Nada disto entrou na fila.</p></section>'
+  assert.equal(comAuto({ ...amb.pj, gerenteAuto: false }, html, amb.opc), html)
+  const novo = comAuto(amb.pj, html, amb.opc)
+  assert.match(novo, /Pausar gerente/)
+  assert.match(novo, /1 de 10 tarefas postas sozinho/)
+  assert.match(novo, /pôs na fila/)
+  assert.doesNotMatch(novo, /Piloto/)
+})
+
+/* ---- servidor do painel: POST /acao/gerente ---- */
+function pedir(porta, { origem, corpo }) {
+  return new Promise((ok, falha) => {
+    const req = http.request({ host: '127.0.0.1', port: porta, path: '/acao/gerente', method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...(origem ? { origin: origem } : {}) } },
+      (res) => { res.resume(); res.on('end', () => ok(res.statusCode)) })
+    req.on('error', falha); req.end(corpo)
+  })
+}
+test('POST /acao/gerente: recusa sem Origin, aceita com Origin e só cria/apaga PAUSAR-<apelido>', async () => {
+  const raiz = mkdtempSync(join(tmpdir(), 'ga-srv-'))
+  const pastaPj = join(raiz, 'proj'); mkdirSync(pastaPj)
+  const local = join(raiz, 'local'); mkdirSync(local)
+  writeFileSync(join(local, 'projetos.json'), JSON.stringify({ projetos: [{ nome: 'Falso', apelido: 'falso', pasta: pastaPj, buscarNovidades: false, gerente: true }] }))
+  const dados = join(raiz, 'dados')
+  const porta = 20000 + Math.floor(Math.random() * 20000)
+  const srv = spawn(process.execPath, [fileURLToPath(new URL('./painel-servidor.mjs', import.meta.url))], {
+    env: { ...process.env, PAINEL_PORTA: String(porta), PAINEL_PROJETOS: join(local, 'projetos.json'), PAINEL_GERENTE_DADOS: dados }, stdio: 'ignore' })
+  try {
+    for (let i = 0; i < 50; i++) { try { await pedir(porta, { corpo: '' }); break } catch { await new Promise((r) => setTimeout(r, 100)) } }
+    const corpo = 'apelido=falso&acao=pausar&volta=/p/falso'
+    assert.equal(await pedir(porta, { corpo }), 403)
+    assert.equal(await pedir(porta, { origem: 'http://evil.example', corpo }), 403)
+    assert.equal(existsSync(join(dados, 'PAUSAR-falso')), false)
+    assert.equal(await pedir(porta, { origem: `http://127.0.0.1:${porta}`, corpo: 'apelido=outro&acao=pausar' }), 400)
+    assert.equal(await pedir(porta, { origem: `http://127.0.0.1:${porta}`, corpo }), 303)
+    assert.equal(existsSync(join(dados, 'PAUSAR-falso')), true)
+    assert.equal(await pedir(porta, { origem: `http://127.0.0.1:${porta}`, corpo: 'apelido=falso&acao=ligar' }), 303)
+    assert.equal(existsSync(join(dados, 'PAUSAR-falso')), false)
+  } finally { srv.kill() }
+})

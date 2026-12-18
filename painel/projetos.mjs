@@ -88,6 +88,10 @@ export function lerProjetos() {
       gerente: p.gerente === true,
       // true: o empurrador (ganchos/empurrador.mjs) não deixa a sessão parar enquanto houver item na fila. Padrão: desligado.
       empurrador: p.empurrador === true,
+      // true (e "gerente": true): o gerente também decide sozinho o que é de baixo risco (gerente_auto.mjs). Padrão: desligado.
+      gerenteAuto: p.gerente === true && p.gerenteAuto === true,
+      // Palavras extras que impedem o gerente de decidir sozinho neste projeto.
+      gerenteBloqueia: Array.isArray(p.gerenteBloqueia) ? p.gerenteBloqueia.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()) : [],
     })
   }
   return { lista, recusados }

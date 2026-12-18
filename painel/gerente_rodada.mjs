@@ -63,11 +63,11 @@ PERGUNTAS DAS SESSÕES (local/PERGUNTAS.md):
 ${perguntasTexto.trim() || '(arquivo vazio ou ausente)'}
 
 Responda SÓ com um JSON, sem texto antes ou depois, neste formato:
-{"tarefas":[{"titulo":"","item":"","fase":0,"prioridade":"ALTA|MEDIA|BAIXA","escopo":["pasta/ ou arquivo"],"maxArquivos":5,"porque":"1 linha"}],
+{"tarefas":[{"titulo":"","item":"","fase":0,"prioridade":"ALTA|MEDIA|BAIXA","escopo":["pasta/ ou arquivo"],"maxArquivos":5,"tipo":"teste|documentacao|plano|painel|conserto_pequeno|outro","mexeNoBanco":false,"porque":"1 linha"}],
  "respostas":[{"pergunta":"","resposta":"","simples":true,"porque":"1 linha"}],
  "perguntas":[{"texto":"","mensagem":"mensagem pronta para copiar","sugestao":""}],
  "riscos":["no máximo 3"]}
-Regras: no máximo ${MAX_TAREFAS} tarefas. "simples" só é true se a resposta for segura e fácil de mudar depois;
+Regras: no máximo ${MAX_TAREFAS} tarefas. "tipo" classifica a tarefa; use "outro" na dúvida. "mexeNoBanco" é true se a tarefa toca banco de dados, migração ou esquema. "simples" só é true se a resposta for segura e fácil de mudar depois;
 NUNCA é simples o que envolve dinheiro, servidor ou produção, dados reais de clientes, senhas ou segredos,
 apagar algo sem volta, ou algo que só a pessoa ou a equipe dela sabem. Escreva em português simples, sem jargão.`
 }
@@ -100,7 +100,9 @@ export function conferirResposta(obj, resumo) {
     if (tarefas.length >= MAX_TAREFAS) { descartes.push(`"${titulo}": passou do limite de ${MAX_TAREFAS} tarefas`); continue }
     tarefas.push({ titulo, item: String(t.item).trim(), fase: Number(t.fase) || null,
       prioridade: /^(ALTA|MEDIA|BAIXA)$/.test(t.prioridade) ? t.prioridade : 'MEDIA',
-      escopo, maxArquivos: Math.min(Math.max(Number(t.maxArquivos) || 5, 1), 20), porque: String(t.porque || '').trim() })
+      escopo, maxArquivos: Math.min(Math.max(Number(t.maxArquivos) || 5, 1), 20),
+      tipo: ['teste', 'documentacao', 'plano', 'painel', 'conserto_pequeno'].includes(t.tipo) ? t.tipo : 'outro',
+      mexeNoBanco: t.mexeNoBanco === false ? false : true, porque: String(t.porque || '').trim() })
   }
   const respostas = (Array.isArray(obj?.respostas) ? obj.respostas : []).filter((r) => r?.pergunta && r?.resposta).map((r) => {
     const texto = `${r.pergunta} ${r.resposta}`

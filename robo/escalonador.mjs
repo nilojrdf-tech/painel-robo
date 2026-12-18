@@ -126,6 +126,23 @@ export function pastasDisponiveis() {
   return nomes.filter((n) => /^[\w.-]+$/.test(n) && !n.startsWith(".") && fs.existsSync(path.join(BASE_PASTAS, n, ".git"))).sort();
 }
 
+/* Pastas de trabalho de um projeto do gerente (pasta do projeto em local/projetos.json): as pastas da fila
+   cujo "trabalho" fica dentro da pasta do projeto, no formato "Projeto/pasta". */
+const normalCaminho = (s) => String(s || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+export function nomesDoProjeto(pj) {
+  return Object.entries(CONFIG.projetos || {}).filter(([, p]) => normalCaminho(p.trabalho).startsWith(normalCaminho(pj.pasta) + "/")).map(([n]) => n);
+}
+export function pastasDoProjeto(pj) {
+  const nomes = nomesDoProjeto(pj);
+  return pastasDisponiveis().filter((x) => nomes.includes(x.split("/")[0]));
+}
+/** Caminho completo de uma pasta "Projeto/pasta" da fila (ou null). */
+export function caminhoDaPasta(pasta) {
+  const [nome, resto] = String(pasta).split("/");
+  const p = (CONFIG.projetos || {})[nome];
+  return p && resto ? path.join(p.trabalho, resto) : null;
+}
+
 /** Próximo ID livre (T1, T2...). */
 export function proximoId(tarefas) {
   const n = tarefas.map((t) => Number(/^T(\d+)$/i.exec(t.id)?.[1] || 0));
