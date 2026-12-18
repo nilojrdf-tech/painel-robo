@@ -117,7 +117,7 @@ Para que serve: eu não ficar copiando e colando entre sessões. Uma IA dentro d
 **Saída:** o trabalho do dia aparece no painel todas as manhãs, as coisas simples andam sozinhas e eu só recebo as perguntas que são minhas.
 
 #### Detalhes técnicos
-- Desenho de 17/12/2026 (local/desenhos/ROBO_GERENTE.md), a ser revisto com a nova regra "decide sozinha o que é simples". Ordem: G1 leitor do plano sem IA (entrega 12, feita em 18/12/2026); G2 rodada seca com o resultado no painel; G3 decidir sozinha o simples e pôr na fila; G4 horário e contador de uso.
+- Desenho de 17/12/2026 (local/desenhos/ROBO_GERENTE.md), a ser revisto com a nova regra "decide sozinha o que é simples". Ordem: G1 leitor do plano sem IA (feito em 18/12/2026); G2 rodada de teste com o resultado no painel (feito em 18/12/2026, `node painel/gerente_rodada.mjs`); G3 decidir sozinha o simples e pôr na fila; G4 horário e contador de uso.
 - Opus planeja e Sonnet executa. `claude -p` só com leitura (Read, Grep, Glob) no planejamento; resposta em JSON conferida pelo código.
 
 ### Fase 4 — Logo animado: planejada
