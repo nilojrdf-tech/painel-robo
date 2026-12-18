@@ -179,6 +179,21 @@ export function lerTrabalhoDoDia(apelido, { pasta = PASTA_GERENTE, agora = new D
   try { return JSON.parse(readFileSync(arq, 'utf8')) } catch { return null }
 }
 
+/** Marca uma tarefa proposta hoje: estado "na fila" (com o número na fila) ou "agora não". Só a tela da fila chama. */
+export function marcarProposta(apelido, indice, estado, extra = {}, { pasta = PASTA_GERENTE, agora = new Date() } = {}) {
+  if (!['na fila', 'agora não'].includes(estado)) throw new Error('estado inválido')
+  const r = lerTrabalhoDoDia(apelido, { pasta, agora })
+  const tarefa = r?.tarefas?.[indice]
+  if (!tarefa) throw new Error('proposta não encontrada (o gerente pode ter rodado de novo; atualize a tela)')
+  if (tarefa.estado) throw new Error(`essa proposta já está "${tarefa.estado}"`)
+  Object.assign(tarefa, { ...extra, estado, marcadaEm: agora.toISOString() })
+  writeFileSync(join(pasta, hojeISO(agora), `${apelido}.json`), JSON.stringify(r, null, 2))
+  return tarefa
+}
+
+/** Descrição da tarefa para a fila (sem "|", até 800 caracteres). */
+export const descricaoParaFila = (t) => `${t.titulo}. Motivo (plano): ${t.item}${t.porque ? `. ${t.porque}` : ''}`.replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, 800)
+
 /** Custo de cada dia (mais recente primeiro), para o painel. */
 export function historicoCusto(apelido, { pasta = PASTA_GERENTE, dias = 7 } = {}) {
   if (!existsSync(pasta)) return []

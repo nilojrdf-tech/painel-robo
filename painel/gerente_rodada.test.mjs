@@ -111,3 +111,19 @@ test('custo do dia soma as rodadas e o histórico mostra cada dia', async () => 
   assert.equal(jaRodouAutomaticaHoje('teste', { pasta, agora: new Date('2026-12-17T11:00:00') }), false)
   assert.deepEqual(historicoCusto('teste', { pasta }), [{ dia: '2026-12-18', custoUSD: 0.75, rodadas: 2 }, { dia: '2026-12-17', custoUSD: 0.3, rodadas: 1 }])
 })
+
+import { marcarProposta, descricaoParaFila } from './gerente_rodada.mjs'
+
+test('marcarProposta: na fila ou agora não, uma vez só', async () => {
+  const { raiz, projeto } = projetoFalso()
+  const pasta = join(raiz, 'saida')
+  await rodadaProjeto(projeto, { pasta, executar: async () => ({ ok: true, texto: '{"tarefas":[{"titulo":"A | B","item":"tela de login","escopo":["src/"]},{"titulo":"C","item":"tela de login","escopo":["src/"]}]}' }) })
+  marcarProposta('teste', 0, 'na fila', { filaId: 'T9' }, { pasta })
+  marcarProposta('teste', 1, 'agora não', {}, { pasta })
+  const r = lerTrabalhoDoDia('teste', { pasta })
+  assert.deepEqual(r.tarefas.map((t) => [t.estado, t.filaId]), [['na fila', 'T9'], ['agora não', undefined]])
+  assert.throws(() => marcarProposta('teste', 0, 'agora não', {}, { pasta }), /já está/)
+  assert.throws(() => marcarProposta('teste', 5, 'na fila', {}, { pasta }), /não encontrada/)
+  assert.throws(() => marcarProposta('teste', 1, 'apagar', {}, { pasta }), /estado inválido/)
+  assert.doesNotMatch(descricaoParaFila(r.tarefas[0]), /\|/)
+})
