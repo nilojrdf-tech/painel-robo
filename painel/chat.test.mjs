@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn, spawnSync } from 'node:child_process'
+import { portaLivre } from './porta_livre.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 const raiz = mkdtempSync(join(tmpdir(), 'chat-'))
@@ -130,7 +131,7 @@ test('a cada 20 mensagens novas pede o resumo e guarda', async () => {
 /* ---- servidor, com um Claude falso ---- */
 const falso = join(raiz, 'claude-falso.mjs')
 writeFileSync(falso, `let e='';process.stdin.on('data',d=>e+=d).on('end',()=>{console.log(JSON.stringify({result:JSON.stringify({resposta:'Resposta de teste',resumo:null}),total_cost_usd:0.01,usage:{}}))})\n`)
-const PORTA = 8800 + Math.floor(Math.random() * 150)
+const PORTA = await portaLivre()
 const filho = spawn(process.execPath, [join(aqui, 'painel-servidor.mjs')], { env: { ...process.env, CHAT_DADOS: sub('chat-servidor'), PAINEL_PORTA: String(PORTA), CLAUDE_CMD: `"${process.execPath}" "${falso}"` }, stdio: 'ignore' })
 after(() => { try { filho.kill() } catch { /* ok */ } })
 const base = `http://127.0.0.1:${PORTA}`
@@ -192,4 +193,19 @@ test('chat: Enter envia e Shift+Enter pula linha', async () => {
   assert.match(src, /requestSubmit/)
   assert.match(src, /Enter envia, Shift\+Enter pula linha/)
   void painelChatHtml
+})
+
+test('chat no celular: tela cheia (100dvh), alvos >= 44px, fonte 16px e ajuste pelo visualViewport', async () => {
+  const { CSS_CHAT } = await import('./chat.mjs')
+  const src = (await import('node:fs')).readFileSync(new URL('./chat.mjs', import.meta.url), 'utf8')
+  const m = CSS_CHAT.match(/@media\(max-width:600px\)\{\.chatlat\{[\s\S]*$/)
+  assert.ok(m, 'regra do celular')
+  assert.match(m[0], /height:100dvh/)
+  assert.match(m[0], /env\(safe-area-inset-bottom\)/)
+  assert.match(m[0], /textarea\{font-size:16px/)
+  assert.match(m[0], /min-height:48px/)
+  assert.match(src, /visualViewport/)
+  for (const f of ['gerar_painel.mjs', 'novo.mjs']) {
+    assert.match((await import('node:fs')).readFileSync(new URL('./' + f, import.meta.url), 'utf8'), /interactive-widget=resizes-content/)
+  }
 })

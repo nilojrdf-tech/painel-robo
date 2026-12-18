@@ -220,7 +220,7 @@ ${respostas ? `<p><b>Respostas às perguntas das sessões</b></p><ul>${respostas
 ${perguntas ? `<p><b>Perguntas para você</b></p><ul>${perguntas}</ul>` : ''}
 ${r.riscos.length ? `<p><b>Riscos</b></p><ul>${r.riscos.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
 ${r.descartes.length ? `<details class="tec"><summary>Descartado pelas regras (${r.descartes.length})</summary><ul>${r.descartes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
-<p class="nota">Rodou às ${horaMin(Date.parse(r.quando))} (${r.origem === 'automatica' ? 'automática' : 'manual'}) em ${esc(r.segundos)} s${custo(r)}.</p>${custos}</section>`
+<p class="nota">Rodou às ${horaMin(Date.parse(r.quando))} (${r.origem === 'automatica' ? 'automática' : 'manual'}) em ${esc(r.segundos)} s${custo(r)}.</p>${r.ultimaFalha ? `<p class="nota aviso">A rodada das ${horaMin(Date.parse(r.ultimaFalha.quando))} falhou (${esc(r.ultimaFalha.aviso)}); acima, o trabalho da última rodada que deu certo.</p>` : ''}${custos}</section>`
 }
 
 /* FASES e DECISOES da página bonita do projeto ("painelBonito", lida da branch principal), lidas
@@ -1072,7 +1072,7 @@ function html(d, v, geradoEm, opc = {}) {
   const est = estadoRobo()
   const linhaEstado = `<div class="linha-estado" title="Os dados do git e do GitHub ficam guardados em memória e são renovados por trás depois de ${PAGINA_MS / 1000} s; “Atualizar” lê tudo agora."><span>Atualizado às ${horaMin(geradoEm)} · git e GitHub lidos ${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? haCurto(d.lidoEm) : 'agora'} · <span id="recarga">atualiza a cada 30 s</span></span><a class="btn" href="${opc.servidor ? '?atualizar=1' : ''}" title="Lê tudo de novo, sem usar o que estava guardado">Atualizar</a></div>`
   return `<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">${ICONE_ABA}
 <title>${esc(tituloAba(est))}</title>
 <meta name="gerado-por" content="painel/gerar_painel.mjs — não edite: este arquivo é refeito a cada abertura">
 <style>${CSS}</style>
@@ -1221,7 +1221,7 @@ export async function paginaRobo({ projetos = [], origem = '', nonce = '' } = {}
       : `<p class="nota">A tela de controle da fila de tarefas fica no app dela: <a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>. Para ela aparecer aqui dentro, acrescente <code>${esc(origem)}</code> em <code>painelOrigens</code> no <code>${esc(r.config)}</code> e reinicie o app do robô.</p>`
   const geral = `<section id="agora"><h2>Agora</h2>${blocoRoboAgora(r) || '<p class="vazio">Sem estado da fila de tarefas.</p>'}</section>`
   return { porta, html: `<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">${ICONE_ABA}
 <title>${esc(tituloAba(est))}</title><style>${CSS}${CSS_GASTO}
 iframe{display:block;width:100%;height:80vh;border:1px solid var(--bd);border-radius:12px;background:var(--card)}</style>
 <script${nonce ? ` nonce="${esc(nonce)}"` : ''}>${SCRIPT_TEMA}</script>
@@ -1314,7 +1314,7 @@ ${r.branch ? `<div class="lin mut">Pasta principal na branch <code>${esc(r.branc
   const resumoRobo = robo.ausente ? '' : `<section id="agora"><h2>Fila de tarefas</h2>${blocoRoboAgora(robo)}
 <p class="nota">${robo.erro ? '' : `Fila: ${robo.avaliadas.length} tarefas · ${robo.avaliadas.filter((t) => t.situacao === 'espera_voce').length} esperando você · ${robo.avaliadas.filter((t) => t.situacao === 'travada').length} travadas.`} Detalhes na aba <a href="/robo">Robô</a>.</p></section>`
   return `<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">${ICONE_ABA}
 <title>${esc(tituloAba(est))}</title>
 <style>${CSS}
 .cartoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-bottom:14px}

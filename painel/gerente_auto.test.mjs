@@ -12,6 +12,7 @@ import {
   resumoDoPiloto, blocoPiloto,
   achaSensivel } from './gerente_auto.mjs'
 import { rodadaProjeto, lerTrabalhoDoDia } from './gerente_rodada.mjs'
+import { portaLivre } from './porta_livre.mjs'
 
 const base = { titulo: 'Escrever testes da tela', item: 'testes da tela', porque: 'cobrir a tela', escopo: ['painel/'], maxArquivos: 3, tipo: 'teste', mexeNoBanco: false, prioridade: 'MEDIA', mudar: 'trocar o texto do botão na tela', teste: 'npm test' }
 const com = (o) => ({ ...base, ...o })
@@ -278,7 +279,7 @@ test('POST /acao/gerente: recusa sem Origin, aceita com Origin e só cria/apaga 
   const local = join(raiz, 'local'); mkdirSync(local)
   writeFileSync(join(local, 'projetos.json'), JSON.stringify({ projetos: [{ nome: 'Falso', apelido: 'falso', pasta: pastaPj, buscarNovidades: false, gerente: true }] }))
   const dados = join(raiz, 'dados')
-  const porta = 20000 + Math.floor(Math.random() * 20000)
+  const porta = await portaLivre()
   const srv = spawn(process.execPath, [fileURLToPath(new URL('./painel-servidor.mjs', import.meta.url))], {
     env: { ...process.env, PAINEL_PORTA: String(porta), PAINEL_PROJETOS: join(local, 'projetos.json'), PAINEL_GERENTE_DADOS: dados }, stdio: 'ignore' })
   try {

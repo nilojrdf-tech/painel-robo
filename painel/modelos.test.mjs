@@ -92,7 +92,7 @@ test('gerente: a 1ª rodada do dia usa o forte e as extras o padrão, com limite
   const r2 = await rodadaProjeto(projeto, { executar, pasta, agora })
   assert.equal(vistos[0].modelo, 'opus'); assert.equal(vistos[0].tarefa, 'gerente_planejamento')
   assert.equal(vistos[1].modelo, 'sonnet'); assert.equal(vistos[1].tarefa, 'gerente_repeticao')
-  assert.equal(vistos[0].turnos, 10); assert.equal(vistos[0].minutos, 5)
+  assert.equal(vistos[0].turnos, 16); assert.equal(vistos[0].minutos, 6)
   assert.equal(r1.nivel, 'forte'); assert.equal(r2.nivel, 'padrao'); assert.equal(r2.esforco, 'medium')
 })
 

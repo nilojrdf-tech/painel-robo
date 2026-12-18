@@ -444,6 +444,14 @@ export const CSS_CHAT = `
 .chatlat button{font:inherit;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid #2f6f2f;background:#2f6f2f;color:#fff;cursor:pointer}
 .chatlat button.sec,.chatlat button.copiar{background:transparent;color:inherit;border-color:currentColor}
 .chatlat.ocupado form.enviar button{opacity:.5}
+@media(max-width:600px){.chatlat{top:0;left:0;right:0;bottom:auto;width:100%;max-width:100vw;height:100vh;height:100dvh;border-left:0;box-shadow:none;overscroll-behavior:contain}
+.chatlat header{padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));min-height:56px;flex:none}.chatlat header b{font-size:20px}
+#chat.chatlat>header>a{min-width:48px;min-height:48px;box-sizing:border-box;padding:0 16px;font-size:16px;font-weight:600;border:1px solid currentColor}
+.chatlat .chatcusto,.chatlat .chatordens,.chatlat .pensando{flex:none}
+.chatlat .chathist{min-height:0;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.chatlat form.enviar{flex:none;padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));background:inherit}
+#chat.chatlat textarea{font-size:16px;min-height:48px;max-height:30vh;resize:none}
+#chat.chatlat button{min-height:48px;min-width:48px;font-size:16px;padding:8px 18px}}
 .chatn{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;margin-left:6px;border-radius:99px;background:#EF9F27;color:#2b1a00;font-size:12px;font-weight:700;text-align:center;vertical-align:middle}`
 
 const ROTULO_CARTAO = { confirmado: 'Confirmado por você.', cancelado: 'Cancelado por você.', vencido: 'Vencido (passou de 24 horas).' }
@@ -484,7 +492,10 @@ try{var s=sessionStorage.getItem(ch);if(s&&t&&!t.value)t.value=s;if(t)t.addEvent
 t.addEventListener('keydown',function(ev){if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&!ev.ctrlKey&&!ev.altKey){ev.preventDefault();if(t.value.trim()&&t.form){if(t.form.requestSubmit)t.form.requestSubmit();else t.form.submit()}}});var f=p.querySelector('form.enviar');if(f)f.addEventListener('submit',function(){sessionStorage.removeItem(ch)})}catch(e){}
 desc();var tic=0;function abriu(){if(location.hash==='#chat')busca()}
 window.addEventListener('hashchange',abriu);abriu();
-setInterval(function(){tic++;if(location.hash==='#chat'&&(p.classList.contains('ocupado')||tic%5===0))busca()},3000)})();`
+setInterval(function(){tic++;if(location.hash==='#chat'&&(p.classList.contains('ocupado')||tic%5===0))busca()},3000)
+var vv=window.visualViewport,mq=window.matchMedia&&window.matchMedia('(max-width:600px)');function ajusta(){if(!vv||!mq||!mq.matches||location.hash!=='#chat'){p.style.removeProperty('height');p.style.removeProperty('transform');return}p.style.setProperty('height',vv.height+'px');p.style.setProperty('transform','translateY('+vv.offsetTop+'px)');h.scrollTop=h.scrollHeight}
+if(vv){vv.addEventListener('resize',ajusta);vv.addEventListener('scroll',ajusta);window.addEventListener('hashchange',ajusta);t.addEventListener('focus',function(){setTimeout(ajusta,300)});ajusta()}
+})();`
 
 /** Botão da barra (abre o painel lateral por âncora #chat, sem script). */
 export const botaoChatHtml = ({ conversa = 'geral', pasta } = {}) => {

@@ -133,6 +133,8 @@ Quando uma sessão do Claude Code tenta parar, o empurrador olha a fila do proje
 
 Na barra de cima de todas as páginas do painel há o botão **Chat_IA**. Ele abre um painel à direita (sem sair da página). Na visão geral a conversa é sobre todos os projetos; na página de um projeto, sobre aquele projeto.
 
+**No celular (largura até 600 px):** o Chat_IA abre em tela cheia, com cabeçalho e botão **Fechar** grandes, lista de mensagens rolando e a caixa de texto fixa embaixo (sempre visível, mesmo com o teclado aberto: o painel acompanha a altura visível da tela). Botões com pelo menos 48 px e texto do campo em 16 px (o iPhone não dá zoom). No computador continua igual.
+
 **Conversa:** ele lê o plano, o `CONTROLE.md`, as perguntas, a fila, o trabalho do dia do gerente e (se der) os PRs de hoje, e responde em português simples.
 
 **Ordens (etapa 2):** se você der uma ordem ("vou ficar 2 horas fora, toque o projeto"), ele primeiro responde com um resumo de 2 linhas do que vai fazer e depois age, avisando o resultado de cada coisa. Ele só usa as peças que já existem.

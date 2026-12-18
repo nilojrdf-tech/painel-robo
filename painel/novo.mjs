@@ -119,7 +119,7 @@ function cabecalho({ lista, atual, aba, est, direita = '', volta }) {
 function moldura({ titulo, nonce, corpo, barra }) {
   const n = nonce ? ` nonce="${esc(nonce)}"` : ''
   return `<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}${PWA_HEAD}
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">${ICONE_ABA}${PWA_HEAD}
 <title>${esc(titulo)}</title>
 <meta name="painel-versao" content="${VERSAO.id}"><link rel="stylesheet" href="${CSS_NOVO}">
 <style>${CSS_ESTADO}</style>
@@ -393,7 +393,7 @@ export function planoDoDiaHtml(projeto, { volta, porta } = {}) {
   let corpo
   if (!r) corpo = '<p class="nota">O gerente ainda não rodou hoje.</p>'
   else if (!r.ok) corpo = `<p class="nota aviso">Sem trabalho do dia: ${esc(r.aviso)}</p>`
-  else corpo = `<p class="nota" style="margin:0 0 8px">Só proposta: nada entra na fila sem o seu OK (ou sem as regras de pôr sozinho).</p>
+  else corpo = `${r.ultimaFalha ? `<p class="nota aviso">A rodada das ${horaMin(Date.parse(r.ultimaFalha.quando))} falhou (${esc(r.ultimaFalha.aviso)}); abaixo, o trabalho da última rodada que deu certo.</p>` : ''}<p class="nota" style="margin:0 0 8px">Só proposta: nada entra na fila sem o seu OK (ou sem as regras de pôr sozinho).</p>
 ${(r.perguntas || []).map((x) => `<div class="lin"><span class="selo am">pergunta</span><span class="tx">${esc(x.texto)}${x.sugestao ? `<span class="sub">Sugestão: ${esc(x.sugestao)}</span>` : ''}</span></div>`).join('')}
 ${(r.tarefas || []).map((x) => `<div class="lin"><span class="selo ink">${esc(x.prioridade)}</span><span class="tx"><b>${esc(x.titulo)}</b>${x.fase ? ` <span class="quando">· Fase ${esc(x.fase)}</span>` : ''}<span class="sub">Por quê: ${esc(x.porque || x.item)}</span><span class="sub tec">onde: ${esc((x.escopo || []).join(', '))} · até ${esc(x.maxArquivos)} arquivos${x.dependeDe ? ` · depende de ${esc(x.dependeDe)}` : ''}</span></span>${estadoSelo(x)}${botoes(x)}</div>`).join('') || '<p class="vazio">Nenhuma tarefa proposta hoje.</p>'}`
   const dec = decisoes.length ? `<details class="rec" open><summary>Decisões de hoje · ${decisoes.length}</summary><ul class="lista-simples">${decisoes.map((d) => `<li><span class="quando">${horaMin(Date.parse(d.quando))}</span> <b>${esc(d.decisao)}</b>: ${esc(d.item)} <span class="mut">— ${esc(d.motivo)}</span></li>`).join('')}</ul></details>` : ''
