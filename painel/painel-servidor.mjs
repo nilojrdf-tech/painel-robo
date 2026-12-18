@@ -45,6 +45,7 @@ import { VERSAO } from './versao.mjs'
 import { manifesto, SERVICE_WORKER, arquivoIcone, avisosDesde } from './app.mjs'
 import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo, paginaNovoAtividade, paginaNovoGraficos } from './novo.mjs'
 import { postDoPainel } from './origem_post.mjs'
+import { validarPedido, gravarLayout, apagarLayout, LIMITES as LIM_LAYOUT } from './cartoes.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 // Porta: PAINEL_PORTA; senão "painel.porta" do projetos.json; senão 8766.
@@ -86,6 +87,18 @@ http.createServer(async (req, res) => {
     catch (e) { r = { ok: false, texto: e.message } }
     guardarMensagem(r)
     res.writeHead(303, { ...BASE, location: volta }); return res.end()
+  }
+  // Cartões móveis da tela nova: grava só a ordem e o tamanho dos cartões de UMA página em local/painel/layouts.json
+  // (ou apaga, no "Voltar ao padrão"). Corpo JSON pequeno e validado (só ids conhecidos, números limitados).
+  if (req.method === 'POST' && rota === '/acao/layout') {
+    if (!postDoPainel(req.headers, PORTA)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    let corpo = ''
+    for await (const c of req) { corpo += c; if (corpo.length > LIM_LAYOUT.maxCorpo) return texto(res, 413, 'pedido grande demais') }
+    const v = validarPedido(corpo, lerProjetos().lista.map((x) => x.apelido))
+    if (!v.ok) return texto(res, 400, v.motivo)
+    const r = v.apagar ? apagarLayout(v.pagina) : gravarLayout(v.pagina, v.layout)
+    if (!r.ok) return texto(res, 400, r.motivo)
+    res.writeHead(200, { ...BASE, 'content-type': 'application/json; charset=utf-8' }); return res.end('{"ok":true}')
   }
   // Segunda exceção, também só sobre o próprio PainelRobô: pausar/ligar o gerente DE UM PROJETO (cria ou apaga
   // local/gerente/PAUSAR-<apelido>). Mesma checagem de Origin da ação dos ganchos.

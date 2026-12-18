@@ -199,6 +199,16 @@ Mostra os mesmos dados da tela atual, só leitura. Vale também no celular (a ja
 
 **Quanto está "esperando":** os números são sempre o mesmo par, "4 suas, 8 no total". "Suas" = o que só você decide (itens "Esperando" dos CONTROLE.md, perguntas do gerente, cartões do chat e aprovações das sessões). "No total" soma as tarefas da fila esperando revisão ou travadas. A tela abre no modo simples; os detalhes técnicos (repositório, branch, CI e como cada percentual foi contado) ficam no botão "Detalhes técnicos".
 
+## Arrumar os cartões
+
+Na tela nova (visão geral, cada projeto e a fila do robô) os cartões são seus:
+
+- **Mover:** segure no título do cartão e arraste; os outros abrem espaço na hora. Um clique simples continua abrindo e fechando as seções. Pelo teclado: Tab até o título do cartão, Enter pega, setas movem (esquerda e direita trocam de coluna), Enter solta, Esc cancela.
+- **Tamanho:** alça no canto de baixo à direita (altura e largura de 1 ou 2 colunas). O que não cabe rola dentro do cartão.
+- **Minimizar:** botão no canto de cima do cartão; fica só o título.
+- **Lembrar:** a arrumação é guardada por página em `local/painel/layouts.json` (fora do git) e vale em qualquer janela, no navegador ou no app. "Voltar ao padrão" (no fim da página) apaga a arrumação daquela página.
+- **Celular:** uma coluna só; dá para arrastar pelo título e minimizar, mas não mudar o tamanho.
+
 ## Tela principal e tela antiga
 
 Desde 18/12/2026 a tela nova é a principal: http://127.0.0.1:8766/ abre a visão geral nova. A tela antiga continua guardada em http://127.0.0.1:8766/antigo (e /antigo/p/<projeto>). Para voltar a ter a antiga como principal, crie o arquivo vazio `local\painel\TELA-ANTIGA` e recarregue; apague-o para voltar à nova.

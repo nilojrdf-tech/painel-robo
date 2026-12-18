@@ -184,6 +184,7 @@ Para que serve: deixar o painel mais bonito e rápido, no mesmo padrão visual d
 5. Telas que faltavam do desenho: Atividade, Plano do dia e a fila completa (com lições), também no celular de 390 px. **Feito.**
 6. Auditoria do front corrigida (menu de projetos por cima de tudo, Gráficos e fases novos, app instalável, uma regra só para "esperando", modo simples, celular e acessibilidade). **Feito.**
 7. Trocar a tela atual pela nova: o dono disse "pode trocar" em 18/12/2026. A tela nova é a principal; a antiga fica guardada em /antigo (e /antigo/p/<projeto>) e volta a ser a principal se existir o arquivo local/painel/TELA-ANTIGA. **Feito.**
+8. Cartões móveis e regulaveis (18/12/2026): segurar no título e arrastar (os outros deslizam na hora), alça no canto para altura e largura (1 ou 2 colunas), minimizar, "Voltar ao padrão"; o layout fica salvo por página em `local/painel/layouts.json` e vale em qualquer janela. No celular: uma coluna, arrasta e minimiza (sem mudar tamanho). **Feito.**
 
 **Saída:** a tela nova mostra tudo o que o painel de hoje mostra, com o logo e o chat, e abre em menos de 2 segundos.
 
