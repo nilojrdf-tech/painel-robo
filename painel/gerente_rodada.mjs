@@ -63,11 +63,11 @@ PERGUNTAS DAS SESSÕES (local/PERGUNTAS.md):
 ${perguntasTexto.trim() || '(arquivo vazio ou ausente)'}
 
 Responda SÓ com um JSON, sem texto antes ou depois, neste formato:
-{"tarefas":[{"titulo":"","item":"","fase":0,"prioridade":"ALTA|MEDIA|BAIXA","escopo":["pasta/ ou arquivo"],"maxArquivos":5,"tipo":"teste|documentacao|plano|painel|conserto_pequeno|outro","mexeNoBanco":false,"porque":"1 linha"}],
+{"tarefas":[{"titulo":"","item":"","fase":0,"prioridade":"ALTA|MEDIA|BAIXA","escopo":["pasta/ ou arquivo"],"maxArquivos":5,"tipo":"teste|documentacao|plano|painel|conserto_pequeno|outro","mexeNoBanco":false,"mudar":"o que mudar, concreto (1 a 3 frases)","teste":"como testar (comando ou passo a passo)","porque":"1 linha"}],
  "respostas":[{"pergunta":"","resposta":"","simples":true,"porque":"1 linha"}],
  "perguntas":[{"texto":"","mensagem":"mensagem pronta para copiar","sugestao":""}],
  "riscos":["no máximo 3"]}
-Regras: no máximo ${MAX_TAREFAS} tarefas. "tipo" classifica a tarefa; use "outro" na dúvida. "mexeNoBanco" é true se a tarefa toca banco de dados, migração ou esquema. "simples" só é true se a resposta for segura e fácil de mudar depois;
+Regras: no máximo ${MAX_TAREFAS} tarefas. TODA tarefa diz "mudar" (o que mudar, de forma concreta: quem fizer não pode precisar adivinhar), "escopo" (em quais arquivos ou pastas) e "teste" (como conferir que ficou certo); sem isso ela é descartada. "tipo" classifica a tarefa; use "outro" na dúvida. "mexeNoBanco" é true se a tarefa toca banco de dados, migração ou esquema. "simples" só é true se a resposta for segura e fácil de mudar depois;
 NUNCA é simples o que envolve dinheiro, servidor ou produção, dados reais de clientes, senhas ou segredos,
 apagar algo sem volta, ou algo que só a pessoa ou a equipe dela sabem. Escreva em português simples, sem jargão.`
 }
@@ -100,12 +100,16 @@ export function conferirResposta(obj, resumo) {
     if (emAndamento.some((a) => a.includes(norm(titulo)))) { descartes.push(`"${titulo}": já está em andamento`); continue }
     const escopo = (Array.isArray(t.escopo) ? t.escopo : [t.escopo]).filter(Boolean)
     if (!escopo.length || !escopo.every(escopoValido)) { descartes.push(`"${titulo}": escopo inválido`); continue }
+    // Toda tarefa diz o que mudar, em quais arquivos (escopo) e como testar; sem isso quem pega a tarefa trava.
+    const mudar = String(t.mudar || '').trim(), teste = String(t.teste || '').trim()
+    if (mudar.length < 15) { descartes.push(`"${titulo}": não diz o que mudar`); continue }
+    if (teste.length < 8) { descartes.push(`"${titulo}": não diz como testar`); continue }
     if (tarefas.length >= MAX_TAREFAS) { descartes.push(`"${titulo}": passou do limite de ${MAX_TAREFAS} tarefas`); continue }
     tarefas.push({ titulo, item: String(t.item).trim(), fase: doPlano.fase ?? (Number(t.fase) || null),
       prioridade: /^(ALTA|MEDIA|BAIXA)$/.test(t.prioridade) ? t.prioridade : 'MEDIA',
       escopo, maxArquivos: Math.min(Math.max(Number(t.maxArquivos) || 5, 1), 20),
       tipo: ['teste', 'documentacao', 'plano', 'painel', 'conserto_pequeno'].includes(t.tipo) ? t.tipo : 'outro',
-      mexeNoBanco: t.mexeNoBanco === false ? false : true, porque: String(t.porque || '').trim() })
+      mexeNoBanco: t.mexeNoBanco === false ? false : true, porque: String(t.porque || '').trim(), mudar, teste })
   }
   const respostas = (Array.isArray(obj?.respostas) ? obj.respostas : []).filter((r) => r?.pergunta && r?.resposta).map((r) => {
     const texto = `${r.pergunta} ${r.resposta}`
@@ -206,7 +210,7 @@ export function marcarProposta(apelido, indice, estado, extra = {}, { pasta = PA
 }
 
 /** Descrição da tarefa para a fila (sem "|", até 800 caracteres). */
-export const descricaoParaFila = (t) => `${t.titulo}. Motivo (plano): ${t.item}${t.porque ? `. ${t.porque}` : ''}`.replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, 800)
+export const descricaoParaFila = (t) => `${t.titulo}.${t.mudar ? ` O que mudar: ${t.mudar}.` : ''}${t.escopo?.length ? ` Arquivos: ${[].concat(t.escopo).join(', ')}.` : ''}${t.teste ? ` Como testar: ${t.teste}.` : ''} Motivo (plano): ${t.item}${t.porque ? `. ${t.porque}` : ''}`.replace(/\.\./g, '.').replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, 800)
 
 /** Custo de cada dia (mais recente primeiro), para o painel. */
 export function historicoCusto(apelido, { pasta = PASTA_GERENTE, dias = 7 } = {}) {

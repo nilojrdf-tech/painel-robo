@@ -13,7 +13,7 @@ import {
 } from './gerente_auto.mjs'
 import { rodadaProjeto, lerTrabalhoDoDia } from './gerente_rodada.mjs'
 
-const base = { titulo: 'Escrever testes da tela', item: 'testes da tela', porque: 'cobrir a tela', escopo: ['painel/'], maxArquivos: 3, tipo: 'teste', mexeNoBanco: false, prioridade: 'MEDIA' }
+const base = { titulo: 'Escrever testes da tela', item: 'testes da tela', porque: 'cobrir a tela', escopo: ['painel/'], maxArquivos: 3, tipo: 'teste', mexeNoBanco: false, prioridade: 'MEDIA', mudar: 'trocar o texto do botão na tela', teste: 'npm test' }
 const com = (o) => ({ ...base, ...o })
 
 test('podeSozinho: caso permitido e tipos aceitos', () => {
@@ -143,7 +143,7 @@ async function gravarDia(amb, obj) {
   const e = async () => ({ ok: true, texto: JSON.stringify(obj), custoUSD: 0.1 })
   await rodadaProjeto(amb.pj, { executar: e, pasta: amb.pasta })
 }
-const tarefaJson = (i, o = {}) => ({ titulo: `Tarefa ${i}`, item: 'item um', fase: 1, prioridade: 'MEDIA', escopo: ['painel/'], maxArquivos: 2, tipo: 'teste', mexeNoBanco: false, porque: 'p', ...o })
+const tarefaJson = (i, o = {}) => ({ titulo: `Tarefa ${i}`, item: 'item um', fase: 1, prioridade: 'MEDIA', escopo: ['painel/'], maxArquivos: 2, tipo: 'teste', mexeNoBanco: false, porque: 'p', mudar: 'trocar o texto do botão na tela', teste: 'npm test', ...o })
 
 test('aplicarAuto: põe na fila em pasta livre e marca sozinho; respeita pastas ocupadas', async () => {
   const amb = ambiente()

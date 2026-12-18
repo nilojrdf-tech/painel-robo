@@ -71,7 +71,7 @@ export function podeSozinho(t, projeto = {}, { pessoas = [] } = {}) {
   const escopo = (Array.isArray(t.escopo) ? t.escopo : [t.escopo]).filter(Boolean).map(String)
   if (!escopo.length) return { ok: false, motivo: 'sem escopo' }
   for (const e of escopo) if (ESCOPO_BANCO.test(semAcento(e))) return { ok: false, motivo: `o escopo (“${e}”) aponta para banco ou migração` }
-  const texto = [t.titulo, t.item, t.porque, ...escopo].join(' \n ')
+  const texto = [t.titulo, t.item, t.porque, t.mudar, t.teste, ...escopo].join(' \n ')
   const bloqueia = Array.isArray(projeto.gerenteBloqueia) ? projeto.gerenteBloqueia.map(String) : []
   const s = achaSensivel(texto, { pessoas, bloqueia })
   if (s) return { ok: false, motivo: `assunto sensível: ${s}` }

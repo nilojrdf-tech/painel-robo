@@ -124,20 +124,33 @@ test('primeira passada: evento velho (mais de 12 h) e estado atual da fila não 
   assert.equal(varrer({ agora: mais(1), deps: d }).enviados, 0, 'o velho marcado como visto não volta')
 })
 
-test('limite de 10 avisos por projeto por hora; o resto vira uma linha "e mais N coisas"', () => {
+test('vários avisos juntos viram UMA mensagem com a lista curta (nada de "e mais N coisas")', () => {
   const b = nova(); let fila = []
   const d = deps(b, { fila: () => fila })
   varrer({ agora: T0, deps: d })
   fila = Array.from({ length: 14 }, (_, i) => ({ id: `T${i}`, status: 'concluída', descricao: 'x', motivo: '' }))
   const r = varrer({ agora: mais(1), deps: d })
-  assert.equal(r.enviados, 10); assert.equal(r.extras, 4)
+  assert.equal(r.enviados, 14); assert.equal(r.mensagens, 1); assert.equal(r.extras, 0)
   const t = textos(b)
-  assert.equal(t.length, 11)
-  assert.match(t[10], /^e mais 4 coisas — veja no painel/)
-  assert.equal(varrer({ agora: mais(2), deps: d }).extras, 0, 'as sobras também ficam como vistas')
-  fila = [...fila, { id: 'T99', status: 'concluída', descricao: 'y', motivo: '' }]
-  assert.equal(varrer({ agora: mais(3), deps: d }).enviados, 0, 'ainda dentro da mesma hora: só a linha de sobra')
-  assert.equal(varrer({ agora: mais(90), deps: deps(b, { fila: () => [...fila, { id: 'T100', status: 'concluída', descricao: 'z', motivo: '' }] }) }).enviados, 1, 'passada a hora, volta a avisar')
+  assert.equal(t.length, 1)
+  assert.match(t[0], /^14 avisos:\n• /)
+  assert.equal(t[0].split('\n').length, 15)
+  assert.ok(!t.some((x) => /e mais/.test(x)))
+  assert.equal(varrer({ agora: mais(2), deps: d }).enviados, 0, 'já vistos não voltam')
+})
+
+test('limite de 10 mensagens por projeto por hora: depois disso os avisos esperam e saem juntos', () => {
+  const b = nova(); let fila = []
+  const d = deps(b, { fila: () => fila })
+  varrer({ agora: T0, deps: d })
+  for (let i = 0; i < 10; i++) { fila = [...fila, { id: `A${i}`, status: 'concluída', descricao: 'x', motivo: '' }]; assert.equal(varrer({ agora: mais(1 + i), deps: d }).mensagens, 1) }
+  fila = [...fila, { id: 'B1', status: 'concluída', descricao: 'y', motivo: '' }, { id: 'B2', status: 'concluída', descricao: 'z', motivo: '' }]
+  const r = varrer({ agora: mais(20), deps: d })
+  assert.equal(r.mensagens, 0); assert.equal(r.extras, 2)
+  assert.equal(textos(b).length, 10)
+  const r2 = varrer({ agora: mais(90), deps: d })
+  assert.equal(r2.mensagens, 1); assert.equal(r2.enviados, 2, 'os que esperaram saem juntos, passada a hora')
+  assert.match(textos(b).at(-1), /^2 avisos:/)
 })
 
 test('interruptor AVISOS-DESLIGADOS desliga tudo', () => {

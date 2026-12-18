@@ -141,6 +141,7 @@ Na barra de cima de todas as páginas do painel há o botão **Chat_IA**. Ele ab
 - Nunca avisa duas vezes a mesma coisa (`local/chat/avisados.json`). Ao ligar pela primeira vez, o que já era velho (mais de 12 horas) ou já estava lá não vira aviso.
 - No máximo 10 avisos por projeto por hora; o resto vira uma linha "e mais N coisas — veja no painel".
 - No botão **Chat_IA** aparece uma bolinha âmbar com o número de mensagens do robô que você ainda não leu. Ela some quando você abre o chat (a última leitura fica em `local/chat/lidos.json`). Na visão geral o número soma todos os projetos.
+- Na caixa de mensagem, **Enter** envia e **Shift+Enter** pula linha.
 - **Para desligar os avisos:** crie o arquivo `local/chat/AVISOS-DESLIGADOS` (pode ficar vazio). Apague o arquivo para ligar de novo.
 
 O que ele faz **sozinho**:
