@@ -976,7 +976,7 @@ function html(d, v, geradoEm, opc = {}) {
   const linhaEstado = `<div class="linha-estado" title="Os dados do git e do GitHub ficam guardados em memória e são renovados por trás depois de ${PAGINA_MS / 1000} s; “Atualizar” lê tudo agora."><span>Atualizado às ${horaMin(geradoEm)} · git e GitHub lidos ${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? haCurto(d.lidoEm) : 'agora'} · <span id="recarga">atualiza a cada 30 s</span></span><a class="btn" href="${opc.servidor ? '?atualizar=1' : ''}" title="Lê tudo de novo, sem usar o que estava guardado">Atualizar</a></div>`
   return `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
-<title>${esc(Pj.nome)} — o que fazer agora</title>
+<title>${esc(Pj.nome)}</title>
 <meta name="gerado-por" content="painel/gerar_painel.mjs — não edite: este arquivo é refeito a cada abertura">
 <style>${CSS}</style>
 <script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT_MODO_CEDO}</script>
@@ -1168,15 +1168,14 @@ ${r.branch ? `<div class="lin mut">Pasta principal na branch <code>${esc(r.branc
 <p class="nota">${robo.erro ? '' : `Fila: ${robo.avaliadas.length} tarefas · ${robo.avaliadas.filter((t) => t.situacao === 'espera_voce').length} esperando você · ${robo.avaliadas.filter((t) => t.situacao === 'travada').length} travadas.`} Detalhes na aba <a href="/robo">Robô</a>.</p></section>`
   return `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
-<title>PainelRobô — visão geral</title>
+<title>Visão geral</title>
 <style>${CSS}
 .cartoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-bottom:14px}
 .cartao{display:block;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;color:var(--tx);text-decoration:none}.cartao:hover{border-color:var(--ac)}
 .cartao .cab{display:flex;gap:12px;align-items:center;margin-bottom:8px}.cartao .cab b{font-size:16px;color:var(--marca)}.cartao .cab small{display:block;color:var(--mut);font-size:11px;overflow-wrap:anywhere}
 .cartao .lin{margin:4px 0}</style>
 <noscript><meta http-equiv="refresh" content="60"></noscript></head><body>
-${barraTopo(lista, null, 'geral', robo)}
-<header><h1>PainelRobô — visão geral</h1><div class="atual">Atualizado em <b>${dataHora(t0)}</b></div><span id="recarga">atualiza a cada 30 s</span><a class="btn" href="">Atualizar</a></header>
+${barraTopo(lista, null, 'geral', robo, `<div class="linha-estado"><span>Atualizado às ${horaMin(t0)} · <span id="recarga">atualiza a cada 30 s</span></span><a class="btn" href="">Atualizar</a></div>`)}
 ${erro ? `<div class="aviso-topo">${esc(erro)}</div>` : ''}${rec}
 ${secoesAtividadeGeral(atividade)}
 <div class="cartoes">${resumos.map(cartao).join('')}</div>
