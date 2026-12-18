@@ -340,13 +340,14 @@ test('escolherPastaLivre: nunca usa mesa de sessão ou ajudante (só pastas "ger
 })
 
 test('"banco" só trava quando é dinheiro; banco de dados não é assunto sensível de dinheiro', () => {
-  const livres = ['Conferir a Fase 3 (travas): o banco também isola', 'ajustar o banco de dados de teste', 'teste do banco de dados', 'RLS: o banco também isola as empresas']
-  for (const f of livres) { const s = achaSensivel(f); assert.ok(!s || !/dinheiro|banco/.test(s) || /empresas/.test(s), `${f} → ${s}`) }
-  assert.equal(achaSensivel('Conferir a Fase 3 (travas): o banco também isola'), null)
+    assert.equal(achaSensivel('Conferir a Fase 3 (travas): o banco também isola'), null)
   assert.equal(achaSensivel('teste do banco de dados'), null)
   for (const f of ['banco e pagamento do fornecedor', 'conta bancária do cliente', 'gerar Pix', 'pagar no cartão', 'transferência pelo banco', 'boleto do banco']) {
     assert.match(String(achaSensivel(f)), /^dinheiro/, f)
   }
+  for (const f of ['criar tabela no banco', 'ajustar RLS', 'alterar o database', 'criar policy no supabase', 'rodar o seed no banco', 'nova coluna no banco', 'criar índice no banco', 'update the db']) assert.match(String(achaSensivel(f)), /^estruturaBanco/, f)
+  for (const f of ['pagar fornecedor', 'estorno do cliente', 'reembolso', 'mensalidade', 'stripe']) assert.match(String(achaSensivel(f)), /^dinheiro/, f)
+  assert.equal(achaSensivel('documentar o banco de dados'), null)
   // mexer de verdade no banco de dados continua travado por outras regras
   assert.equal(podeSozinho(com({ titulo: 'teste do banco de dados', mexeNoBanco: true })).ok, false)
   assert.equal(podeSozinho(com({ titulo: 'alterar o schema' })).ok, false)

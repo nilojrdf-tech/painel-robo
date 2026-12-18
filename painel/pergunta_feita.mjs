@@ -5,10 +5,12 @@
  * a cada 5 min) uma entrega cujo título cobre o pedido da pergunta, a pergunta é dada como feita.
  * "Cobre" = pelo menos 3 palavras importantes da pergunta (sem as palavras comuns) aparecem no título, e elas são
  * pelo menos 60% das palavras importantes da pergunta. Compara pelo começo da palavra (5 letras), sem acento.
- * Só lê o git do projeto (git log); nunca altera nada nele.
+ * Nunca tira sozinha: pergunta de assunto sensível (achaSensivel: banco, segurança, dinheiro, servidor, apagar...)
+ * nem pergunta sem hora conhecida. Só lê o git do projeto (git log); nunca altera nada nele.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { achaSensivel } from './gerente_auto.mjs'
 
 const COMUNS = new Set(('posso pode podemos devo deve vamos fazer feito faco quer queremos preciso precisa agora ainda tambem sobre para pela pelo pelos pelas como onde quando qual quais isso esse essa este esta estes estas aquele aquela tudo todos todas mais menos muito pouco outro outra outros outras entre depois antes desde seria sera sendo sido estar estou esta estao fica ficar deixar coisa coisas algo alguma algum nada nenhum nossa nosso minha meu sua seu dele dela eles elas voce voces nele nela ainda entao porque porem mesmo mesma cada docs feat chore'.split(' ')))
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -46,6 +48,7 @@ export function entregasDoProjeto(pasta, desde) {
 /** Tira as perguntas já feitas. perguntas: [{texto}]; quando: hora da rodada do gerente (ISO ou ms). */
 export function perguntasPendentes(perguntas, projeto, quando, { entregas } = {}) {
   const desde = typeof quando === 'number' ? quando : Date.parse(quando || '') || 0
-  const lista = entregas || entregasDoProjeto(projeto?.pasta, desde || Date.now() - 86400_000)
-  return (perguntas || []).filter((q) => !entregaQueCobre(q.texto, lista, desde))
+  if (!desde) return perguntas || []
+  const lista = entregas || entregasDoProjeto(projeto?.pasta, desde)
+  return (perguntas || []).filter((q) => !desde || achaSensivel(q.texto) || !entregaQueCobre(q.texto, lista, desde))
 }

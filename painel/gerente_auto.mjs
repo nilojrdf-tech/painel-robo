@@ -33,14 +33,14 @@ export const FAMILIAS = {
   // "banco" sozinho NÃO trava: no código quase sempre é banco de dados ("banco de dados", "o banco também isola").
   // Mexer de verdade no banco de dados continua travado por: mexeNoBanco, escopo de banco/migração (ESCOPO_BANCO),
   // a família migracao e esta (estrutura do banco). Banco como DINHEIRO fica na família dinheiro.
-  estruturaBanco: /\bsql\b|\bschema\b|esquema|\bddl\b|alter table|create table|drop table/,
+  estruturaBanco: /\bsql\b|\bschema\b|esquema|\bddl\b|alter table|create table|drop table|\bdatabase\b|\bdb\b|\brls\b|\bpolic(?:y|ies)\b|\btriggers?\b|supabase|postgres|prisma|\bseeds?\b|truncate|\bgrant\b|\b(?:alterar|mudar|criar|ajustar|resetar|limpar|popular|rodar|zerar|recriar|renomear|novas?|novos?|adicionar|incluir)\b.{0,25}\b(?:banco|tabelas?|colunas?|indices?)\b/,
   migracao: /migra(?:cao|coes|r)|migration/,
   seguranca: /seguranca|permiss|\bacesso|autentica|\blogin\b|\bsenha|\bchave|segredo|\btoken|\.env\b|criptograf|credencia/,
   empresas: /empresa|tenant|multi-?empresa|multi-?tenant/,
   lgpd: /\blgpd\b|dados?[ _-]pessoa|privacidade/,
   backup: /backup|restaur/,
   servidor: /servidor|producao|deploy|subida|easypanel|\br2\b|dominio|\bdns\b/,
-  dinheiro: /dinheiro|pagamento|cobranca|fatura|\bpreco|cartao|\bpix\b|boleto|bancari[oa]s?\b|conta[ _-]corrente|transferencia|banco.{0,40}(?:pagamento|pagar|pago|pix|boleto|cartao|transfer|conta corrente)|(?:pagamento|pagar|pix|boleto|transfer).{0,40}banco/,
+  dinheiro: /\bpagar\b|estorno|reembolso|mensalidade|assinatura|payment|invoice|billing|stripe|mercado ?pago|\bsaque|deposito|repasse|comissao|dinheiro|pagamento|cobranca|fatura|\bpreco|cartao|\bpix\b|boleto|bancari[oa]s?\b|conta[ _-]corrente|transferencia|banco.{0,40}(?:pagamento|pagar|pago|pix|boleto|cartao|transfer|conta corrente)|(?:pagamento|pagar|pix|boleto|transfer).{0,40}banco/,
   dadosReais: /clientes?[ _-](?:real|reais)|dados?[ _-](?:real|reais)/,
   apagar: /apagar|excluir|exclusao|deletar|remover[ _-]tudo|\bdrop\b/,
 }
