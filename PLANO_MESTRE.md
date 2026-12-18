@@ -8,35 +8,35 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 
 | Peça | O que faz |
 |---|---|
-| **Robô** (`robo/`) | Fila de tarefas que dispara sessões do Claude Code, uma de cada vez, com travas de escopo, tempo e quantidade de arquivos. Tem tela própria. |
-| **Painel** (`painel/`) | Central de acompanhamento de vários projetos, com seletor de projeto (logo, nome e pendências), "Esperando por você", alertas, andamento, entregas, fases e a fila do robô. |
+| **Fila de tarefas** (`robo/`) | Fila de tarefas que dispara sessões do Claude Code, uma de cada vez, com travas de escopo, tempo e quantidade de arquivos. Tem tela própria. |
+| **Painel** (`painel/`) | Central de acompanhamento de vários projetos, com seletor de projeto (logo, nome e pendências), "Esperando por você", alertas, andamento, entregas, fases e a fila de tarefas. |
 | **Ganchos** (`ganchos/`) | Registram a atividade de todas as sessões e subagentes do Claude Code num arquivo local, para o painel mostrar quem está fazendo o quê. |
 
 ## 2. Princípios
 
-1. **A pessoa decide.** Nada sai do computador sem conferência: o robô só faz commit local, e envio, PR e merge são feitos por uma sessão de controle ou pela própria pessoa.
-2. **Uma sessão de controle por projeto.** É a única que envia ao GitHub, liga e desliga o painel e prepara as pastas das tarefas do robô.
+1. **A pessoa decide.** Nada sai do computador sem conferência: a fila de tarefas só faz commit local, e envio, PR e merge são feitos por uma sessão de controle ou pela própria pessoa.
+2. **Uma sessão de controle por projeto.** É a única que envia ao GitHub, liga e desliga o painel e prepara as pastas das tarefas da fila.
 3. **O painel só lê.** Pode buscar novidades no GitHub (`git fetch`), mas nunca executa nada que mude um projeto (checkout, merge, push, commit, reset, clean ou apagar arquivos).
 4. **Nada pessoal no repositório.** Configuração, projetos, logos, fila, lições, logs e eventos ficam numa pasta local fora do git. No repositório vão só arquivos de exemplo.
-5. **Não reinventar o agente.** Quem executa o trabalho é o próprio Claude Code (`claude -p`, Agent SDK ou `anthropics/claude-code-action`). O robô cuida da fila e da governança.
+5. **Não reinventar o agente.** Quem executa o trabalho é o próprio Claude Code (`claude -p`, Agent SDK ou `anthropics/claude-code-action`). A fila de tarefas do PainelRobô cuida da ordem e da governança.
 6. **Cada pessoa usa a própria conta do Claude.** O custo e os limites são de quem roda.
 
-## 3. Robô: governança
+## 3. Fila de tarefas: governança
 
-- **Robô dentro dos projetos:** cada projeto tem a sua pasta de trabalho (`<projeto>/.trabalho/<tarefa>`) e a sua pasta de progresso (`<projeto>/local/progresso`). A tarefa diz `Projeto:` e `Pasta:`; o robô recusa qualquer pasta fora do `.trabalho` do projeto (inclusive por atalho) e grava o progresso onde o painel lê.
+- **Fila de tarefas dentro dos projetos:** cada projeto tem a sua pasta de trabalho (`<projeto>/.trabalho/<tarefa>`) e a sua pasta de progresso (`<projeto>/local/progresso`). A tarefa diz `Projeto:` e `Pasta:`; a fila recusa qualquer pasta fora do `.trabalho` do projeto (inclusive por atalho) e grava o progresso onde o painel lê.
 - **Fila** em arquivo Markdown, com prioridade (CRÍTICA, ALTA, MÉDIA, NORMAL, BAIXA), área, pasta de trabalho, dependências entre tarefas e campos `Escopo:` (caminhos permitidos), `MaxArquivos:` e `Permite:`.
 - **Escopo conferido duas vezes:** durante a execução, por um gancho que bloqueia edições fora do escopo, e depois do commit, comparando o que mudou.
 - **Tolerâncias por prioridade:** tempo, arquivos, turnos e rodadas de correção. Estourou: a tarefa para, o trabalho parcial fica na pasta e sai um relatório de exceção.
 - **Limite de trabalho esperando revisão (WIP):** no máximo 3 tarefas paradas esperando a pessoa.
 - **Prontidão antes de rodar:** Claude Code disponível, pasta limpa e na branch certa, ambiente pronto, conflito previsto com a branch principal e escopo válido.
-- **Fim automático:** a tarefa termina como "esperando revisão". Quando o commit aparece na branch principal, o robô marca como concluída e libera as dependentes.
-- **Memória do projeto (lições):** o robô só **propõe** lições. Elas entram só depois de aprovadas na tela, filtradas por área, sem duplicatas, sem nada com cara de senha ou token, com teto de 40 linhas e guardadas fora do git do projeto.
+- **Fim automático:** a tarefa termina como "esperando revisão". Quando o commit aparece na branch principal, o PainelRobô marca como concluída e libera as dependentes.
+- **Memória do projeto (lições):** o PainelRobô só **propõe** lições. Elas entram só depois de aprovadas na tela, filtradas por área, sem duplicatas, sem nada com cara de senha ou token, com teto de 40 linhas e guardadas fora do git do projeto.
 
 ## 4. Painel
 
 - **Vários projetos** definidos num `projetos.json` local: nome, pasta, repositório, arquivo de controle, plano e logo. Sem logo, mostra a inicial colorida.
 - **Seletor no topo**, com "Visão geral" (todas as pendências de todos os projetos) e uma página por projeto.
-- **Blocos:** Esperando por você, Alertas, Trabalhando agora, Em andamento por pasta, Pronto, Fases do plano e Fila do robô.
+- **Blocos:** Esperando por você, Alertas, Trabalhando agora, Em andamento por pasta, Pronto, Fases do plano e Fila de tarefas.
 - **Decisões já tomadas** ficam numa seção "Já decidido" e deixam de aparecer como pendentes.
 - Funciona nos temas claro e escuro e no celular.
 
@@ -62,17 +62,17 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 - O README traz o passo a passo de uma mudança até o `git push` e como conferir que o verificador barra dado pessoal.
 - O mesmo verificador roda no CI a cada push e PR.
 - Licença MIT.
-- README com aviso claro: o robô faz o Claude executar comandos sozinho; explica as travas existentes e que cada pessoa usa a própria conta.
+- README com aviso claro: a fila de tarefas faz o Claude executar comandos sozinho; explica as travas existentes e que cada pessoa usa a própria conta.
 
 ## 7. Roteiro
 
 | Versão | O que entra | Situação |
 |---|---|---|
-| **v1: unificação** | Robô, painel e ganchos num projeto só, genérico, com exemplos, verificador, README e teste do zero (alguém de fora consegue instalar só pelo README) | em andamento: unificado, em uso, robô dentro dos projetos, controle por projeto, verificador sem Docker e início automático no Windows prontos; teste do zero pelo README feito em 17/12/2026 num Windows limpo (instalou, testes ok, painel abriu); falta só confirmar a porta do painel no README |
-| **v1.5: robô gerente de projeto** | Lê o plano de cada projeto, propõe o plano do dia e mostra no painel; a pessoa aprova antes de qualquer tarefa entrar na fila | desenho aprovado em 17/12/2026; construção não começou |
+| **v1: unificação** | Fila de tarefas, painel e ganchos num projeto só, genérico, com exemplos, verificador, README e teste do zero (alguém de fora consegue instalar só pelo README) | em andamento: unificado, em uso, fila de tarefas dentro dos projetos, controle por projeto, verificador sem Docker e início automático no Windows prontos; teste do zero pelo README feito em 17/12/2026 num Windows limpo (instalou, testes ok, painel abriu); falta só confirmar a porta do painel no README |
+| **v1.5: gerente de projeto do PainelRobô** | Lê o plano de cada projeto, propõe o plano do dia e mostra no painel; a pessoa aprova antes de qualquer tarefa entrar na fila | desenho aprovado em 17/12/2026; construção não começou |
 | **v2: PainelRobô na nuvem** | Tarefas disparadas por issue com etiqueta nas GitHub Actions (`claude-code-action`), com a branch principal protegida, aprovação pelo celular e modelo escolhido pela etiqueta | em construção (ver a Fase 2 abaixo): decisões aprovadas em 17/12/2026 e arquivo `painelrobo-nuvem.yml` escrito; falta o dono ligar (app, segredo, etiquetas e proteção da main) e o teste com uma issue |
-| **v3: escopo no CI** | Check que reprova o PR se ele alterar arquivos fora do escopo declarado na issue; o robô local passa a criar as issues a partir da fila | planejado |
-| **v4: servidor próprio** | Opcional: rodar em VPS, com o painel acessível só por VPN (por exemplo, Tailscale) | só se precisar (decidido em 17/12/2026: o GitHub Actions cobre a nuvem; VPS só se o robô precisar rodar além do limite do Actions ou o painel precisar ser visto de fora) |
+| **v3: escopo no CI** | Check que reprova o PR se ele alterar arquivos fora do escopo declarado na issue; o PainelRobô local passa a criar as issues a partir da fila | planejado |
+| **v4: servidor próprio** | Opcional: rodar em VPS, com o painel acessível só por VPN (por exemplo, Tailscale) | só se precisar (decidido em 17/12/2026: o GitHub Actions cobre a nuvem; VPS só se o PainelRobô precisar rodar além do limite do Actions ou o painel precisar ser visto de fora) |
 | **Botão de tema** | Escolha de tema no painel: claro, escuro ou automático (ver a Fase 1 abaixo) | planejado; vem antes do front moderno |
 | **v5: front moderno (última etapa)** | O motor vira uma API local que só lê; tela nova e moderna, aprovada em desenho antes de construir; abre em menos de 2 segundos | desenho das telas aprovado em 17/12/2026; falta a API (etapa 2) e construir |
 
@@ -80,7 +80,7 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 
 Hoje o painel já tem tema escuro, mas ele só segue o tema do computador. A tarefa põe um botão para escolher. Não começou. Vem depois da correção do topo e das tarefas já em andamento, e antes do front moderno.
 
-1. Botão pequeno, só com ícone (sol / lua / automático), na barra de cima, à direita, junto de "O que fazer agora", "Gráficos" e "Robô".
+1. Botão pequeno, só com ícone (sol / lua / automático), na barra de cima, à direita, junto de "O que fazer agora", "Gráficos" e "Fila de tarefas".
 2. Três opções: Claro, Escuro e Automático (segue o computador). O padrão continua Automático.
 3. A escolha fica guardada naquele navegador e vale para todas as páginas e todos os projetos do painel.
 4. Os logos acompanham o tema (versão escura do logo do PainelRobô e dos projetos, quando existir), como já acontece no automático.

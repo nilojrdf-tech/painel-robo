@@ -524,19 +524,19 @@ function montar({ wt, prs, main, plano, controle, implantacao, robo }) {
   for (const t of robo?.avaliadas || []) {
     const diario = robo.diarios?.get(t.id)
     if (t.situacao === 'espera_voce')
-      esperando.push({ tipo: 'robô', classe: 'ac', titulo: `${t.id} pronta pelo robô${diario?.commit ? `: ${diario.commit}` : ''}`,
+      esperando.push({ tipo: 'robô', classe: 'ac', titulo: `${t.id} pronta pela fila de tarefas${diario?.commit ? `: ${diario.commit}` : ''}`,
         texto: `Pasta ${t.pasta}. ${t.descricao.slice(0, 160)}${t.descricao.length > 160 ? '…' : ''}`,
-        resposta: 'revise, envie, abra o PR e junte; o robô marca [x] sozinho quando vê o merge' })
+        resposta: 'revise, envie, abra o PR e junte; o PainelRobô marca [x] sozinho quando vê o merge' })
     if (t.situacao === 'travada')
-      esperando.push({ tipo: 'robô', classe: 'blq', titulo: `${t.id} travou no robô`, texto: `Pasta ${t.pasta}. Motivo: ${t.motivo}.`,
-        resposta: 'corrija ou ajuste a tarefa; depois troque [!] por [ ] na fila do robô' })
+      esperando.push({ tipo: 'robô', classe: 'blq', titulo: `${t.id} travou na fila de tarefas`, texto: `Pasta ${t.pasta}. Motivo: ${t.motivo}.`,
+        resposta: 'corrija ou ajuste a tarefa; depois troque [!] por [ ] na fila de tarefas' })
   }
 
   /* 2. alertas */
   if (prs.erro) alertas.push({ grave: true, titulo: 'GitHub indisponível', texto: `O gh falhou (${prs.erro}). PRs, CI e conflitos não aparecem nesta tela; nada antigo é mostrado no lugar.` })
   if (robo?.status?.estado === 'morreu')
-    alertas.push({ grave: true, titulo: `O robô parou no meio${robo.status.tarefa ? ` da tarefa ${robo.status.tarefa}` : ''}`,
-      texto: `O processo ${robo.status.pid} não existe mais, mas o robô não registrou o fim. Confira a pasta ${robo.status.pasta || '?'} (pode ter ficado trabalho sem commit) antes de rodar de novo.` })
+    alertas.push({ grave: true, titulo: `A fila de tarefas parou no meio${robo.status.tarefa ? ` da tarefa ${robo.status.tarefa}` : ''}`,
+      texto: `O processo ${robo.status.pid} não existe mais, mas a fila de tarefas não registrou o fim. Confira a pasta ${robo.status.pasta || '?'} (pode ter ficado trabalho sem commit) antes de rodar de novo.` })
   const porBranch = new Map()
   for (const w of lista) if (w.branch) porBranch.set(w.branch, [...(porBranch.get(w.branch) || []), w])
   for (const [b, ws] of porBranch) if (ws.length > 1) alertas.push({ grave: true, titulo: `Duas pastas na mesma branch ${b}`, texto: ws.map((w) => nomePasta(w.pasta)).join(' e ') })
@@ -552,7 +552,7 @@ function montar({ wt, prs, main, plano, controle, implantacao, robo }) {
       if (w.conflitos.length && !w.emMerge) o.push(`${w.conflitos.length} arquivo(s) em conflito`)
       if (w.alterados.length || w.soltos.length) o.push(`${w.alterados.length} alterado(s), ${w.soltos.length} novo(s) sem commit`)
       const porRobo = robo?.status?.estado === 'rodando' && robo.status.pasta?.toLowerCase() === p.toLowerCase()
-      if (o.length) emTrabalho.push({ titulo: `${p} — em trabalho (normal)`, texto: `${o.join('; ')}. ${porRobo ? `O robô está nela (tarefa ${robo.status.tarefa}).` : 'Está listada em “Trabalhando agora”.'}` })
+      if (o.length) emTrabalho.push({ titulo: `${p} — em trabalho (normal)`, texto: `${o.join('; ')}. ${porRobo ? `A fila de tarefas está nela (tarefa ${robo.status.tarefa}).` : 'Está listada em “Trabalhando agora”.'}` })
       if (w.solto) alertas.push({ grave: false, titulo: `${p} está sem branch (HEAD solto)`, texto: 'Commits feitos aqui podem se perder.' })
       continue
     }
@@ -683,7 +683,7 @@ function blocoTrabalhando(d, v) {
 
   return `<section id="agora" class="tec"><h2>Trabalhando agora</h2>${resumo}
 ${blocoSessoes(d.atividade, { comProjeto: false })}
-${v.robo?.status ? blocoRoboAgora(v.robo, 'Painel Robô (serviço separado) — numa pasta deste projeto') : ''}
+${v.robo?.status ? blocoRoboAgora(v.robo, 'Fila de tarefas do PainelRobô — numa pasta deste projeto') : ''}
 <h3>Tarefas em andamento <span class="n">(do CONTROLE.md)</span></h3>${tarefasHtml}
 <div class="cols"><div><h3>Testes rodando neste computador</h3>${tl}<h3>Bancos de teste ligados</h3>${bl}</div>
 <div><h3>Testes no GitHub</h3>${cl}</div></div>
@@ -693,11 +693,11 @@ ${v.robo?.status ? blocoRoboAgora(v.robo, 'Painel Robô (serviço separado) — 
 
 /* Robô ao vivo (dentro de "Trabalhando agora"): lido de <dados do robô>/estado/robo_status.json. */
 const ESTADO_ROBO = { rodando: ['ok', 'rodando'], parado: ['pen', 'parado'], pausado: ['and', 'pausado'], morreu: ['blq', 'parou no meio'] }
-function blocoRoboAgora(r, nome = 'Robô empurrador') {
+function blocoRoboAgora(r, nome = 'Fila de tarefas') {
   if (!r || r.ausente) return ''
-  if (r.erro) return `<h3>${esc(nome)}</h3><p class="nota aviso">Não deu para ler o robô (${esc(r.erro)}).</p>`
+  if (r.erro) return `<h3>${esc(nome)}</h3><p class="nota aviso">Não deu para ler a fila de tarefas (${esc(r.erro)}).</p>`
   const s = r.status
-  if (!s) return `<h3>${esc(nome)}</h3><p class="vazio">O robô ainda não rodou nenhuma vez${r.proxima ? `; a próxima tarefa seria <b>${esc(r.proxima)}</b>` : ''}.</p>`
+  if (!s) return `<h3>${esc(nome)}</h3><p class="vazio">A fila de tarefas ainda não rodou nenhuma vez${r.proxima ? `; a próxima tarefa seria <b>${esc(r.proxima)}</b>` : ''}.</p>`
   const [cls, rot] = ESTADO_ROBO[s.estado] || ['pen', s.estado]
   const pausa = s.pausaPedida ? ` <span class="chip and">pausa pedida: não abre o próximo ciclo</span>` : ''
   let corpo
@@ -721,8 +721,8 @@ function blocoRoboAgora(r, nome = 'Robô empurrador') {
 /* Seção "Fila do robô": cada tarefa com o motivo do estado (do escalonador) e o último diário de obra. */
 const SITUACAO = { feita: ['ok', 'concluída'], espera_voce: ['ac', 'esperando você'], travada: ['blq', 'travou'], pronta: ['ok', 'pronta'],
   aguarda: ['pen', 'aguarda precedência'], area: ['pen', 'área ocupada'], pasta: ['and', 'pasta impedida'], tentada: ['pen', 'já tentada'] }
-const NOTA_ROBO_PROJETO = '<p class="nota">O Painel Robô é um sistema à parte (repositório próprio) que este projeto usa. Aqui entram só as tarefas da fila cujas pastas são deste projeto; a fila inteira, o estado e a tela de controle ficam na aba <a href="/robo">Robô</a>.</p>'
-function secaoFilaRobo(r, titulo = 'Fila do robô', extra = '') {
+const NOTA_ROBO_PROJETO = '<p class="nota">A fila de tarefas é a parte automática do PainelRobô. Aqui entram só as tarefas cujas pastas são deste projeto; a fila inteira, o estado e a tela de controle ficam na aba <a href="/robo">Fila de tarefas</a>.</p>'
+function secaoFilaRobo(r, titulo = 'Fila de tarefas', extra = '') {
   if (!r || r.ausente) return ''
   if (r.erro || !r.temFila) return `<section id="fila-robo"><h2>${titulo}</h2><p class="nota aviso">${r.erro ? `Não deu para ler a fila (${esc(r.erro)}).` : `Fila não encontrada em ${esc(r.fila)}.`}</p></section>`
   const linhas = r.avaliadas.map((t) => {
@@ -742,7 +742,7 @@ function secaoFilaRobo(r, titulo = 'Fila do robô', extra = '') {
   const n = (k) => r.avaliadas.filter((t) => t.situacao === k).length
   return `<section id="fila-robo"><h2>${titulo} <span class="n">(${r.avaliadas.length} tarefas · ${n('feita')} concluídas · ${n('espera_voce')} esperando você · ${n('travada')} travadas)</span></h2>${extra}
 <div class="rolar"><table><thead><tr><th>Tarefa</th><th>Área / pasta</th><th>O que é</th><th>Estado e motivo</th></tr></thead><tbody>${linhas || '<tr><td colspan="4" class="vazio">Fila vazia.</td></tr>'}</tbody></table></div>
-<p class="nota">Lida de ${esc(r.fila)} com as mesmas regras do escalonador do robô (sem rodar nada): só roda tarefa cujas dependências estão [x] e cuja área não está presa por [~] ou [!]; entre as liberadas, a de maior prioridade. Para pausar o robô entre um ciclo e outro, crie o arquivo ${esc(r.pausar)}.</p></section>`
+<p class="nota">Lida de ${esc(r.fila)} com as mesmas regras do escalonador do PainelRobô (sem rodar nada): só roda tarefa cujas dependências estão [x] e cuja área não está presa por [~] ou [!]; entre as liberadas, a de maior prioridade. Para pausar o robô entre um ciclo e outro, crie o arquivo ${esc(r.pausar)}.</p></section>`
 }
 
 const SCRIPT = `(function(){var t0=Date.now(),foi=false;function f(ms){var s=Math.max(0,Math.round(ms/1000));if(s<60)return s+' s';var m=Math.floor(s/60);if(m<60)return m+' min';var h=Math.floor(m/60);if(h<48)return h+' h '+(m%60)+' min';return Math.floor(h/24)+' dias'}
@@ -873,7 +873,7 @@ ${htmlSimples(blocoSessoes(d.atividade, { comProjeto: false }))}
 }
 
 function esperandoSimples(v, aprov, nEsperando, numero, link) {
-  const rot = { 'decisão': 'Decisão', push: 'Enviar', merge: 'Juntar', 'robô': 'Robô' }
+  const rot = { 'decisão': 'Decisão', push: 'Enviar', merge: 'Juntar', 'robô': 'Fila de tarefas' }
   const titulo = (e) => {
     if (e.tipo === 'push') return 'Trabalho pronto para enviar ao GitHub'
     if (e.tipo === 'merge') return simplificar(e.titulo.replace(/^PR (\d+) pronto para juntar à main$/, 'Entrega $1 pronta para entrar na versão oficial'))
@@ -928,7 +928,7 @@ function html(d, v, geradoEm, opc = {}) {
   opc = { servidor: false, ...opc }
   const Pj = P()
   const base = `/p/${Pj.apelido}`
-  const tipoRot = { 'decisão': 'Decisão', push: 'Enviar', merge: 'Juntar', 'robô': 'Painel Robô' }
+  const tipoRot = { 'decisão': 'Decisão', push: 'Enviar', merge: 'Juntar', 'robô': 'Fila de tarefas' }
   const link = (u, t = 'abrir no GitHub') => u ? ` <a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : ''
   const aprov = itensAprovacao(d.atividade, { comProjeto: false })
   const nEsperando = aprov.length + v.esperando.length
@@ -999,7 +999,7 @@ ${esperandoSimples(v, aprov, nEsperando, 1, link)}
 ${alertasSimples(v, alertasSessoes, nAlertas, link)}
 <section id="alertas" class="tec"><h2>2. Alertas <span class="n">(${nAlertas})</span></h2><ul>${alertas}${emTrabalho}</ul></section>
 
-${secaoFilaRobo(v.robo, '3. Painel Robô (serviço separado) — tarefas deste projeto', NOTA_ROBO_PROJETO)}
+${secaoFilaRobo(v.robo, '3. Fila de tarefas do PainelRobô — tarefas deste projeto', NOTA_ROBO_PROJETO)}
 
 ${andamentoSimples(v, num(3))}
 <section class="tec"><h2>${num(3)}. Em andamento <span class="n">(uma linha por pasta de trabalho)</span></h2>
@@ -1017,7 +1017,7 @@ ${d.plano.vazio ? '<p class="nota">Este projeto não tem plano no projetos.json 
     : d.plano.fases.length ? `<details><summary>Ver as ${d.plano.fases.length} fases</summary>${fases}</details>`
     : '<p class="nota">O plano não tem fases no formato “### Fase N — título”.</p>'}</section>
 
-<p class="nota tec" style="text-align:center">Gerado por painel/gerar_painel.mjs a partir do git, do GitHub, do plano, da página de gráficos, do CONTROLE.md, dos arquivos de progresso, do Painel Robô e da atividade das sessões em ${((opc.ms || 0) / 1000).toFixed(1)} s${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? ` (git e GitHub guardados de ${dataHora(d.lidoEm)}; a leitura levou ${((opc.msComandos || 0) / 1000).toFixed(1)} s)` : ''}. Não edite: é refeito a cada abertura (o git e o GitHub ficam guardados por até ${PAGINA_MS / 1000} s e são lidos de novo depois de cada “git fetch” e pelo botão “Atualizar”). Esta página só mostra; não tem botão que execute comando.</p>
+<p class="nota tec" style="text-align:center">Gerado por painel/gerar_painel.mjs a partir do git, do GitHub, do plano, da página de gráficos, do CONTROLE.md, dos arquivos de progresso, da fila de tarefas e da atividade das sessões em ${((opc.ms || 0) / 1000).toFixed(1)} s${d.lidoEm && geradoEm - d.lidoEm >= 1000 ? ` (git e GitHub guardados de ${dataHora(d.lidoEm)}; a leitura levou ${((opc.msComandos || 0) / 1000).toFixed(1)} s)` : ''}. Não edite: é refeito a cada abertura (o git e o GitHub ficam guardados por até ${PAGINA_MS / 1000} s e são lidos de novo depois de cada “git fetch” e pelo botão “Atualizar”). Esta página só mostra; não tem botão que execute comando.</p>
 <script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT}</script>
 </body></html>`
 }
@@ -1051,7 +1051,7 @@ function barraTopo(projetos = [], atual, aba, robo, direita = '') {
   const geralIcone = '<span class="inicial mini" style="background:var(--marca);color:var(--card)">★</span>'
   const lista = item('/', `${geralIcone}<span>Visão geral</span>`, !atual && aba === 'geral')
     + projetos.map((p) => item(`/p/${p.apelido}`, `${logoHtml(p, 'logo mini')}${nomeAoLado(p)}`, atual?.apelido === p.apelido)).join('')
-  const resumo = atual ? `${logoSeletor(atual)}${nomeAoLado(atual)}` : aba === 'robo' ? `${geralIcone}<span>Robô</span>` : `${geralIcone}<span>Visão geral</span>`
+  const resumo = atual ? `${logoSeletor(atual)}${nomeAoLado(atual)}` : aba === 'robo' ? `${geralIcone}<span>Fila de tarefas</span>` : `${geralIcone}<span>Visão geral</span>`
   const abas = atual
     ? `<a class="btn${aba === 'agora' ? ' atual' : ''}" href="/p/${esc(atual.apelido)}">O que fazer agora</a>`
       + (atual.painelBonito ? `<a class="btn${aba === 'graficos' ? ' atual' : ''}" href="/p/${esc(atual.apelido)}/graficos">Gráficos</a>` : '')
@@ -1066,9 +1066,9 @@ function barraTopo(projetos = [], atual, aba, robo, direita = '') {
 function botaoRobo(r, ativo = false) {
   if (!r || r.ausente || r.erro) return ''
   const rodando = r.status?.estado === 'rodando'
-  const txt = r.appVivo === false ? 'app desligado' : rodando ? `rodando ${r.status.tarefa || ''}`.trim() : r.ativo ? 'ativo' : 'pausado'
+  const txt = r.appVivo === false ? 'app desligado' : rodando ? `rodando ${r.status.tarefa || ''}`.trim() : r.ativo ? 'ativa' : 'pausada'
   const cls = r.appVivo === false ? 'blq' : rodando || r.ativo ? 'ok' : 'and'
-  return ` <a class="btn${ativo ? ' atual' : ''}" href="/robo">Robô <span class="chip ${cls}">${esc(txt)}</span></a>`
+  return ` <a class="btn${ativo ? ' atual' : ''}" href="/robo">Fila de tarefas <span class="chip ${cls}">${esc(txt)}</span></a>`
 }
 
 /* A aba mostra o robô lido dos arquivos dele (estado, fila, diário) e, quando o app do robô aceita
@@ -1079,22 +1079,22 @@ export async function paginaRobo({ projetos = [], origem = '' } = {}) {
   const porta = Number(r.porta) || 8770
   const url = `http://127.0.0.1:${porta}/`
   const aceita = (r.painelOrigens || []).includes(origem)
-  const app = r.ausente ? `<p class="nota aviso">Não achei os arquivos do robô em ${esc(r.pasta)}. Diga onde ele está no bloco <code>"robo"</code> do projetos.json (ou nas variáveis PAINEL_ROBO e PAINEL_ROBO_DADOS).</p>`
+  const app = r.ausente ? `<p class="nota aviso">Não achei os arquivos da fila de tarefas em ${esc(r.pasta)}. Diga onde ele está no bloco <code>"robo"</code> do projetos.json (ou nas variáveis PAINEL_ROBO e PAINEL_ROBO_DADOS).</p>`
     : r.appVivo === false
-      ? `<p class="nota aviso"><b>O app do robô está desligado.</b> Para ligar: <code>node robo/robo_app.mjs</code> na pasta do PainelRobô (ou <code>iniciar.vbs</code> no Windows, <code>iniciar.sh</code> no Mac e no Linux) e atualize esta aba.</p>`
-      : aceita ? `<iframe src="${esc(url)}" title="Robô empurrador"></iframe>`
-      : `<p class="nota">A tela de controle do robô fica no app dele: <a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>. Para ela aparecer aqui dentro, acrescente <code>${esc(origem)}</code> em <code>painelOrigens</code> no <code>${esc(r.config)}</code> e reinicie o app do robô.</p>`
-  const geral = `<section id="agora"><h2>Robô empurrador</h2>${blocoRoboAgora(r) || '<p class="vazio">Sem estado do robô.</p>'}</section>`
+      ? `<p class="nota aviso"><b>A tela da fila de tarefas está desligada.</b> Para ligar: <code>node robo/robo_app.mjs</code> na pasta do PainelRobô (ou <code>iniciar.vbs</code> no Windows, <code>iniciar.sh</code> no Mac e no Linux) e atualize esta aba.</p>`
+      : aceita ? `<iframe src="${esc(url)}" title="Fila de tarefas"></iframe>`
+      : `<p class="nota">A tela de controle da fila de tarefas fica no app dela: <a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>. Para ela aparecer aqui dentro, acrescente <code>${esc(origem)}</code> em <code>painelOrigens</code> no <code>${esc(r.config)}</code> e reinicie o app do robô.</p>`
+  const geral = `<section id="agora"><h2>Agora</h2>${blocoRoboAgora(r) || '<p class="vazio">Sem estado da fila de tarefas.</p>'}</section>`
   return { porta, html: `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
-<title>Robô — PainelRobô</title><style>${CSS}
+<title>Fila de tarefas</title><style>${CSS}
 iframe{display:block;width:100%;height:80vh;border:1px solid var(--bd);border-radius:12px;background:var(--card)}</style>
 <noscript><meta http-equiv="refresh" content="30"></noscript></head><body>
 ${barraTopo(projetos, null, 'robo', r)}
-<header><h1>Robô empurrador</h1><div class="atual">Atualizado em <b>${dataHora(Date.now())}</b></div><a class="btn" href="">Atualizar</a></header>
+<header><h1>Fila de tarefas</h1><div class="atual">Atualizado em <b>${dataHora(Date.now())}</b></div><a class="btn" href="">Atualizar</a></header>
 ${geral}
 ${secaoFilaRobo(r)}
-<section><h2>Tela de controle do robô</h2>${app}</section>
+<section><h2>Tela de controle da fila de tarefas</h2>${app}</section>
 <p class="nota" style="text-align:center">Lido dos arquivos de ${esc(r.pasta || '')} (fila, estado e diário), sem rodar nada. Esta página só mostra.</p>
 </body></html>` }
 }
@@ -1164,7 +1164,7 @@ ${r.branch ? `<div class="lin mut">Pasta principal na branch <code>${esc(r.branc
 <div class="lin mut"><small>${esc(fetchTxt)}</small></div></a>`
   }
   const rec = recusados.length ? `<div class="aviso-topo">Projetos fora do seletor por erro no projetos.json: ${recusados.map((x) => `${esc(x.nome)} (${esc(x.motivo)})`).join('; ')}.</div>` : ''
-  const resumoRobo = robo.ausente ? '' : `<section id="agora"><h2>Robô empurrador</h2>${blocoRoboAgora(robo)}
+  const resumoRobo = robo.ausente ? '' : `<section id="agora"><h2>Fila de tarefas</h2>${blocoRoboAgora(robo)}
 <p class="nota">${robo.erro ? '' : `Fila: ${robo.avaliadas.length} tarefas · ${robo.avaliadas.filter((t) => t.situacao === 'espera_voce').length} esperando você · ${robo.avaliadas.filter((t) => t.situacao === 'travada').length} travadas.`} Detalhes na aba <a href="/robo">Robô</a>.</p></section>`
   return `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
