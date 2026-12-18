@@ -169,11 +169,19 @@ async function agendaGerente() {
       if (!ga || !x.gerenteAuto) return false;
       try {
         const r = g.lerTrabalhoDoDia(x.apelido, { agora });
-        if (ga.postasHoje(x.apelido, { agora }) >= ga.MAX_POR_DIA || (r?.rodadas || 0) >= 8) return false;
+        if (ga.postasHoje(x.apelido, { agora }) >= ga.MAX_POR_DIA || (r?.rodadas || 0) >= (g.MAX_RODADAS_DIA || 10)) return false;
         return ga.deveRodarPorFilaVazia(agora, r?.quando || null, filaDoProjetoVazia(x));
       } catch { return false; }
     };
-    const p = lista.find((x) => g.deveRodarAgora(agora, g.jaRodouAutomaticaHoje(x.apelido, { agora })) || porFilaVazia(x));
+    // a cada 2 horas em dia útil (contando da última rodada), com teto diário de rodadas.
+    const aCada2h = (x) => {
+      try {
+        const r = g.lerTrabalhoDoDia(x.apelido, { agora });
+        if ((r?.rodadas || 0) >= (g.MAX_RODADAS_DIA || 10)) return false;
+        return g.deveRodarDeNovo(agora, r?.quando || null, { horas: 2 });
+      } catch { return false; }
+    };
+    const p = lista.find((x) => g.deveRodarAgora(agora, g.jaRodouAutomaticaHoje(x.apelido, { agora })) || aCada2h(x) || porFilaVazia(x));
     if (!p) return;
     gerenteRodando = true;
     fs.mkdirSync(g.PASTA_GERENTE, { recursive: true });

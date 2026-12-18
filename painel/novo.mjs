@@ -7,6 +7,7 @@
 import { dadosGeral, dadosProjeto, estadoTarefas, linhasProntas, logoHtml, particular, estadoFetch } from './gerar_painel.mjs'
 import { lerRobo, lerLicoes } from './robo.mjs'
 import { lerTrabalhoDoDia } from './gerente_rodada.mjs'
+import { trabalhoPendente } from './pergunta_feita.mjs'
 import { estadoRobo, tituloAba, barraEstadoHtml, CSS_ESTADO, textoPar, textoEsperando } from './estado_robo.mjs'
 import { doProjeto, itensAlerta, blocoSessoes, duracao, lerAtividade, filtrar } from './atividade.mjs'
 import { resumoDoDia, lerDecisoes } from './gerente_auto.mjs'
@@ -394,7 +395,7 @@ const hojeLocal = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-$
    "Pausar/Ligar gerente" usa o POST /acao/gerente que já existia (checa a origem). */
 export function planoDoDiaHtml(projeto, { volta, porta } = {}) {
   if (!projeto.gerente) return `<section class="card" id="gerente" aria-label="Plano do dia"><h2>Plano do dia</h2><p class="nota">Este projeto não tem gerente ligado.</p></section>`
-  const r = lerTrabalhoDoDia(projeto.apelido)
+  const r = trabalhoPendente(lerTrabalhoDoDia(projeto.apelido), projeto)
   let s = { pausado: false, postas: 0, limite: 0, respondidas: 0, custoUSD: 0 }
   let decisoes = []
   try { s = resumoDoDia(projeto) } catch { /* sem registro */ }
@@ -405,7 +406,7 @@ export function planoDoDiaHtml(projeto, { volta, porta } = {}) {
   let corpo
   if (!r) corpo = '<p class="nota">O gerente ainda não rodou hoje.</p>'
   else if (!r.ok) corpo = `<p class="nota aviso">Sem trabalho do dia: ${esc(r.aviso)}</p>`
-  else corpo = `${r.ultimaFalha ? `<p class="nota aviso">A rodada das ${horaMin(Date.parse(r.ultimaFalha.quando))} falhou (${esc(r.ultimaFalha.aviso)}); abaixo, o trabalho da última rodada que deu certo.</p>` : ''}<p class="nota" style="margin:0 0 8px">Só proposta: nada entra na fila sem o seu OK (ou sem as regras de pôr sozinho).</p>
+  else corpo = `${r.ultimaFalha ? `<p class="nota aviso">A rodada das ${horaMin(Date.parse(r.ultimaFalha.quando))} falhou (${esc(r.ultimaFalha.aviso)}); abaixo, o trabalho da última rodada que deu certo.</p>` : ''}<p class="nota" style="margin:0 0 8px">Só proposta: nada entra na fila sem o seu OK (ou sem as regras de pôr sozinho).${r.resolvidas ? ` · ${r.resolvidas} já resolvida(s) saíram` : ''}</p>
 ${(r.perguntas || []).map((x) => `<div class="lin"><span class="selo am">pergunta</span><span class="tx">${esc(x.texto)}${x.sugestao ? `<span class="sub">Sugestão: ${esc(x.sugestao)}</span>` : ''}</span></div>`).join('')}
 ${(r.tarefas || []).map((x) => `<div class="lin"><span class="selo ink">${esc(x.prioridade)}</span><span class="tx"><b>${esc(x.titulo)}</b>${x.fase ? ` <span class="quando">· Fase ${esc(x.fase)}</span>` : ''}<span class="sub">Por quê: ${esc(x.porque || x.item)}</span><span class="sub tec">onde: ${esc((x.escopo || []).join(', '))} · até ${esc(x.maxArquivos)} arquivos${x.dependeDe ? ` · depende de ${esc(x.dependeDe)}` : ''}</span></span>${estadoSelo(x)}${botoes(x)}</div>`).join('') || '<p class="vazio">Nenhuma tarefa proposta hoje.</p>'}`
   const dec = decisoes.length ? `<details class="rec" open><summary>Decisões de hoje · ${decisoes.length}</summary><ul class="lista-simples">${decisoes.map((d) => `<li><span class="quando">${horaMin(Date.parse(d.quando))}</span> <b>${esc(d.decisao)}</b>: ${esc(d.item)} <span class="mut">— ${esc(d.motivo)}</span></li>`).join('')}</ul></details>` : ''
@@ -418,7 +419,7 @@ ${corpo}${dec}</section>`
 /* Um resumo por projeto, para a visão geral. */
 export function resumoPlanosHtml(lista) {
   const cartoes = lista.filter((p) => p.gerente).map((p) => {
-    const r = lerTrabalhoDoDia(p.apelido)
+    const r = trabalhoPendente(lerTrabalhoDoDia(p.apelido), p)
     let s = { pausado: false, custoUSD: 0, postas: 0 }
     try { s = resumoDoDia(p) } catch { /* sem registro */ }
     const t = r?.ok ? r.tarefas || [] : []
