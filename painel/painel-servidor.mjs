@@ -11,6 +11,7 @@
  *   "/p/<apelido>/graficos"         a página de GRÁFICOS do projeto (campo "graficos"; "painelBonito" e
  *                                   "/implantacao" são nomes antigos que continuam valendo); pergunta
  *                                   a cada 30 s em ".../implantacao/versao" se mudou e só então recarrega.
+ *   "/novo", "/novo/p/<apelido>", "/novo/robo"  a tela nova (em teste), ao lado da atual; "/novo.css" é o estilo dela.
  *   "/robo"                         a aba do robô: estado e fila lidos dos arquivos do robô, e a tela do
  *                                   app do robô num iframe quando o robô aceita esta origem.
  *   "/logo/<arquivo>"               os logos citados no projetos.json (só esses).
@@ -39,6 +40,7 @@ import { decidirCartao } from './chat_acoes.mjs'
 import { marcarResolvido, desfazerResolvido } from './avisos.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
 import { arquivoMarca } from './marca/tema.mjs'
+import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo } from './novo.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 // Porta: PAINEL_PORTA; senão "painel.porta" do projetos.json; senão 8766.
@@ -50,6 +52,9 @@ const hostOk = (h) => h === `127.0.0.1:${PORTA}` || h === `localhost:${PORTA}`
 const BASE = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 const csp = (nonce, extra = '') => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'${extra}`
 
+// A tela nova (em teste) tem CSS próprio, servido daqui (com cache); a CSP deixa só este arquivo e o estilo da própria página.
+const cspNovo = (nonce, extra = '') => csp(nonce, extra).replace("style-src 'unsafe-inline'", "style-src 'self' 'unsafe-inline'")
+let cssNovo = null
 function texto(res, codigo, t) { res.writeHead(codigo, { ...BASE, 'content-type': 'text/plain; charset=utf-8' }); res.end(t) }
 // O painel do chat traz scripts com a marca MARCA_NONCE; aqui ela vira o nonce desta resposta (a CSP só deixa rodar script com ele).
 function pagina(res, html, cabecalho) {
@@ -170,6 +175,28 @@ http.createServer(async (req, res) => {
     if (rota === '/' || rota === '/painel') {
       const nonce = randomBytes(16).toString('base64')
       return pagina(res, await paginaGeral({ nonce, arquivo: ARQ_PROJETOS }), csp(nonce, "; connect-src 'self'"))
+    }
+    if (rota === '/novo.css') {
+      cssNovo ??= readFileSync(join(aqui, 'app', 'novo.css'))
+      res.writeHead(200, { 'cache-control': 'max-age=300', 'x-content-type-options': 'nosniff', 'content-type': 'text/css; charset=utf-8' })
+      return res.end(cssNovo)
+    }
+    // Tela nova (em teste), ao lado da atual: só GET, mesmos dados, nada grava.
+    if (rota === '/novo' || rota === '/novo/') {
+      const nonce = randomBytes(16).toString('base64')
+      return pagina(res, await paginaNovoGeral({ nonce }), cspNovo(nonce, "; connect-src 'self'"))
+    }
+    if (rota === '/novo/robo') {
+      const nonce = randomBytes(16).toString('base64')
+      return pagina(res, await paginaNovoRobo({ lista, nonce }), cspNovo(nonce, "; connect-src 'self'"))
+    }
+    const mn = /^\/novo\/p\/([a-z0-9-]+)\/?$/.exec(rota)
+    if (mn) {
+      const pj = lista.find((p) => p.apelido === mn[1])
+      if (!pj) return texto(res, 404, 'não encontrado')
+      if (atualizar) { invalidarPagina(pj); res.writeHead(302, { ...BASE, location: `/novo/p/${pj.apelido}` }); return res.end() }
+      const nonce = randomBytes(16).toString('base64')
+      return pagina(res, await paginaNovoProjeto(pj, { nonce }), cspNovo(nonce, "; connect-src 'self'"))
     }
     if (rota === '/robo') {
       const nonce = randomBytes(16).toString('base64')

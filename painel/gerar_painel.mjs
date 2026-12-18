@@ -66,7 +66,7 @@ const rodar = (cmd, args, cwd, ms) => rodarLista(cmd, args, pastaSegura(cwd), ms
 const REF = () => P().ref || 'origin/main'
 /* Pasta particular ("buscarNovidades": false): não é o mesmo repositório do "github" (o público). A página
    mostra os PRs e o CI de lá, mas não os compara com a pasta local (branch x PR, "já na main", envio). */
-const particular = (p = P()) => p?.buscarNovidades === false
+export const particular = (p = P()) => p?.buscarNovidades === false
 const NOTA_PARTICULAR = 'PRs e CI do repositório público; a pasta local é particular e não é comparada com ele.'
 const TXT_SEM_BUSCA = 'pasta particular: sem busca de novidades (por decisão do dono)'
 
@@ -397,7 +397,7 @@ const PAGINA_MS = 90_000
 const PAGINA_VELHO = 5 * 60_000
 const chavePagina = (p) => `pagina|${p.apelido}|${p.pasta}`
 export const invalidarPagina = (projeto) => invalidarCache(chavePagina(projeto))
-export const paginaGuardada = (projeto) => cache.get(chavePagina(projeto))?.valor || null   // para os testes
+export const paginaGuardada = (projeto) => cache.get(chavePagina(projeto))?.valor || null   // para os testes e para a visão geral da tela nova
 
 /* Testes rodando neste computador: processos python com "pytest" na linha de comando. Comando fixo.
    O Windows não informa a pasta em que o processo está; informamos de qual pasta é o Python usado
@@ -680,7 +680,7 @@ function haCurto(ms) {
 /* Cada tarefa de "## Trabalhando agora" com o progresso e se está parada (o texto diz "parado" ou o
    progresso não muda há mais de MIN_SEM_NOVIDADE min). Parada não conta como trabalhando e mostra
    "parado desde HH:MM" (hora da última novidade: progresso, arquivo mexido ou último commit). */
-function estadoTarefas(d) {
+export function estadoTarefas(d) {
   const porNome = new Map((d.vivo.sinais || []).map((s) => [s.nome.toLowerCase(), s]))
   return (d.controle.trabalhando || []).map((t) => {
     const s = porNome.get(t.pasta.toLowerCase())
@@ -1120,7 +1120,7 @@ ${d.plano.vazio ? '<p class="nota">Este projeto não tem plano no projetos.json 
 /* ---------------- topo comum: seletor de projeto e abas ---------------- */
 /* Logo com versão clara e escura (a escura vem pela media query do navegador, sem script).
    Altura fixa e largura proporcional: logo horizontal aparece inteiro. */
-function logoHtml(p, cls = 'logo') {
+export function logoHtml(p, cls = 'logo') {
   if (!p.logo && ehOKit(p)) return marcaSozinha(cls)
   if (!p.logo) return `<span class="inicial ${cls}" style="background:${esc(p.cor)}">${esc(p.nome.slice(0, 1).toUpperCase())}</span>`
   const claro = `/logo/${p.logo.split('/').map(encodeURIComponent).join('/')}`
@@ -1267,13 +1267,22 @@ function secoesAtividadeGeral(a, est = null) {
 ${alertas.length ? `<section id="alertas"><h2>Alertas das sessões <span class="n">(${alertas.length})</span></h2><ul>${alertas.join('')}</ul></section>` : ''}`
 }
 
-export async function paginaGeral(opc = {}) {
+/* Os DADOS da visão geral (sem HTML), para a página atual e para a tela nova (/novo). Os planos vêm do que já está
+   guardado em memória (paginaGuardada); o que ainda não está é lido por trás, sem a página esperar. */
+export async function dadosGeral() {
   const t0 = Date.now()
   const { lista, recusados, erro } = lerProjetos()
   const robo = lerRobo()
   const est = estadoRobo()
   const atividade = lerAtividade()
-  const resumos = await Promise.all(lista.map((p) => resumoProjeto(p)))
+  // guardado 20 s (e mostrado enquanto renova por trás até 5 min): a página abre rápido; o git e o gh não rodam a cada abertura
+  const resumos = await comCache(`geral|${lista.map((p) => p.apelido + p.pasta).join("|")}`, 20_000, () => Promise.all(lista.map((p) => resumoProjeto(p))), 5 * 60_000)
+  for (const r of resumos) if (!r.erro) { r.plano = paginaGuardada(r.p)?.plano || null; if (!r.plano) aquecerPainel(r.p).catch(() => {}) }
+  return { t0, lista, recusados, erro, robo, est, atividade, resumos }
+}
+
+export async function paginaGeral(opc = {}) {
+  const { t0, lista, recusados, erro, robo, est, atividade, resumos } = await dadosGeral()
   const cartao = (r) => {
     const p = r.p
     const chips = []
@@ -1338,11 +1347,7 @@ export async function aquecerPainel(projeto) {
 
 /* projeto: um item de lerProjetos().lista. opc: { nonce, servidor, projetos, forcar }.
    forcar: true joga fora o que estava guardado deste projeto e lê tudo de novo. */
-export async function gerarPainel(projeto, opc = {}) {
-  if (opc.forcar) invalidarCache(chavePagina(projeto))
-  const ref = await principal(projeto)
-  return contexto.run({ ...projeto, ref }, async () => {
-    const geradoEm = Date.now()
+async function lerDadosDoContexto(projeto, geradoEm) {
     const { lidoEm, ms: msComandos, wt, prs, main, plano, implantacao } = await comCache(chavePagina(projeto), PAGINA_MS, lerComandos, PAGINA_VELHO)
     // Ao vivo a cada página (com cache curto próprio): testes, bancos e CI em andamento; arquivos locais.
     const [ci, testes, bancos] = await Promise.all([lerCIAtivo(), lerTestesLocais(wt.lista), lerBancos(wt.lista)])
@@ -1354,6 +1359,23 @@ export async function gerarPainel(projeto, opc = {}) {
     const atividade = filtrar(lerAtividade(), doProjeto(projeto))
     const dados = { lidoEm, wt, prs, main, plano, controle, implantacao, robo, atividade, vivo: { sinais, testes, bancos, ci, progresso } }
     const visao = { ...montar(dados), roboGeral }
+    return { dados, visao, geradoEm, msComandos }
+}
+
+/* Os DADOS de um projeto (sem HTML): os mesmos que montam a página atual e a tela nova. Devolve
+   { dados, visao, geradoEm, msComandos, ref }. opc.forcar: lê tudo de novo. */
+export async function dadosProjeto(projeto, opc = {}) {
+  if (opc.forcar) invalidarCache(chavePagina(projeto))
+  const ref = await principal(projeto)
+  return contexto.run({ ...projeto, ref }, async () => ({ ...(await lerDadosDoContexto(projeto, Date.now())), ref }))
+}
+
+export async function gerarPainel(projeto, opc = {}) {
+  if (opc.forcar) invalidarCache(chavePagina(projeto))
+  const ref = await principal(projeto)
+  return contexto.run({ ...projeto, ref }, async () => {
+    const geradoEm = Date.now()
+    const { dados, visao, msComandos } = await lerDadosDoContexto(projeto, geradoEm)
     const pagina = html(dados, visao, geradoEm, { ...opc, ms: Date.now() - geradoEm, msComandos })
     return { html: pagina, dados, visao }
   })
