@@ -6,12 +6,13 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { dadosGeral, dadosProjeto, estadoTarefas, logoHtml, particular, estadoFetch } from './gerar_painel.mjs'
-import { lerRobo } from './robo.mjs'
+import { lerRobo, lerLicoes } from './robo.mjs'
 import { absolutoNoProjeto } from './projetos.mjs'
 import { lerControle } from './gerente.mjs'
 import { lerTrabalhoDoDia } from './gerente_rodada.mjs'
 import { estadoRobo, tituloAba, barraEstadoHtml, CSS_ESTADO } from './estado_robo.mjs'
-import { doProjeto, itensAlerta, blocoSessoes, duracao, lerAtividade } from './atividade.mjs'
+import { doProjeto, itensAlerta, blocoSessoes, duracao, lerAtividade, filtrar } from './atividade.mjs'
+import { resumoDoDia, lerDecisoes } from './gerente_auto.mjs'
 import { classePct, textoPct, detalhePct, NOTA_REGRA } from './fases_percentual.mjs'
 import { ICONE_ABA, SCRIPT_TEMA, BOTAO_TEMA, ehOKit } from './marca/tema.mjs'
 import { simplificar } from './simples.mjs'
@@ -83,6 +84,7 @@ function cabecalho({ lista, atual, aba, est, contagens, direita = '', volta }) {
     + '</ul></div></details>'
   const nav = `<nav class="nv-nav" aria-label="Seções"><a href="/novo"${aba === 'geral' ? ' aria-current="page"' : ''}>Visão geral</a>`
     + (atual?.painelBonito ? `<a href="/p/${esc(atual.apelido)}/graficos">Gráficos e fases</a>` : '')
+    + `<a href="${atual ? `/novo/p/${esc(atual.apelido)}/atividade` : '/novo/atividade'}"${aba === 'atividade' ? ' aria-current="page"' : ''}>Atividade</a>`
     + `<a href="/novo/robo"${aba === 'robo' ? ' aria-current="page"' : ''}>Robô</a></nav>`
   const pills = `${sel}${nav}<div class="nv-direita">${direita}${BOTAO_TEMA}</div>`
   const formPausa = (apelido, acao, rotulo, cls) => `<form method="post" action="/acao/gerente"><input type="hidden" name="apelido" value="${esc(apelido)}"><input type="hidden" name="acao" value="${esc(acao)}"><input type="hidden" name="volta" value="${esc(volta)}"><button class="${esc(cls)}">${esc(rotulo)}</button></form>`
@@ -163,6 +165,7 @@ ${itens.map((i) => linhaEsperando(i)).join('') || '<div class="li"><span class="
 ${nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : ''}
 <section class="cartoes" aria-label="Projetos">${resumos.map(cartao).join('')}</section>
 ${faixa}
+${resumoPlanosHtml(lista)}
 <section class="card sessoes" id="sessoes">${blocoSessoes(atividade, { titulo: 'h2', volta: '/novo' })}</section>
 <p class="rodape tec">Os mesmos dados da tela atual (dadosGeral): git, GitHub, plano, CONTROLE.md, fila e ganchos. Só leitura.</p>`
   return moldura({ titulo: tituloAba(est), nonce, barra: cabecalho({ lista, atual: null, aba: 'geral', est, contagens, volta: '/novo',
@@ -221,14 +224,7 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
 <details class="tec"><summary>Commits da ${esc(ref || 'main')} nesse período (${d.main.commits.length})</summary><ul>${d.main.commits.map((c) => `<li><span class="quando">${data(c.quando)}</span> <code>${esc(c.hash)}</code> ${esc(c.assunto)}</li>`).join('')}</ul></details></section>`
 
   // trabalho do dia do gerente
-  let gerente = ''
-  if (projeto.gerente) {
-    const r = lerTrabalhoDoDia(projeto.apelido)
-    gerente = `<section class="card" id="gerente" aria-label="Trabalho do dia"><h2>Trabalho do dia (gerente)</h2>${!r ? '<p class="nota">O gerente ainda não rodou hoje.</p>' : !r.ok ? `<p class="nota aviso">Sem trabalho do dia: ${esc(r.aviso)}</p>`
-      : `<p class="nota" style="margin:0 0 8px">Só proposta: nada entra na fila sem você aprovar.</p>${r.tarefas.map((x) => `<div class="lin"><span class="selo ink">${esc(x.prioridade)}</span><span class="tx"><b>${esc(x.titulo)}</b>${x.fase ? ` <span class="quando">· Fase ${esc(x.fase)}</span>` : ''}<span class="sub">Por quê: ${esc(x.porque || x.item)}</span><span class="sub tec">onde: ${esc(x.escopo.join(', '))} · até ${esc(x.maxArquivos)} arquivos</span></span></div>`).join('') || '<p class="vazio">Nenhuma tarefa proposta hoje.</p>'}
-${r.perguntas.map((x) => `<div class="lin"><span class="selo bco" style="background:var(--ams)">pergunta</span><span class="tx">${esc(x.texto)}${x.sugestao ? `<span class="sub">Sugestão: ${esc(x.sugestao)}</span>` : ''}</span></div>`).join('')}
-<p class="nota">Rodou às ${horaMin(Date.parse(r.quando))}${r.custoUSD ? ` · custo US$ ${r.custoUSD.toFixed(2)}` : ''}.</p>`}</section>`
-  }
+  const gerente = planoDoDiaHtml(projeto, { volta: `/novo/p/${projeto.apelido}`, porta: lerRobo().porta })
 
   // fases
   const fases = d.plano.fases
@@ -290,12 +286,86 @@ export async function paginaNovoRobo({ lista = [], nonce = '' } = {}) {
     }).join('')
     const aprovar = r.avaliadas.filter((x) => x.situacao === 'espera_voce' || x.situacao === 'travada')
     const lado = aprovar.length ? `<section class="espera" aria-label="Esperando você"><h2>Esperando você · ${aprovar.length}</h2>${aprovar.map((x) => `<div class="li"><span class="selo bco">${x.situacao === 'travada' ? 'travou' : 'revisão'}</span><span class="tx"><b>${esc(x.id)}</b> · ${esc(String(x.descricao).slice(0, 100))}<span class="sub">${esc(x.motivo)}</span></span></div>`).join('')}</section>` : ''
-    const dias = [...(r.diarios?.values() || [])].sort((a, b) => b.fim - a.fim).slice(0, 6)
-    const diario = `<section class="card diario" aria-label="Diário"><h2>Diário recente</h2>${dias.map((x) => `<div class="lin fino"><code class="hora">${horaMin(x.fim)}</code><span class="tx"${x.resultado === 'ok' ? '' : ' style="color:var(--al)"'}>${esc(x.tarefa || x.id || '')} ${x.resultado === 'ok' ? 'terminou' : 'travou'}${x.commit ? ` · commit <code>${esc(x.commit)}</code>` : ''}${x.falha ? ` · ${esc(x.falha)}` : ''}</span></div>`).join('') || '<p class="vazio">Sem diário ainda.</p>'}</section>`
-    corpo = `<div class="titulo-linha"><h1>Robô</h1>${selo(rc, rt)}${botaoModo}</div>${atual}
+    const todosDias = [...(r.diarios?.values() || [])].sort((a, b) => b.fim - a.fim)
+    const deHoje = todosDias.filter((x) => hojeLocal(x.fim) === hojeLocal(Date.now()))
+    const dias = deHoje.length ? deHoje.slice(0, 12) : todosDias.slice(0, 6)
+    const url = urlFila(r.porta)
+    let lic = { aprovadas: [], pendentes: [] }; try { lic = lerLicoes() } catch { /* sem memória */ }
+    const licoes = `<section class="card licoes" id="licoes" aria-label="Lições"><h2>Lições para aprovar · ${lic.pendentes.length}</h2>${lic.pendentes.map((p) => `<div class="lin fino"><span class="tx">“${esc(p.texto)}”<span class="sub">vale para ${esc(p.area)}${p.tarefa ? ` · proposta por ${esc(p.tarefa)}` : ''}</span></span><a class="btn prim" href="${esc(url)}#memoria" target="_blank" rel="noopener">Aprovar (na tela do robô)</a></div>`).join('') || '<p class="vazio">Nenhuma lição esperando.</p>'}<p class="nota tec">${lic.aprovadas.length} lição(ões) já aprovada(s) em DESCOBERTAS.md. Nada entra sem a sua aprovação.</p></section>`
+    const diario = `<section class="card diario" aria-label="Diário"><h2>${deHoje.length ? 'Diário de hoje' : 'Diário recente'}</h2>${dias.map((x) => `<div class="lin fino"><code class="hora">${horaMin(x.fim)}</code><span class="tx"${x.resultado === 'ok' ? '' : ' style="color:var(--al)"'}>${esc(x.tarefa || x.id || '')} ${x.resultado === 'ok' ? 'terminou' : 'travou'}${x.commit ? ` · commit <code>${esc(x.commit)}</code>` : ''}${x.falha ? ` · ${esc(x.falha)}` : ''}</span></div>`).join('') || '<p class="vazio">Sem diário ainda.</p>'}</section>`
+    corpo = `<div class="titulo-linha"><h1>Robô</h1>${selo(rc, rt)}<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${r.ativo === false ? 'Retomar' : 'Pausar'} (na tela do robô)</a><a class="btn prim" href="${esc(url)}" target="_blank" rel="noopener">Nova tarefa</a>${botaoModo}</div>${atual}
 <div class="nv-duas"><section class="card nv-col" aria-label="Fila"><h2>Fila · ${r.avaliadas.length}</h2><div class="rolar"><table><thead><tr><th>Tarefa</th><th>Pasta</th><th>Estado</th><th>Por quê</th></tr></thead><tbody>${linhas || '<tr><td colspan="4" class="vazio">Fila vazia.</td></tr>'}</tbody></table></div>
 <p class="nota tec">Lida de ${esc(r.fila)} com as regras do escalonador, sem rodar nada. Para pausar o robô entre um ciclo e outro, crie o arquivo ${esc(r.pausar)}. Os controles (pausar, nova tarefa, aprovar lições) ficam no app do robô: <a href="http://127.0.0.1:${esc(r.porta)}/" target="_blank" rel="noopener">abrir</a>.</p></section>
-<aside class="nv-lado">${lado}${diario}</aside></div>`
+<aside class="nv-lado">${lado}${licoes}${diario}</aside></div>`
   }
   return moldura({ titulo: tituloAba(est), nonce, corpo, barra: cabecalho({ lista, atual: null, aba: 'robo', est, contagens, volta: '/novo/robo', direita: `<a class="btn" href="">Atualizar</a>` }) })
+}
+
+/* ================= plano do dia (gerente) ================= */
+const urlFila = (porta) => `http://127.0.0.1:${Number(porta) || 8770}/`
+const hojeLocal = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` }
+
+/* Plano do dia de um projeto: tarefas propostas (com o motivo e o estado), perguntas, custo e decisões.
+   Só leitura. "Pôr na fila" e "Agora não" só existem na tela da fila (porta do robô, com token): aqui são links.
+   "Pausar/Ligar gerente" usa o POST /acao/gerente que já existia (checa a origem). */
+export function planoDoDiaHtml(projeto, { volta, porta } = {}) {
+  if (!projeto.gerente) return `<section class="card" id="gerente" aria-label="Plano do dia"><h2>Plano do dia</h2><p class="nota">Este projeto não tem gerente ligado.</p></section>`
+  const r = lerTrabalhoDoDia(projeto.apelido)
+  let s = { pausado: false, postas: 0, limite: 0, respondidas: 0, custoUSD: 0 }
+  let decisoes = []
+  try { s = resumoDoDia(projeto) } catch { /* sem registro */ }
+  try { decisoes = lerDecisoes().filter((d) => d.projeto === projeto.apelido && hojeLocal(Date.parse(d.quando)) === hojeLocal(Date.now())).slice(-8).reverse() } catch { /* idem */ }
+  const estadoSelo = (x) => x.estado === 'na fila' ? (x.sozinho ? selo('ok', 'pôs sozinho na fila') : selo('ok', `na fila${x.filaId ? ` · ${x.filaId}` : ''}`)) : x.estado === 'agora não' ? selo('mut', 'agora não') : selo('am', 'proposta')
+  const botoes = (x) => x.estado ? '' : `<span class="acoes"><a class="btn prim" href="${esc(urlFila(porta))}" target="_blank" rel="noopener">Pôr na fila (na tela do robô)</a><a class="btn" href="${esc(urlFila(porta))}" target="_blank" rel="noopener">Agora não</a></span>`
+  const pausa = `<form method="post" action="/acao/gerente"><input type="hidden" name="apelido" value="${esc(projeto.apelido)}"><input type="hidden" name="acao" value="${s.pausado ? 'ligar' : 'pausar'}"><input type="hidden" name="volta" value="${esc(volta)}"><button class="btn">${s.pausado ? 'Ligar gerente' : 'Pausar gerente'}</button></form>`
+  let corpo
+  if (!r) corpo = '<p class="nota">O gerente ainda não rodou hoje.</p>'
+  else if (!r.ok) corpo = `<p class="nota aviso">Sem trabalho do dia: ${esc(r.aviso)}</p>`
+  else corpo = `<p class="nota" style="margin:0 0 8px">Só proposta: nada entra na fila sem o seu OK (ou sem as regras de pôr sozinho).</p>
+${(r.perguntas || []).map((x) => `<div class="lin"><span class="selo am">pergunta</span><span class="tx">${esc(x.texto)}${x.sugestao ? `<span class="sub">Sugestão: ${esc(x.sugestao)}</span>` : ''}</span></div>`).join('')}
+${(r.tarefas || []).map((x) => `<div class="lin"><span class="selo ink">${esc(x.prioridade)}</span><span class="tx"><b>${esc(x.titulo)}</b>${x.fase ? ` <span class="quando">· Fase ${esc(x.fase)}</span>` : ''}<span class="sub">Por quê: ${esc(x.porque || x.item)}</span><span class="sub tec">onde: ${esc((x.escopo || []).join(', '))} · até ${esc(x.maxArquivos)} arquivos${x.dependeDe ? ` · depende de ${esc(x.dependeDe)}` : ''}</span></span>${estadoSelo(x)}${botoes(x)}</div>`).join('') || '<p class="vazio">Nenhuma tarefa proposta hoje.</p>'}`
+  const dec = decisoes.length ? `<details open><summary>Decisões de hoje · ${decisoes.length}</summary><ul class="lista-simples">${decisoes.map((d) => `<li><span class="quando">${horaMin(Date.parse(d.quando))}</span> <b>${esc(d.decisao)}</b>: ${esc(d.item)} <span class="mut">— ${esc(d.motivo)}</span></li>`).join('')}</ul></details>` : ''
+  const rodou = r?.quando ? `Rodou às ${horaMin(Date.parse(r.quando))}` : 'Ainda não rodou hoje'
+  return `<section class="card plano-dia" id="gerente" aria-label="Plano do dia"><div class="topo"><h2>Plano do dia</h2>${selo(s.pausado ? 'mut' : 'ok', s.pausado ? 'gerente pausado' : 'gerente ligado')}${pausa}</div>
+<p class="nota" style="margin:0 0 8px">${esc(rodou)} · custo do dia US$ ${Number(s.custoUSD || 0).toFixed(2)} · ${s.postas}${s.limite ? ` de ${s.limite}` : ''} tarefas postas sozinho · ${s.respondidas} pergunta(s) respondida(s)</p>
+${corpo}${dec}</section>`
+}
+
+/* Um resumo por projeto, para a visão geral. */
+export function resumoPlanosHtml(lista) {
+  const cartoes = lista.filter((p) => p.gerente).map((p) => {
+    const r = lerTrabalhoDoDia(p.apelido)
+    let s = { pausado: false, custoUSD: 0, postas: 0 }
+    try { s = resumoDoDia(p) } catch { /* sem registro */ }
+    const t = r?.ok ? r.tarefas || [] : []
+    const livres = t.filter((x) => !x.estado).length
+    const nq = (r?.ok ? r.perguntas || [] : []).length
+    return `<a class="cartao card" href="/novo/p/${esc(p.apelido)}#gerente"><div class="cab">${logoNovo(p)}<div><h3>${nomeLogo(p)}</h3></div></div><div class="selos">${selo(s.pausado ? 'mut' : 'ok', s.pausado ? 'gerente pausado' : 'gerente ligado')}${r ? '' : selo('mut', 'não rodou hoje')}${r && !r.ok ? selo('al', 'sem plano') : ''}</div>
+<div class="prog"><div class="t">${t.length} ${plural(t.length, 'tarefa proposta', 'tarefas propostas')} · ${livres} esperando você · ${nq} ${plural(nq, 'pergunta', 'perguntas')} · US$ ${Number(s.custoUSD || 0).toFixed(2)}</div></div></a>`
+  })
+  if (!cartoes.length) return ''
+  return `<section id="plano-dia" aria-label="Plano do dia"><h2 style="margin-bottom:12px">Plano do dia</h2><div class="cartoes">${cartoes.join('')}</div></section>`
+}
+
+/* ================= atividade das sessões ================= */
+export async function paginaNovoAtividade({ projeto = null, lista = [], nonce = '' } = {}) {
+  const todas = lerAtividade()
+  const r = projeto ? filtrar(todas, doProjeto(projeto)) : todas
+  const est = estadoRobo()
+  const itens = itensEsperando(lista, todas, lerRobo(), est)
+  const contagens = new Map(lista.map((p) => [p.apelido, itens.filter((i) => i.proj === p.apelido).length]))
+  const ok = r && !r.ausente && !r.erro
+  const subs = ok ? r.trabalhando.reduce((n, s) => n + s.subagentes.filter((x) => x.estado === 'rodando').length, 0) : 0
+  const aprov = ok ? r.esperando : []
+  const alertas = itensAlerta(r, { comProjeto: !projeto })
+  const resumo = ok ? `${r.trabalhando.length} ${plural(r.trabalhando.length, 'sessão aberta', 'sessões abertas')} · ${subs} ${plural(subs, 'subagente rodando', 'subagentes rodando')} · ${aprov.length} ${plural(aprov.length, 'esperando aprovação', 'esperando aprovação')}` : 'sem dados de atividade'
+  const nomeProj = (x) => { const p = lista.find((q) => doProjeto(q)(x)); return p ? `<b>${esc(p.nome)}</b> · ` : '' }
+  const base = projeto ? `/novo/p/${projeto.apelido}/atividade` : '/novo/atividade'
+  const corpo = `${r?.erro ? aviso(`Não deu para ler a atividade das sessões (${r.erro}).`) : ''}
+<div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>Atividade${projeto ? ` · ${nomeLogo(projeto)}` : ' das sessões'}</h1><p class="nv-sub">${esc(resumo)}</p></div>${botaoModo}</div>
+<section class="espera" id="aprovacoes" aria-label="Aprovações pendentes"><h2>Aprovações pendentes · ${aprov.length}</h2>${aprov.map((w) => `<div class="li"><span class="selo bco">aprovação</span><span class="tx">${projeto ? '' : nomeProj(w)}Sessão <code>${esc(String(w.sessao || '').slice(0, 8))}</code> pede para usar <code>${esc(w.ferramenta)}</code><span class="sub">Aprove ou negue na própria sessão do Claude.</span></span><span class="quando">há ${esc(duracao(w.haMs))}</span></div>`).join('') || '<div class="li"><span class="tx">Nenhuma aprovação pendente.</span></div>'}</section>
+${alertas.length ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : ''}
+<section class="card sessoes" id="sessoes" aria-label="Sessões">${blocoSessoes(r, { comProjeto: !projeto, titulo: 'h2', volta: base })}</section>
+<p class="rodape tec">${projeto ? `Só o que é de ${esc(projeto.nome)}. ` : ''}Lido dos ganchos das sessões (lerAtividade); “sem resposta” = sem evento há ${esc(ok ? r.fantasmaMin ?? 30 : 30)} min. Só leitura.</p>`
+  return moldura({ titulo: `Atividade — ${tituloAba(est)}`, nonce, corpo, barra: cabecalho({ lista, atual: projeto, aba: 'atividade', est, contagens, volta: base, direita: `<a class="btn" href="">Atualizar</a>` }) })
 }

@@ -184,3 +184,25 @@ html:not(.tecnico) .tec{display:none!important}html.tecnico .simp{display:none!i
   .nv-nav{width:100%}
 }
 @media print{.nv-barra,.chatlat{display:none}}
+
+/* atividade, plano do dia e fila (telas completas) */
+.plano-dia .topo{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:4px}
+.plano-dia .topo h2{flex:1;min-width:160px}
+.plano-dia .topo form{margin:0}
+.plano-dia .acoes{display:flex;flex-wrap:wrap;gap:8px}
+.plano-dia .lin .tx{min-width:240px}
+.licoes .lin .btn{flex:none}
+.nv .sessoes .arvore code,.nv .alerta code{overflow-wrap:anywhere}
+.nv .sessoes details>summary{font-weight:600}
+@media (max-width:700px){
+  .plano-dia .acoes,.plano-dia .acoes .btn{width:100%;justify-content:center}
+  .plano-dia .topo .btn,.licoes .lin .btn,.titulo-linha .btn{width:100%;justify-content:center}
+  /* tabela da fila vira cartões (CelularRobo) */
+  .nv .rolar table,.nv .rolar thead,.nv .rolar tbody,.nv .rolar tr,.nv .rolar td{display:block;width:100%}
+  .nv .rolar thead{position:absolute;left:-9999px}
+  .nv .rolar tr{border:1px solid var(--ln);border-radius:10px;padding:8px 12px;margin-bottom:8px;background:var(--s2)}
+  .nv .rolar td{border:0;padding:4px 0;white-space:normal!important;min-width:0!important}
+  .tarefa-atual .topo h2{min-width:0;flex-basis:100%}
+  .tarefa-atual .meta{gap:8px 16px}
+  .nv .sessoes .esp{flex-wrap:wrap}
+}

@@ -166,7 +166,11 @@ Uma tela nova, no desenho aprovado (cores claro e escuro, fontes e cantos do des
 
 - Visão geral: `http://127.0.0.1:8766/novo`
 - Um projeto: `http://127.0.0.1:8766/novo/p/<apelido>` (o apelido é o do projetos.json)
-- Fila do robô: `http://127.0.0.1:8766/novo/robo`
+- Fila do robô: `http://127.0.0.1:8766/novo/robo` (tarefa atual, fila, diário de hoje e lições em quarentena)
+- Atividade das sessões: `http://127.0.0.1:8766/novo/atividade` (ou só de um projeto: `/novo/p/<apelido>/atividade`): aprovações pendentes, alertas, árvore de sessões e subagentes, sem resposta e terminados hoje
+- Plano do dia: dentro da página de cada projeto (`/novo/p/<apelido>#gerente`) e, na visão geral, um resumo por projeto
+
+Pausar a fila, criar tarefa, aprovar lição, Pôr na fila e Agora não ficam na tela do robô (porta 8770, que tem a senha da sessão): na tela nova são botões que levam até lá. Só "Pausar/Ligar gerente" age aqui, pelo botão que já existia.
 
 Mostra os mesmos dados da tela atual, só leitura. Vale também no celular (a janela estreita vira uma coluna). O botão do tema (◐ ☀ ☾) e o "Modo simples / Detalhes técnicos" funcionam igual.
 

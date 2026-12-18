@@ -176,7 +176,8 @@ Para que serve: deixar o painel mais bonito e rápido, no mesmo padrão visual d
 2. Depois, a tela nova, no desenho já aprovado. Montada em `/novo`, ao lado da atual. **Feito.**
 3. Abre em menos de 2 segundos. **Feito.**
 4. Já vem com o logo dos 4 estados e o chat com o robô. **Feito.**
-5. Trocar a tela atual pela nova: espera o OK do dono.
+5. Telas que faltavam do desenho: Atividade, Plano do dia e a fila completa (com lições), também no celular de 390 px. **Feito.**
+6. Trocar a tela atual pela nova: espera o OK do dono.
 
 **Saída:** a tela nova mostra tudo o que o painel de hoje mostra, com o logo e o chat, e abre em menos de 2 segundos.
 
@@ -186,7 +187,10 @@ Para que serve: deixar o painel mais bonito e rápido, no mesmo padrão visual d
 - Os dados saem das mesmas funções da tela atual: `dadosGeral()` e `dadosProjeto()` em `painel/gerar_painel.mjs` (a tela atual passou a usá-las também). A visão geral guarda o git e o GitHub por 20 s em memória; com o guardado quente a página abre em cerca de 0,1 s.
 - `painel/novo.mjs` monta o HTML; `painel/app/novo.css` traz as cores, fontes, espaços e cantos do design system (claro e escuro, pelo mesmo seletor de tema); a barra de cima é a `barraEstadoHtml` (logo dos 4 estados e botão do chat).
 - Testes em `painel/novo.test.mjs`: 3 rotas, tema, projeto sem CONTROLE.md e sem logo, nenhum POST novo, escape de HTML.
-- Ainda não tem: a tela "Atividade" separada e a de "Plano do dia" do desenho (a atividade das sessões aparece dentro das telas).
+- Atividade: `/novo/atividade` e `/novo/p/<apelido>/atividade` (`paginaNovoAtividade`, reaproveita `lerAtividade`, `filtrar`, `itensAlerta` e `blocoSessoes` de `painel/atividade.mjs`).
+- Plano do dia: `planoDoDiaHtml` (página do projeto) e `resumoPlanosHtml` (visão geral), com `lerTrabalhoDoDia` e `resumoDoDia`/`lerDecisoes`. "Pôr na fila" e "Agora não" são links para a tela da fila (8770, com token); só "Pausar/Ligar gerente" usa o POST /acao/gerente que já existia.
+- Fila: `lerLicoes()` em `painel/robo.mjs` lê só DESCOBERTAS.md e estado/descobertas_pendentes.json; Pausar, Nova tarefa e Aprovar levam à 8770. No celular a tabela da fila vira cartões. Nenhum POST novo.
+- Diferenças restantes do desenho: o robô e as lições vêm com o texto da fila real; a árvore de sessões usa o bloco já existente (mesmo texto da tela atual).
 
 ### Fase 7 — Robô na VPS: vai fazer
 
