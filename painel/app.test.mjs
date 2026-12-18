@@ -31,7 +31,7 @@ const pedir = (caminho, { metodo = 'GET', headers = {} } = {}) => new Promise((o
   r.on('error', falha); r.end()
 })
 before(async () => {
-  filho = spawn(process.execPath, [join(aqui, 'painel-servidor.mjs')], { stdio: 'ignore', env: { ...process.env, PAINEL_PORTA: String(PORTA), PAINEL_PROJETOS: join(raiz, 'projetos.json'),
+  filho = spawn(process.execPath, [join(aqui, 'painel-servidor.mjs')], { stdio: 'ignore', env: { ...process.env, PAINEL_AO_VIVO: '0', PAINEL_PORTA: String(PORTA), PAINEL_PROJETOS: join(raiz, 'projetos.json'),
     PAINEL_ROBO_DADOS: sub('robo'), PAINEL_ATIVIDADE: sub('atividade'), PAINEL_PROGRESSO: sub('progresso'), PAINEL_GERENTE_DADOS: sub('gerente'), CHAT_DADOS: chat, PAINEL_RESOLVIDOS: sub('resolvidos') } })
   for (let i = 0; i < 50; i++) { try { await pedir('/novo.css'); return } catch { await new Promise((r) => setTimeout(r, 200)) } }
   throw new Error('servidor de teste não subiu')
