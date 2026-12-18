@@ -215,6 +215,16 @@ const ROT_ROBO = { feita: 'concluída', espera_voce: 'esperando revisão', trava
 const CLASSE_ROBO = { feita: 'mut', espera_voce: 'am', travada: 'al', pronta: 'ink', aguarda: 'mut', area: 'mut', pasta: 'am', tentada: 'mut' }
 const CI = { verde: ['ok', 'verde'], vermelho: ['al', 'vermelho'], rodando: ['am', 'rodando'], sem: ['mut', 'não rodou'] }
 
+/* Linha da main: CI do último commit da main (rodando/verde/vermelho com link); "não rodou" só sem execução. */
+export function seloCIMain(a, c) {
+  if (a.branch === 'main' && c && !c.semGithub && !c.erro) {
+    const [cl, txt] = CI[c.estado] || CI.sem
+    const s = selo(cl, txt)
+    return c.url && c.estado !== 'sem' ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${s}</a>` : s
+  }
+  return selo('mut', 'não rodou')
+}
+
 export async function paginaNovoProjeto(projeto, { nonce = '', atualizarHref = '', prontoTodas = false } = {}) {
   const t0 = Date.now()
   const { lista, erro: erroLista } = await import('./projetos.mjs').then((m) => m.lerProjetos())
@@ -258,7 +268,7 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
     const w = porPasta.get(a.pasta)
     const pr = w?.branch && v.prPorBranch.get(w.branch)
     const ci = pr ? CI[pr.ci] || CI.sem : null
-    return `<tr${a.ordem ? ' class="feito"' : ''}><td><code>${esc(a.nome)}</code>${a.fazendo ? `<small>${esc(a.fazendo.length > 110 ? a.fazendo.slice(0, 109) + '…' : a.fazendo)}</small>` : ''}</td><td><code>${esc(a.branch)}</code></td><td>${w?.naoEnviados > 0 ? `${w.naoEnviados} ${plural(w.naoEnviados, 'commit', 'commits')}` : '—'}</td><td>${pr ? `#${pr.numero}` : 'sem PR'}</td><td>${ci ? selo(ci[0], ci[1]) : selo('mut', 'não rodou')}</td><td>${a.situacao.map(([c, t]) => selo({ ok: 'ok', and: 'am', blq: 'al', pen: 'mut', ac: 'ok' }[c] || 'mut', t)).join(' ')}</td></tr>`
+    return `<tr${a.ordem ? ' class="feito"' : ''}><td><code>${esc(a.nome)}</code>${a.fazendo ? `<small>${esc(a.fazendo.length > 110 ? a.fazendo.slice(0, 109) + '…' : a.fazendo)}</small>` : ''}</td><td><code>${esc(a.branch)}</code></td><td>${w?.naoEnviados > 0 ? `${w.naoEnviados} ${plural(w.naoEnviados, 'commit', 'commits')}` : '—'}</td><td>${pr ? `#${pr.numero}` : 'sem PR'}</td><td>${ci ? selo(ci[0], ci[1]) : seloCIMain(a, d.vivo.ciMain)}</td><td>${a.situacao.map(([c, t]) => selo({ ok: 'ok', and: 'am', blq: 'al', pen: 'mut', ac: 'ok' }[c] || 'mut', t)).join(' ')}</td></tr>`
   }).join('')
   const emAnd = `<section class="card" aria-label="Em andamento"><h2>Em andamento</h2><div class="rolar"><table><thead><tr><th>Pasta</th><th>Branch</th><th>À frente</th><th>PR</th><th>CI</th><th>Situação</th></tr></thead><tbody>${andamento || '<tr><td colspan="6" class="vazio">Nenhuma pasta de trabalho.</td></tr>'}</tbody></table></div></section>`
 
