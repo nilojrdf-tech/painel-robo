@@ -16,6 +16,7 @@ import { resumoDoDia, lerDecisoes } from './gerente_auto.mjs'
 import { classePct, textoPct, detalhePct, NOTA_REGRA } from './fases_percentual.mjs'
 import { ICONE_ABA, SCRIPT_TEMA, BOTAO_TEMA, ehOKit } from './marca/tema.mjs'
 import { simplificar } from './simples.mjs'
+import { PWA_HEAD, BOTAO_AVISOS, SCRIPT_APP } from './app.mjs'
 
 export const CSS_NOVO = '/novo.css'
 const SCRIPT_MODO_CEDO = `try{if(localStorage.getItem('painel-modo')==='tecnico')document.documentElement.classList.add('tecnico')}catch(e){}`
@@ -86,7 +87,7 @@ function cabecalho({ lista, atual, aba, est, contagens, direita = '', volta }) {
     + (atual?.painelBonito ? `<a href="/p/${esc(atual.apelido)}/graficos">Gráficos e fases</a>` : '')
     + `<a href="${atual ? `/novo/p/${esc(atual.apelido)}/atividade` : '/novo/atividade'}"${aba === 'atividade' ? ' aria-current="page"' : ''}>Atividade</a>`
     + `<a href="/novo/robo"${aba === 'robo' ? ' aria-current="page"' : ''}>Robô</a></nav>`
-  const pills = `${sel}${nav}<div class="nv-direita">${direita}${BOTAO_TEMA}</div>`
+  const pills = `${sel}${nav}<div class="nv-direita">${direita}${BOTAO_AVISOS}${BOTAO_TEMA}</div>`
   const formPausa = (apelido, acao, rotulo, cls) => `<form method="post" action="/acao/gerente"><input type="hidden" name="apelido" value="${esc(apelido)}"><input type="hidden" name="acao" value="${esc(acao)}"><input type="hidden" name="volta" value="${esc(volta)}"><button class="${esc(cls)}">${esc(rotulo)}</button></form>`
   return `<div class="nv-barra">${barraEstadoHtml(est, { pills, formPausa, hrefVer: '/novo#esperando', chat: { conversa: atual ? atual.apelido : 'geral', nome: atual ? atual.nome : 'Visão geral', volta } })}</div>`
 }
@@ -94,7 +95,7 @@ function cabecalho({ lista, atual, aba, est, contagens, direita = '', volta }) {
 function moldura({ titulo, nonce, corpo, barra }) {
   const n = nonce ? ` nonce="${esc(nonce)}"` : ''
   return `<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}${PWA_HEAD}
 <title>${esc(titulo)}</title>
 <link rel="stylesheet" href="${CSS_NOVO}">
 <style>${CSS_ESTADO}</style>
@@ -107,6 +108,7 @@ ${barra}
 ${corpo}
 </main>
 <script${n}>${SCRIPT_PAGINA}</script>
+<script${n}>${SCRIPT_APP}</script>
 </body></html>`
 }
 
