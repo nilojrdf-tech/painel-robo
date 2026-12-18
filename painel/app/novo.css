@@ -207,3 +207,13 @@ html:not(.tecnico) .tec{display:none!important}html.tecnico .simp{display:none!i
   .nv .sessoes .esp{flex-wrap:wrap}
 }
 .btn[hidden]{display:none!important}
+
+/* Pronto: discreto e recolhido, no fim da página */
+.nv details.pronto{margin-top:16px}
+.nv details.pronto>summary{list-style:none;display:flex;align-items:center;gap:8px}
+.nv details.pronto>summary::-webkit-details-marker{display:none}
+.nv details.pronto>summary::before{content:"▸";color:var(--mut);font-size:12px;transition:transform .15s}
+.nv details.pronto[open]>summary::before{transform:rotate(90deg)}
+.nv details.pronto>summary h2{font-size:15px;font-weight:600;margin:0;color:var(--mut)}
+.nv details.pronto .lin.curta{display:flex;gap:10px;padding:4px 0;font-size:13px}
+.nv details.pronto .lin.curta .quando{flex:none;min-width:44px}

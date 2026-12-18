@@ -218,7 +218,7 @@ http.createServer(async (req, res) => {
       if (mn[2]) { const nonce = randomBytes(16).toString('base64'); return pagina(res, await paginaNovoAtividade({ projeto: pj, lista, nonce }), cspNovo(nonce, "; connect-src 'self'")) }
       if (atualizar) { invalidarPagina(pj); res.writeHead(302, { ...BASE, location: `/novo/p/${pj.apelido}` }); return res.end() }
       const nonce = randomBytes(16).toString('base64')
-      return pagina(res, await paginaNovoProjeto(pj, { nonce }), cspNovo(nonce, "; connect-src 'self'"))
+      return pagina(res, await paginaNovoProjeto(pj, { nonce, prontoTodas: /[?&]pronto=todas\b/.test(req.url) }), cspNovo(nonce, "; connect-src 'self'"))
     }
     if (rota === '/robo') {
       const nonce = randomBytes(16).toString('base64')

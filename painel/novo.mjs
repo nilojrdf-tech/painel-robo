@@ -22,6 +22,7 @@ export const CSS_NOVO = '/novo.css'
 const SCRIPT_MODO_CEDO = `try{if(localStorage.getItem('painel-modo')==='tecnico')document.documentElement.classList.add('tecnico')}catch(e){}`
 const SCRIPT_PAGINA = `(function(){var b=document.getElementById('modo');if(b){var m=function(){b.setAttribute('aria-pressed',document.documentElement.classList.contains('tecnico')?'true':'false')};m();b.addEventListener('click',function(){var h=document.documentElement,t=!h.classList.contains('tecnico');h.classList.toggle('tecnico',t);try{localStorage.setItem('painel-modo',t?'tecnico':'simples')}catch(e){}m()})}
 var q=document.getElementById('procurar');if(q)q.addEventListener('input',function(){var v=q.value.toLowerCase();document.querySelectorAll('.nv-lista li').forEach(function(l){l.style.display=l.textContent.toLowerCase().indexOf(v)<0?'none':''})});
+document.querySelectorAll('details[data-lembrar]').forEach(function(d){var k='painel-'+d.getAttribute('data-lembrar');try{var s=localStorage.getItem(k);if(s==='aberto'&&!d.open)d.open=true;else if(s==='fechado'&&location.search.indexOf('pronto=todas')<0)d.open=false}catch(e){}d.addEventListener('toggle',function(){try{localStorage.setItem(k,d.open?'aberto':'fechado')}catch(e){}})});
 setTimeout(function(){if(location.hash!=='#chat'&&!document.querySelector('.nv-sel[open]'))location.reload()},60000)})()`
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -165,8 +166,8 @@ ${fila ? `<span class="sub">fila: ${fila.avaliadas.filter((t) => t.situacao === 
 ${itens.map((i) => linhaEsperando(i)).join('') || '<div class="li"><span class="tx">Nada esperando por você agora.</span></div>'}
 <p class="nota tec">Aprovações das sessões do Claude (ganchos), itens “Esperando” dos CONTROLE.md, tarefas da fila prontas ou travadas e perguntas do gerente.</p></section>
 ${nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : ''}
-<section class="cartoes" aria-label="Projetos">${resumos.map(cartao).join('')}</section>
 ${faixa}
+<section class="cartoes" aria-label="Projetos">${resumos.map(cartao).join('')}</section>
 ${resumoPlanosHtml(lista)}
 <section class="card sessoes" id="sessoes">${blocoSessoes(atividade, { titulo: 'h2', volta: '/novo' })}</section>
 <p class="rodape tec">Os mesmos dados da tela atual (dadosGeral): git, GitHub, plano, CONTROLE.md, fila e ganchos. Só leitura.</p>`
@@ -179,7 +180,7 @@ const ROT_ROBO = { feita: 'concluída', espera_voce: 'esperando revisão', trava
 const CLASSE_ROBO = { feita: 'mut', espera_voce: 'am', travada: 'al', pronta: 'ink', aguarda: 'mut', area: 'mut', pasta: 'am', tentada: 'mut' }
 const CI = { verde: ['ok', 'verde'], vermelho: ['al', 'vermelho'], rodando: ['am', 'rodando'], sem: ['mut', 'não rodou'] }
 
-export async function paginaNovoProjeto(projeto, { nonce = '', atualizarHref = '' } = {}) {
+export async function paginaNovoProjeto(projeto, { nonce = '', atualizarHref = '', prontoTodas = false } = {}) {
   const t0 = Date.now()
   const { lista, erro: erroLista } = await import('./projetos.mjs').then((m) => m.lerProjetos())
   const { dados: d, visao: v, geradoEm, ref } = await dadosProjeto(projeto)
@@ -221,9 +222,13 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
 
   // pronto
   const prontoItens = d.prs.erro || d.prs.semGithub ? [] : v.prontoPRs
-  const pronto = `<section class="card" aria-label="Pronto"><h2>Pronto · ${d.prs.erro ? '—' : prontoItens.length}</h2>${d.prs.erro ? '<p class="nota aviso">O GitHub não respondeu agora; a lista volta na próxima atualização.</p>'
-    : prontoItens.map((p) => `<div class="lin"><span class="selo ok">na main</span><span class="tx">PR #${p.numero} “${esc(p.titulo)}”${link(p.url, 'ver')}</span><span class="quando">${data(p.quando)}</span></div>`).join('') || '<p class="vazio">Nada novo nos últimos 7 dias.</p>'}
-<details class="tec"><summary>Commits da ${esc(ref || 'main')} nesse período (${d.main.commits.length})</summary><ul>${d.main.commits.map((c) => `<li><span class="quando">${data(c.quando)}</span> <code>${esc(c.hash)}</code> ${esc(c.assunto)}</li>`).join('')}</ul></details></section>`
+  // Pronto: recolhido por padrão (o painel lembra aberto/fechado), no fim da página. Aberto: as 5 últimas entregas, uma linha cada.
+  const prontoOrd = [...prontoItens].sort((a, b) => (b.quando || 0) - (a.quando || 0))
+  const prontoVer = prontoTodas ? prontoOrd : prontoOrd.slice(0, 5)
+  const ultima = prontoOrd[0]?.quando ? ` <span class="quando">· última em ${data(prontoOrd[0].quando)}</span>` : ''
+  const pronto = `<details class="card pronto" id="pronto" data-lembrar="novo-pronto"${prontoTodas ? ' open' : ''}><summary><h2>Pronto · ${d.prs.erro ? '—' : prontoItens.length}${ultima}</h2></summary>${d.prs.erro ? '<p class="nota aviso">O GitHub não respondeu agora; a lista volta na próxima atualização.</p>'
+    : prontoVer.map((p) => `<div class="lin curta"><span class="quando">${data(p.quando)}</span><span class="tx">${esc(String(p.titulo).length > 70 ? String(p.titulo).slice(0, 67) + '…' : p.titulo)}${link(p.url, 'ver')}</span></div>`).join('') || '<p class="vazio">Nada novo nos últimos 7 dias.</p>'}${!prontoTodas && prontoOrd.length > 5 ? `<p class="nota"><a href="/novo/p/${esc(projeto.apelido)}?pronto=todas#pronto">ver todas (${prontoOrd.length})</a></p>` : ''}
+<details class="tec"><summary>Commits da ${esc(ref || 'main')} nesse período (${d.main.commits.length})</summary><ul>${d.main.commits.map((c) => `<li><span class="quando">${data(c.quando)}</span> <code>${esc(c.hash)}</code> ${esc(c.assunto)}</li>`).join('')}</ul></details></details>`
 
   // trabalho do dia do gerente
   const gerente = planoDoDiaHtml(projeto, { volta: `/novo/p/${projeto.apelido}`, porta: lerRobo().porta })
@@ -257,8 +262,8 @@ ${projeto.painelBonito ? `<a href="/p/${esc(projeto.apelido)}/graficos" style="d
 <div class="nv-duas"><div class="nv-col">
 <section id="esperando" class="espera" aria-label="Esperando por você"><h2>Esperando por você · ${nEsp}</h2>${linhasEsp || '<div class="li"><span class="tx">Nada esperando por você agora.</span></div>'}<p class="nota tec">${esc(controleNota)}</p></section>
 ${alertas}${normais}
-${trab}${emAnd}${pronto}${gerente}${sess}
-</div><aside class="nv-lado">${fasesHtml}${decidido}${ro}</aside></div>
+${trab}${gerente}${emAnd}${sess}${pronto}
+</div><aside class="nv-lado">${fasesHtml}${ro}${decidido}</aside></div>
 <p class="rodape tec">Os mesmos dados da tela atual (dadosProjeto) em ${((Date.now() - t0) / 1000).toFixed(1)} s. ${f.ultimoFim ? `Último git fetch ${ha(f.ultimoFim)}.` : ''}</p>`
   return moldura({ titulo: `${projeto.nome} — ${tituloAba(est)}`, nonce, corpo, barra: cabecalho({ lista, atual: projeto, aba: 'agora', est, contagens, volta: `/novo/p/${projeto.apelido}`,
     direita: `<span>${d.main.atualizadaEm ? `GitHub lido ${ha(d.main.atualizadaEm)}` : `atualizado às ${horaMin(geradoEm)}`}</span><a class="btn" href="${esc(atualizarHref || `/novo/p/${projeto.apelido}?atualizar=1`)}">Atualizar</a>` }) })
