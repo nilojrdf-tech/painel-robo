@@ -157,3 +157,50 @@ test('processo: projeto desligado sai 0 sem imprimir', () => {
   assert.equal(r.status, 0);
   assert.equal(r.stdout, '');
 });
+
+// ---- ordens do dono pelo chat (painel/ordens.mjs) e "pare" (local/empurrador/PAUSAR-<apelido>) ----
+const gravarOrdens = (lista) => { fs.mkdirSync(path.join(T, 'chat'), { recursive: true }); fs.writeFileSync(path.join(T, 'chat', 'ordens.json'), JSON.stringify(lista)); };
+const semEmpurrador = () => {
+  montar();
+  const j = JSON.parse(fs.readFileSync(ARQ, 'utf8'));
+  j.projetos[0].empurrador = false;
+  fs.writeFileSync(ARQ, JSON.stringify(j));
+};
+
+test('ordem válida do chat: projeto sem "empurrador" passa a ser empurrado; vencida, não', () => {
+  semEmpurrador();
+  gravarOrdens([]);
+  assert.equal(E.decidir(ent()).empurrar, false);
+  const agora = Date.now();
+  gravarOrdens([{ id: 'x', projeto: 'a', texto: 'toque o projeto', desde: new Date(agora - 60000).toISOString(), ate: new Date(agora + 3600000).toISOString() }]);
+  assert.equal(E.ordemValida('a', agora), true);
+  assert.equal(E.ordemValida('b', agora), false);
+  const r = E.decidir(ent());
+  assert.equal(r.empurrar, true);
+  assert.match(r.reason, /Fazer a tela de listagem/);
+  // vencida
+  gravarOrdens([{ id: 'x', projeto: 'a', texto: 'toque o projeto', desde: new Date(agora - 7200000).toISOString(), ate: new Date(agora - 3600000).toISOString() }]);
+  assert.equal(E.ordemValida('a', agora), false);
+  fs.rmSync(DADOS, { recursive: true, force: true });
+  assert.equal(E.decidir(ent()).empurrar, false);
+  // ordem de outro projeto não vale para este
+  gravarOrdens([{ id: 'y', projeto: 'b', texto: 'x', desde: new Date().toISOString(), ate: new Date(agora + 3600000).toISOString() }]);
+  assert.equal(E.decidir(ent()).empurrar, false);
+});
+
+test('quem já tem "empurrador": true continua igual, e PAUSAR-<apelido> deixa parar (mesmo com ordem)', () => {
+  montar();
+  gravarOrdens([]);
+  assert.equal(E.decidir(ent()).empurrar, true);
+  fs.mkdirSync(DADOS, { recursive: true });
+  fs.writeFileSync(path.join(DADOS, 'PAUSAR-a'), 'pausado');
+  assert.equal(E.decidir(ent()).empurrar, false);
+  assert.equal(reg().at(-1).decisao, 'deixou');
+  assert.match(reg().at(-1).motivo, /mandou parar/);
+  const agora = Date.now();
+  gravarOrdens([{ id: 'z', projeto: 'a', texto: 'x', desde: new Date().toISOString(), ate: new Date(agora + 3600000).toISOString() }]);
+  assert.equal(E.decidir(ent()).empurrar, false);
+  fs.rmSync(path.join(DADOS, 'PAUSAR-a'));
+  assert.equal(E.decidir(ent()).empurrar, true);
+  gravarOrdens([]);
+});

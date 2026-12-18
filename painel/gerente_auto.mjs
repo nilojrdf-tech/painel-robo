@@ -131,7 +131,7 @@ export function registrarDecisao({ projeto, decisao, motivo, item }, { pasta = P
 
 const doDia = (apelido, decisao, { pasta = PASTA_GERENTE, agora = new Date() } = {}) =>
   lerDecisoes({ pasta }).filter((d) => d.projeto === apelido && d.decisao === decisao && hojeISO(new Date(d.quando)) === hojeISO(agora))
-export const postasHoje = (apelido, opc) => doDia(apelido, 'pôs na fila', opc).length
+export const postasHoje = (apelido, opc) => doDia(apelido, 'pôs na fila', opc).length + doDia(apelido, 'pôs na fila (chat)', opc).length
 export const respondidasHoje = (apelido, opc) => doDia(apelido, 'respondeu', opc).length
 
 /* ---------------- pasta livre ---------------- */
@@ -199,7 +199,7 @@ const chavePergunta = (s) => normal(s).slice(0, 200)
 /* ---------------- fila: travou 2 vezes ---------------- */
 
 const chaveTarefa = (t) => normal(String(t.item || t.titulo || '').replace(/\|/g, '/')).slice(0, 80)
-const bate = (descricao, t) => normal(descricao).includes(normal(t.titulo).slice(0, 60))
+export const bate = (descricao, t) => normal(descricao).includes(normal(t.titulo).slice(0, 60))
 
 /** Quantas tarefas "[!]" da fila (já vistas, mesmo que saiam da fila) são desta mesma tarefa. Por projeto. */
 function contarTravadas(apelido, t, tarefasFila, pasta) {
