@@ -204,3 +204,72 @@ test('quem já tem "empurrador": true continua igual, e PAUSAR-<apelido> deixa p
   assert.equal(E.decidir(ent()).empurrar, true);
   gravarOrdens([]);
 });
+
+// ---- item que já terminou não é empurrado de novo ----
+const CONFERIR = 'Conferir o plano com o que já está pronto no código e marcar o que foi feito';
+const entregasEnv = (lista) => { process.env.EMPURRADOR_ENTREGAS = JSON.stringify(lista); };
+const concl = () => { try { return JSON.parse(fs.readFileSync(path.join(DADOS, 'concluidos.json'), 'utf8')); } catch { return {}; } };
+test.afterEach(() => { delete process.env.EMPURRADOR_ENTREGAS; delete process.env.EMPURRADOR_FILA; });
+
+test('bug: entrega juntada cobre o item: não empurra, marca concluído e vai para o próximo', () => {
+  montar({ itens: [CONFERIR, 'Escrever a ajuda da tela'] });
+  entregasEnv([{ quando: Date.now() - 3600_000, titulo: 'Plano conferido com o que já está pronto no código e marcado o que foi feito (#81)' }]);
+  const r = E.decidir(ent());
+  assert.equal(r.empurrar, true);
+  assert.match(r.reason, /Escrever a ajuda da tela/);
+  assert.equal(Object.keys(concl().a).length, 1);
+  // nunca volta ao item concluído, mesmo sem a entrega
+  delete process.env.EMPURRADOR_ENTREGAS;
+  assert.match(E.decidir(ent()).reason, /Escrever a ajuda da tela/);
+});
+
+test('entrega vista no git de verdade (origin/main de um repositório temporário)', () => {
+  montar({ itens: [CONFERIR] });
+  const pc = path.join(T, 'ProjC');
+  fs.mkdirSync(pc, { recursive: true });
+  const g = (...a) => spawnSync('git', ['-C', pc, ...a], { encoding: 'utf8' });
+  g('init', '-q'); g('config', 'user.email', 'x'); g('config', 'user.name', 'x');
+  fs.writeFileSync(path.join(pc, 'a.txt'), '1'); g('add', '.');
+  g('commit', '-q', '-m', 'Plano conferido com o que já está pronto no código e marcado o que foi feito (#81)');
+  g('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  fs.writeFileSync(path.join(pc, 'PLANO.md'), plano([CONFERIR]));
+  fs.writeFileSync(ARQ, JSON.stringify({ projetos: [{ nome: 'C', apelido: 'c', pasta: pc, plano: 'PLANO.md', empurrador: true }] }));
+  const r = E.decidir(ent({ cwd: pc }));
+  assert.equal(r.empurrar, false);
+  assert.equal(reg().at(-1).motivo, 'a fila acabou');
+  assert.ok(concl().c);
+});
+
+test('"Feito." no plano: pula', () => {
+  montar({ itens: [`${CONFERIR} **Feito.**`, 'Escrever a ajuda da tela'] });
+  assert.match(E.decidir(ent()).reason, /Escrever a ajuda da tela/);
+  montar({ itens: [CONFERIR, 'Escrever a ajuda da tela'] });
+  fs.writeFileSync(path.join(pa, 'PLANO.md'), `# Plano\n\n### Fase 1 — A\n- [x] ${CONFERIR}\n\n### Fase 2 — B\n- [ ] Escrever a ajuda da tela\n`);
+  assert.match(E.decidir(ent()).reason, /Escrever a ajuda da tela/);
+});
+
+test('concluído na fila: pula', () => {
+  montar({ itens: [CONFERIR, 'Escrever a ajuda da tela'] });
+  const fila = path.join(T, 'fila'); fs.mkdirSync(fila, { recursive: true });
+  fs.writeFileSync(path.join(fila, 'FILA_ATUAL.md'), `- [x] T1 | ALTA | Area: plano | Projeto: a | ${CONFERIR}\n`);
+  process.env.EMPURRADOR_FILA = fila;
+  assert.match(E.decidir(ent()).reason, /Escrever a ajuda da tela/);
+});
+
+test('sessão responde "já está feito": aceita, marca e não repete', () => {
+  montar({ itens: [CONFERIR] });
+  assert.equal(E.decidir(ent()).empurrar, true);
+  const r = E.decidir(ent({ transcript_path: transcript('Isso já está feito, entrou no PR 81.') }));
+  assert.equal(r.empurrar, false);
+  assert.equal(reg().at(-1).motivo, 'a fila acabou');
+  assert.equal(E.decidir(ent()).empurrar, false);
+  assert.equal(Object.keys(concl().a).length, 1);
+});
+
+test('item sensível com entrega parecida não pula por coincidência', () => {
+  const item = 'Conferir o plano de login e permissões com o que já está pronto no código';
+  montar({ itens: [item] });
+  entregasEnv([{ quando: Date.now() - 1000, titulo: 'Plano de login e permissões conferido com o que já está pronto no código' }]);
+  assert.equal(E.decidir(ent()).empurrar, true);
+  assert.equal(concl().a, undefined);
+});

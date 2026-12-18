@@ -7,7 +7,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { lerProjetos, ARQ_PROJETOS } from '../painel/projetos.mjs';
-import { resumoGerente } from '../painel/gerente.mjs';
+import { resumoGerente, lerPlano } from '../painel/gerente.mjs';
+import { entregaQueCobre, entregasDoProjeto } from '../painel/pergunta_feita.mjs';
+import { achaSensivel } from '../painel/gerente_auto.mjs';
+import { tarefasDoProjeto } from '../painel/chat.mjs';
 import { lerFontes, lerTrabalhoDoDia } from '../painel/gerente_rodada.mjs';
 import { ordensValidas, lerOrdens } from '../painel/ordens.mjs';
 
@@ -69,7 +72,7 @@ export function acharProjeto(cwd, lista) {
 }
 
 /** Próximo item que não depende do dono. { item } | { motivo: 'fila vazia' | 'so dono' }. */
-export function escolherItem({ tarefasDia = [], plano = '', controle = '' }, listas) {
+export function escolherItem({ tarefasDia = [], plano = '', controle = '' }, listas, pular = null) {
   const r = resumoGerente({ plano, controle });
   const emAndamento = r.trabalhando.map((t) => sem(t));
   const jaFazendo = (txt) => { const k = sem(txt).slice(0, 40); return !!k && emAndamento.some((t) => t.includes(k)); };
@@ -79,17 +82,53 @@ export function escolherItem({ tarefasDia = [], plano = '', controle = '' }, lis
   }
   for (const p of r.pendentes) if (!p.depende) candidatos.push({ texto: p.texto, completo: p.texto });
   if (!candidatos.length) return { motivo: 'fila vazia' };
+  let feitos = 0;
   for (const c of candidatos) {
     if (dependeDoDono(c.completo, listas) || jaFazendo(c.texto)) continue;
+    if (pular && pular(c)) { feitos++; continue; }
     return { item: c.texto.replace(/\s+/g, ' ').trim() };
   }
-  return { motivo: 'so dono' };
+  return { motivo: feitos === candidatos.length ? 'fila vazia' : 'so dono' };
+}
+
+// ---- Item já feito: não empurra de novo ----
+export const VALIDADE_CONCLUIDO_MS = 3 * 24 * 3600 * 1000;
+const chaveItem = (item) => sem(item).replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 120);
+const arqConcluidos = (pasta) => path.join(pasta, 'concluidos.json');
+function lerConcluidos(pasta) { try { return JSON.parse(fs.readFileSync(arqConcluidos(pasta), 'utf8')) || {}; } catch { return {}; } }
+/** Registro do PRÓPRIO empurrador (local/empurrador/concluidos.json); nunca escreve no projeto. */
+export function marcarConcluido(apelido, item, motivo, { pasta = PASTA_DADOS(), agora = Date.now() } = {}) {
+  try {
+    const todos = lerConcluidos(pasta);
+    const meus = todos[apelido] && typeof todos[apelido] === 'object' ? todos[apelido] : {};
+    for (const [k, v] of Object.entries(meus)) if (agora - Date.parse(v?.quando) > VALIDADE_CONCLUIDO_MS) delete meus[k];
+    meus[chaveItem(item)] = { quando: new Date(agora).toISOString(), motivo: String(motivo).slice(0, 80) };
+    todos[apelido] = meus;
+    fs.mkdirSync(pasta, { recursive: true });
+    fs.writeFileSync(arqConcluidos(pasta), JSON.stringify(todos, null, 1));
+  } catch { /* nunca falha */ }
+}
+export function jaConcluido(apelido, item, { pasta = PASTA_DADOS(), agora = Date.now() } = {}) {
+  const v = lerConcluidos(pasta)?.[apelido]?.[chaveItem(item)];
+  return !!v && agora - Date.parse(v.quando) <= VALIDADE_CONCLUIDO_MS;
+}
+/** A sessão disse que o item já está feito? */
+export const respondeuJaFeito = (t) => /\bja\s+(esta|foi|estava|ficou|entrou|terminou|acabou|concluiu|fiz)\b|\bisso\s+ja\s+(terminou|acabou)\b/.test(sem(t));
+/** Por que o item já está feito (texto) ou ''. f: { apelido, pasta, agora, planoFeitos, fila, entregas } */
+export function motivoFeito(c, f) {
+  if (jaConcluido(f.apelido, c.texto, f)) return 'já marcado como concluído';
+  if (/\bFeit[oa]\./.test(c.completo)) return '"Feito." no plano';
+  if (entregaQueCobre(c.texto, f.planoFeitos || [])) return '"Feito." no plano';
+  if (entregaQueCobre(c.texto, (f.fila || []).filter((t) => t.status === 'concluída').map((t) => ({ titulo: t.descricao })))) return 'concluído na fila';
+  if (!achaSensivel(c.completo) && entregaQueCobre(c.texto, f.entregas || [], f.agora - 24 * 3600 * 1000)) return 'entrega já juntada';
+  return '';
 }
 
 /** Última mensagem do assistente termina com pergunta? Lê só o fim do transcript. */
-export function terminaComPergunta(arq) {
+export const terminaComPergunta = (arq) => ultimaMensagem(arq).split(/\n\s*\n/).pop().includes('?');
+export function ultimaMensagem(arq) {
   try {
-    if (!arq) return false;
+    if (!arq) return "";
     const fd = fs.openSync(arq, 'r');
     let texto;
     try {
@@ -107,11 +146,10 @@ export function terminaComPergunta(arq) {
       const partes = typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((b) => b?.type === 'text').map((b) => b.text) : [];
       const t = partes.join('\n').trim();
       if (!t) continue;
-      const ultimo = t.split(/\n\s*\n/).pop();
-      return ultimo.includes('?');
+      return t;
     }
-  } catch { /* deixa parar não é por pergunta */ }
-  return false;
+  } catch { /* sem texto */ }
+  return '';
 }
 
 /** Anti-laço. Devolve { ok, estado }: ok=false quando estourou. Não grava. */
@@ -153,7 +191,19 @@ export function decidir(entrada, { agora = Date.now(), pasta = PASTA_DADOS(), ar
     if (terminaComPergunta(entrada?.transcript_path)) { zerar(); return fim(false, 'a sessão está esperando resposta'); }
     const fontes = lerFontes(projeto);
     const dia = projeto.gerente ? lerTrabalhoDoDia(projeto.apelido) : null;
-    const r = escolherItem({ tarefasDia: dia?.tarefas || [], plano: fontes.plano, controle: fontes.controle }, lerListas(arqProjetos));
+    // A sessão respondeu que o item empurrado antes já está feito: aceita, marca e não repete.
+    const antes = lerEstado()?.item;
+    if (antes && respondeuJaFeito(ultimaMensagem(entrada?.transcript_path).slice(0, 600))) marcarConcluido(projeto.apelido, antes, 'a sessão disse que já estava feito', { pasta, agora });
+    const planoFeitos = lerPlano(fontes.plano).fases.flatMap((f) => f.itens).filter((i) => i.feito).map((i) => ({ titulo: i.texto }));
+    let fila = []; try { fila = tarefasDoProjeto(projeto, process.env.EMPURRADOR_FILA ? { dados: process.env.EMPURRADOR_FILA } : undefined); } catch { /* sem fila */ }
+    let entregas = null;
+    const pular = (c) => {
+      if (entregas === null) { try { entregas = process.env.EMPURRADOR_ENTREGAS ? JSON.parse(process.env.EMPURRADOR_ENTREGAS) : entregasDoProjeto(projeto.pasta, agora - 24 * 3600 * 1000); } catch { entregas = []; } }
+      const m = motivoFeito(c, { apelido: projeto.apelido, pasta, agora, planoFeitos, fila, entregas });
+      if (m) marcarConcluido(projeto.apelido, c.texto, m, { pasta, agora });
+      return !!m;
+    };
+    const r = escolherItem({ tarefasDia: dia?.tarefas || [], plano: fontes.plano, controle: fontes.controle }, lerListas(arqProjetos), pular);
     if (!r.item) { zerar(); return fim(false, r.motivo === 'so dono' ? 'o que resta depende do dono' : 'a fila acabou'); }
     item = r.item;
     if (!arqEstado) return fim(false, 'sem identificador de sessão');
@@ -162,7 +212,7 @@ export function decidir(entrada, { agora = Date.now(), pasta = PASTA_DADOS(), ar
     fs.mkdirSync(path.dirname(arqEstado), { recursive: true });
     fs.writeFileSync(arqEstado, JSON.stringify(c.estado));
     return fim(true, 'há item na fila que não depende do dono', { reason: textoEmpurrao(item) });
-  } catch { return { empurrar: false }; }
+  } catch (e) { if (process.env.DEBUG_EMP) console.error(e); return { empurrar: false }; }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
