@@ -39,6 +39,7 @@ import { lerLigacoes, chaveLinha } from './ligacao.mjs'
 import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
 import { lerEstadoFases, percentualFase, classePct, textoPct, detalhePct, NOTA_REGRA } from './fases_percentual.mjs'
 import { lerRobo } from './robo.mjs'
+import { resumoCI, ROTULO_CI } from './ci_main.mjs'
 import { blocoGastoHtml, CSS_GASTO } from './modelos.mjs'
 import { lerTrabalhoDoDia, HORA_GERENTE } from './gerente_rodada.mjs'
 import { perguntasPendentes, trabalhoPendente } from './pergunta_feita.mjs'
@@ -481,6 +482,20 @@ function lerCIAtivo() {
   })
 }
 
+/* CI do último commit da main: gh run list --commit <sha> (mesmo leitor só-leitura dos PRs, cache de 15 s). */
+function lerCIMain() {
+  if (!P().github) return Promise.resolve({ semGithub: true, estado: 'sem' })
+  const repo = P().github
+  return comCache(`cimain|${repo}`, 15_000, async () => {
+    const h = await git(['rev-parse', REF()])
+    const sha = (h.saida || '').trim()
+    if (!h.ok || !/^[0-9a-f]{40}$/.test(sha)) return { erro: 'não achei o último commit da main', estado: 'sem' }
+    const r = await gh(['run', 'list', '--commit', sha, '--limit', '30', '--json', 'name,status,conclusion,url'], repo, 10000)
+    if (!r.ok) return { erro: (r.erro || 'gh falhou').split('\n')[0], estado: 'sem' }
+    try { return { sha, ...resumoCI(JSON.parse(r.saida || '[]')) } } catch { return { erro: 'resposta do gh ilegível', estado: 'sem' } }
+  })
+}
+
 /* git fetch origin --quiet: só baixa as novidades do GitHub (refs origin/*). O servidor chama
    buscarOrigem() para cada projeto do projetos.json a cada 5 min; a página não espera. Comando fixo,
    conferido em leitura.mjs. Aqui fica o estado de cada projeto, para a tela dizer quando foi a última vez. */
@@ -726,6 +741,14 @@ function blocoResolvidos(v) {
   const P_ = P()
   const itens = v.resolvidosHoje.map((r) => `<li><span class="mut">${esc(r.titulo)}</span> <form method="post" action="/acao/resolvido" class="resolvi"><input type="hidden" name="acao" value="desfazer"><input type="hidden" name="chave" value="${esc(r.chave)}"><input type="hidden" name="volta" value="/p/${esc(P_.apelido)}"><button type="submit">Desfazer</button></form></li>`).join('')
   return `<details class="resolvidos tec"><summary>Resolvidos (${v.resolvidosHoje.length})</summary><ul>${itens}</ul></details>`
+}
+/* Chip do CI da main na linha da pasta que está na main (tela antiga). */
+export function chipCIMain(a, c) {
+  if (!c || c.semGithub || a.branch !== 'main') return ''
+  const [cl, txt] = ROTULO_CI[c.estado] || ROTULO_CI.sem
+  const cc = { ok: 'ok', al: 'blq', am: 'and', mut: 'pen' }[cl]
+  const t = `CI da main: ${c.erro ? 'não deu para ler' : txt}`
+  return ` <span class="chip ${cc}">${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t)}</span>`
 }
 function blocoTrabalhando(d, v) {
   const { sinais, testes, bancos, ci } = d.vivo
@@ -1063,7 +1086,7 @@ function html(d, v, geradoEm, opc = {}) {
   const andamento = v.andamento.map((a) => `<tr${a.ordem ? ' class="feito"' : ''}>
       <td><b>${esc(a.nome)}</b><small>${esc(a.pasta)}</small></td><td><code>${esc(a.branch)}</code></td>
       <td>${esc(a.fazendo)}${a.quando ? `<small>último commit ${ha(a.quando)}</small>` : ''}</td>
-      <td>${a.situacao.map(([c, t]) => `<span class="chip ${c}">${esc(t)}</span>`).join(' ')}</td></tr>`).join('')
+      <td>${a.situacao.map(([c, t]) => `<span class="chip ${c}">${esc(t)}</span>`).join(' ')}${chipCIMain(a, d.vivo.ciMain)}</td></tr>`).join('')
   const pronto = (d.prs.erro || d.prs.semGithub ? '' : v.prontoPRs.map((p) => `<li><span class="quando">${data(p.quando)}</span> PR ${p.numero} — ${esc(p.titulo)}${link(p.url, 'ver')}</li>`).join(''))
   const commits = d.main.commits.map((c) => `<li><span class="quando">${data(c.quando)}</span> <code>${esc(c.hash)}</code> ${esc(c.assunto)}</li>`).join('')
   const limpo = (s) => s.replace(/\*\*|`/g, '')
@@ -1369,7 +1392,7 @@ export async function aquecerPainel(projeto) {
 async function lerDadosDoContexto(projeto, geradoEm) {
     const { lidoEm, ms: msComandos, wt, prs, main, plano, implantacao } = await comCache(chavePagina(projeto), PAGINA_MS, lerComandos, PAGINA_VELHO)
     // Ao vivo a cada página (com cache curto próprio): testes, bancos e CI em andamento; arquivos locais.
-    const [ci, testes, bancos] = await Promise.all([lerCIAtivo(), lerTestesLocais(wt.lista), lerBancos(wt.lista)])
+    const [ci, testes, bancos, ciMain] = await Promise.all([lerCIAtivo(), lerTestesLocais(wt.lista), lerBancos(wt.lista), lerCIMain()])
     const controle = await lerControle()
     const roboGeral = lerRobo()   // só arquivos; o selo do topo e as tarefas do robô nas pastas deste projeto
     const robo = roboDoProjeto(roboGeral, wt.lista)
@@ -1377,7 +1400,7 @@ async function lerDadosDoContexto(projeto, geradoEm) {
     const progresso = new Map((controle.trabalhando || []).map((t) => [t.pasta, lerProgresso(t.pasta)]))
     const lig = await lerLigacoes(controle.trabalhando, P().pasta, { git: gitLista }).catch(() => ({ porPasta: new Map(), prsJuntados: new Set() }))
     const atividade = filtrar(lerAtividade(), doProjeto(projeto))
-    const dados = { lidoEm, wt, prs, main, plano, controle, implantacao, robo, atividade, vivo: { sinais, testes, bancos, ci, progresso, ligacoes: lig.porPasta }, prsJuntadosGit: lig.prsJuntados }
+    const dados = { lidoEm, wt, prs, main, plano, controle, implantacao, robo, atividade, vivo: { sinais, testes, bancos, ci, ciMain, progresso, ligacoes: lig.porPasta }, prsJuntadosGit: lig.prsJuntados }
     const visao = { ...montar(dados), roboGeral }
     return { dados, visao, geradoEm, msComandos }
 }
