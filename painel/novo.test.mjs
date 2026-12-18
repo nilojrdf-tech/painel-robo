@@ -75,7 +75,7 @@ test('tema claro e escuro: CSS próprio com os tokens, o mesmo botão de tema e 
   assert.match(g.corpo, /<link rel="stylesheet" href="\/novo\.css">/)
   assert.match(g.corpo, /id="tema"/); assert.match(g.corpo, /painelrobo-tema/)   // SCRIPT_TEMA e BOTAO_TEMA de marca/tema.mjs
   assert.match(g.corpo, /class="estbar est-[a-z]+"/)                          // barraEstadoHtml: o logo dos 4 estados
-  assert.match(g.corpo, /Conversar com o robô/); assert.match(g.corpo, /id="chat"/)
+  assert.match(g.corpo, /Chat_IA/); assert.match(g.corpo, /id="chat"/)
   assert.match(g.h['content-security-policy'], /style-src 'self' 'unsafe-inline'/)
   assert.match(g.h['content-security-policy'], /script-src 'nonce-/)
 })

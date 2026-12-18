@@ -472,7 +472,7 @@ setInterval(function(){tic++;if(location.hash==='#chat'&&(p.classList.contains('
 /** Botão da barra (abre o painel lateral por âncora #chat, sem script). */
 export const botaoChatHtml = ({ conversa = 'geral', pasta } = {}) => {
   const n = conversa === 'geral' ? naoLidosTotal({ pasta }) : naoLidos(conversa, { pasta })
-  return `<a class="btn" href="#chat" title="Conversar com o robô">Conversar com o robô${n > 0 ? `<span class="chatn" title="${n} ${n === 1 ? 'mensagem não lida' : 'mensagens não lidas'}" aria-label="${n} ${n === 1 ? 'mensagem não lida' : 'mensagens não lidas'}">${n > 99 ? '99+' : n}</span>` : ''}</a>`
+  return `<a class="btn" href="#chat" title="Chat_IA: conversar com o robô">Chat_IA${n > 0 ? `<span class="chatn" title="${n} ${n === 1 ? 'mensagem não lida' : 'mensagens não lidas'}" aria-label="${n} ${n === 1 ? 'mensagem não lida' : 'mensagens não lidas'}">${n > 99 ? '99+' : n}</span>` : ''}</a>`
 }
 
 /** O painel lateral com o histórico já escrito (sem script a página mostra tudo ao recarregar). */
@@ -480,8 +480,8 @@ export function painelChatHtml({ conversa = 'geral', nome = 'Visão geral', volt
   const e = estadoDaConversa(conversa, { pasta })
   const msgs = e.mensagens.map((m) => mensagemHtml(m, conversa, volta)).join('')
   const ordens = e.ordens.map((o) => `<p class="ordem">Valendo até ${horaDe(o.ate)}${conversa === 'geral' ? ` (${esc(o.projeto)})` : ''}: ${esc(o.texto)}</p>`).join('')
-  return `<aside class="chatlat${e.pensando ? ' ocupado' : ''}" id="chat" data-conversa="${esc(conversa)}" data-volta="${esc(volta)}" aria-label="Conversa com o robô">
-<header><b>Conversa: ${esc(nome)}</b><a href="#" title="Fechar" aria-label="Fechar a conversa">×</a></header>
+  return `<aside class="chatlat${e.pensando ? ' ocupado' : ''}" id="chat" data-conversa="${esc(conversa)}" data-volta="${esc(volta)}" aria-label="Chat_IA">
+<header><b>Chat_IA · ${esc(nome)}</b><a href="#" title="Fechar" aria-label="Fechar o Chat_IA">×</a></header>
 <div class="chatordens">${ordens}</div>
 <div class="chatcusto">Custo estimado de hoje: US$ <b>${e.custoDiaUSD.toFixed(2)}</b></div>
 <div class="chathist" aria-live="polite">${msgs || ''}</div>

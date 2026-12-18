@@ -242,7 +242,7 @@ function resumoHtml(est, { formPausa }) {
  * HTML da barra de cima. opc:
  *   pills     HTML dos botões de navegação (links com class "btn") à direita;
  *   formPausa (apelido, acao, rotulo, classe) => HTML de um formulário que pausa/liga o gerente daquele projeto;
- *   chat      { conversa, nome, volta }: põe o botão "Conversar com o robô" e o painel lateral (só o painel passa isto);
+ *   chat      { conversa, nome, volta }: põe o botão "Chat_IA" e o painel lateral (só o painel passa isto);
  *   hrefVer   para onde "Ver agora" leva; alvoVer: target do link (a tela da fila usa "_top").
  */
 export function barraEstadoHtml(est, { pills = '', formPausa = null, hrefVer = '/#esperando', alvoVer = '', chat = null } = {}) {
