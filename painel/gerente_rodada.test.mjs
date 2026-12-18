@@ -233,14 +233,15 @@ test('pedido leva a lista de arquivos e o limite de leituras', () => {
 import { deveRodarDeNovo } from './gerente_rodada.mjs'
 import { trabalhoPendente } from './pergunta_feita.mjs'
 
-test('agenda de 2 h: dia útil sim; fim de semana, antes de 2 h, fora do horário e sem rodada anterior não', () => {
-  const seg = (h, m = 0) => new Date(2026, 11, 14, h, m) // segunda
-  const ult = seg(10).toISOString()
-  assert.equal(deveRodarDeNovo(seg(12), ult, { horas: 2, de: 8, ate: 19 }), true)
-  assert.equal(deveRodarDeNovo(seg(11, 59), ult, { horas: 2, de: 8, ate: 19 }), false)
-  assert.equal(deveRodarDeNovo(new Date(2026, 11, 19, 14), new Date(2026, 11, 19, 8).toISOString(), { de: 8, ate: 19 }), false)
-  assert.equal(deveRodarDeNovo(seg(19, 30), seg(15).toISOString(), { de: 8, ate: 19 }), false)
-  assert.equal(deveRodarDeNovo(seg(14), null, { de: 8, ate: 19 }), false)
+test('agenda de 30 min: qualquer dia e hora; antes de 30 min não; sem última não', () => {
+  const sab = (h, m = 0) => new Date(2026, 11, 19, h, m)
+  const ult = sab(2, 0).toISOString()
+  assert.equal(deveRodarDeNovo(sab(2, 30), ult, { minutos: 30 }), true)
+  assert.equal(deveRodarDeNovo(sab(2, 29), ult), false)
+  assert.equal(deveRodarDeNovo(sab(23, 40), sab(23, 0).toISOString()), true)
+  assert.equal(deveRodarDeNovo(sab(14), ult, { minutos: 60 }), true)
+  assert.equal(deveRodarDeNovo(sab(2, 45), ult, { minutos: 60 }), false)
+  assert.equal(deveRodarDeNovo(sab(14), null), false)
 })
 
 test('pedido leva as entregas juntadas e a instrução de conferir', () => {
@@ -267,9 +268,9 @@ test('trabalhoPendente: some o coberto por entrega posterior; sensível e com es
   assert.equal(r.tarefas.length, 3)
 })
 
-test('teto diário de rodadas é 10', async () => {
+test('teto diário de rodadas com IA é 24', async () => {
   const { MAX_RODADAS_DIA } = await import('./gerente_rodada.mjs')
-  assert.equal(MAX_RODADAS_DIA, 10)
+  assert.equal(MAX_RODADAS_DIA, 24)
 })
 
 test('rodada pela linha de comando termina (sem ciclo de importação que deixa a rodada pendurada)', async () => {
@@ -280,4 +281,68 @@ test('rodada pela linha de comando termina (sem ciclo de importação que deixa 
   writeFileSync(vazio, JSON.stringify({ projetos: [] }))
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('./gerente_rodada.mjs', import.meta.url)), 'nao-existe'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, PAINEL_PROJETOS: vazio, PAINEL_GERENTE_DADOS: join(raiz, 'ger-cli') } })
   assert.doesNotMatch(`${r.stdout}${r.stderr}`, /unsettled top-level await/)
+})
+
+import { impressaoDigital, filaParaDigital, textosAgenda, intervaloAtual, ehErroDeLimite } from './gerente_agenda.mjs'
+
+const base = { commit: 'abc', plano: 'p', controle: 'c', perguntas: '', fila: 'T1:[ ]' }
+test('digital: igual não muda; commit novo, pergunta nova, fila mudada e tarefa travada mudam', () => {
+  const d = impressaoDigital(base)
+  assert.equal(impressaoDigital({ ...base }), d)
+  assert.notEqual(impressaoDigital({ ...base, commit: 'def' }), d)
+  assert.notEqual(impressaoDigital({ ...base, perguntas: '## nova' }), d)
+  assert.notEqual(impressaoDigital({ ...base, fila: filaParaDigital([{ id: 'T1', status: '!' }]) }), impressaoDigital({ ...base, fila: filaParaDigital([{ id: 'T1', status: 'x' }]) }))
+})
+
+async function rodar(origem, filaTexto, pasta, executar, extra = {}) {
+  const { projeto } = projetoFalso()
+  return { projeto, r: await rodadaProjeto(projeto, { pasta, origem, executar, filaTexto, ...extra }) }
+}
+const OK = (n) => async () => { n.v++; return { ok: true, texto: '{"tarefas":[],"respostas":[],"perguntas":[],"riscos":[]}', custoUSD: 0.1, tokens: 1 } }
+
+test('ronda automática: digital igual pula sem chamar o Claude e registra nada novo; fila diferente roda', async () => {
+  const pasta = mkdtempSync(join(tmpdir(), 'ger-'))
+  const { projeto } = projetoFalso()
+  const n = { v: 0 }
+  await rodadaProjeto(projeto, { pasta, origem: 'automatica', executar: OK(n), filaTexto: 'a' })
+  assert.equal(n.v, 1)
+  const r2 = await rodadaProjeto(projeto, { pasta, origem: 'automatica', executar: OK(n), filaTexto: 'a' })
+  assert.equal(n.v, 1); assert.equal(r2.pulou, true)
+  const dia = lerTrabalhoDoDia('teste', { pasta })
+  assert.equal(dia.nadaNovo, 1); assert.equal(dia.rodadas, 1); assert.ok(dia.conferidoEm)
+  assert.match(readFileSync(join(pasta, 'rodadas.log'), 'utf8'), /nada novo/)
+  assert.match(textosAgenda(dia, pasta).ultima, /nada novo/)
+  await rodadaProjeto(projeto, { pasta, origem: 'automatica', executar: OK(n), filaTexto: 'b' })
+  assert.equal(n.v, 2)
+  await rodadaProjeto(projeto, { pasta, origem: 'manual', executar: OK(n), filaTexto: 'b' })
+  assert.equal(n.v, 3) // manual sempre roda
+})
+
+test('limite de uso: erro de cota liga o intervalo de 60 min e avisa; texto da próxima ronda', async () => {
+  const pasta = mkdtempSync(join(tmpdir(), 'ger-'))
+  const { projeto } = projetoFalso()
+  const n = { v: 0 }
+  await rodadaProjeto(projeto, { pasta, origem: 'automatica', executar: OK(n), filaTexto: 'a', gasto: [], modelos: { metaDiariaUSD: 0 } })
+  const r = await rodadaProjeto(projeto, { pasta, origem: 'automatica', executar: async () => ({ ok: false, erro: 'Claude AI usage limit reached' }), filaTexto: 'z', gasto: [], modelos: { metaDiariaUSD: 0 } })
+  assert.match(r.avisoLimite, /limite/)
+  assert.equal(intervaloAtual(pasta).minutos, 60)
+  assert.ok(r.perguntas.some((p) => /60 minutos/.test(p.texto)))
+  const t = textosAgenda(lerTrabalhoDoDia('teste', { pasta }), pasta)
+  assert.match(t.limite, /60 min por causa do limite de uso/)
+  assert.match(t.proxima, /Próxima por volta das \d\d:\d\d/)
+  assert.equal(intervaloAtual(pasta, new Date(Date.now() + 2 * 86400000)).minutos, 30)
+  assert.ok(ehErroDeLimite('HTTP 429') && ehErroDeLimite('overloaded') && !ehErroDeLimite('erro qualquer'))
+})
+
+test('limite de uso: gasto do dia acima de 80% da meta liga 60 min', async () => {
+  const pasta = mkdtempSync(join(tmpdir(), 'ger-'))
+  const { projeto } = projetoFalso()
+  await rodadaProjeto(projeto, { pasta, origem: 'automatica', executar: OK({ v: 0 }), filaTexto: 'a', modelos: { metaDiariaUSD: 10 }, gasto: [{ quando: new Date().toISOString(), custoUSD: 8.5 }] })
+  assert.equal(intervaloAtual(pasta).minutos, 60)
+})
+
+test('pedido leva os itens Feito. do plano com a instrução de não repetir', () => {
+  const resumo = resumoGerente({ plano: PLANO, controle: CONTROLE })
+  const p = montarPedido({ nome: 'Proj' }, resumo, '')
+  assert.match(p, /JÁ MARCADOS "Feito\."[\s\S]*- cadastro/)
 })

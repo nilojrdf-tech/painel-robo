@@ -20,6 +20,10 @@ import { resumoGerente } from './gerente.mjs'
 import { entregasDoProjeto } from './entregas.mjs'
 import { lerProjetos, PASTA_PAINEL, absolutoNoProjeto } from './projetos.mjs'
 import { escolher, argsClaude, registrarGasto } from '../robo/modelos.mjs'
+import { deveRodarDeNovo, MAX_RODADAS_DIA, impressaoDigital, nadaNovo, lerDigital, gravarDigital, registrarLog, ehErroDeLimite, gastoPassouDe80, marcarIntervalo60 } from './gerente_agenda.mjs'
+
+// A agenda mora em gerente_agenda.mjs (sem importar este arquivo, que roda pela linha de comando).
+export { deveRodarDeNovo, MAX_RODADAS_DIA }
 
 export const PASTA_GERENTE = resolve(process.env.PAINEL_GERENTE_DADOS || join(PASTA_PAINEL, 'gerente'))
 export const MAX_TAREFAS = 5
@@ -55,6 +59,7 @@ export function arquivosDoProjeto(pasta, max = 150) {
 }
 
 export function montarPedido(projeto, resumo, perguntasTexto, arquivos = [], entregas = []) {
+  const feitos = (resumo.feitos || []).slice(-40).map((x) => `- ${x.texto}`).join('\n') || '- (nada)'
   const juntadas = entregas.slice(0, 30).map((e) => `- ${e.titulo}`).join('\n') || '- (nada encontrado)'
   const pend = resumo.pendentes.slice(0, 40).map((p) => `- (Fase ${p.fase}) ${p.texto}`).join('\n') || '- (nada pendente encontrado)'
   return `Você é o gerente de projeto do PainelRobô para o projeto "${projeto.nome}". Hoje: ${hojeISO()}.
@@ -73,6 +78,8 @@ ${resumo.decidido.map((x) => `- ${x}`).join('\n') || '- (nada)'}
 
 ENTREGAS JUNTADAS NOS ÚLTIMOS 3 DIAS (não proponha o que já foi feito):
 ${juntadas}
+ITENS DO PLANO JÁ MARCADOS "Feito." (NÃO repita nem proponha de novo):
+${feitos}
 Antes de propor qualquer item, confira no código e no plano se ele já está feito; se estiver, não proponha nem pergunte.
 
 TRABALHANDO AGORA (não repita):
@@ -189,12 +196,26 @@ export async function rodadaProjeto(projeto, opc = {}) {
   // Marcador "rodando agora" (local/gerente/RODANDO-<apelido>, com o PID): a barra de estado do painel e da tela
   // da fila lê daqui. Apagado no fim; se este processo morrer, o PID morto faz o marcador valer nada.
   const pasta = opc.pasta || PASTA_GERENTE
+  // Economia: rodada automática só chama o Claude se algo mudou desde a última (digital diferente). Manual sempre roda.
+  const agora0 = opc.agora || new Date()
+  const filaTexto = opc.filaTexto ?? process.env.GERENTE_FILA ?? ''
+  const digital = digitalDoProjeto(projeto, lerFontes(projeto), filaTexto)
+  if (opc.origem === 'automatica') {
+    const hoje = lerTrabalhoDoDia(projeto.apelido, { pasta, agora: agora0 })
+    if (hoje && nadaNovo(lerDigital(projeto.apelido, pasta), digital)) {
+      hoje.conferidoEm = agora0.toISOString(); hoje.conferidoSemIA = true; hoje.nadaNovo = (hoje.nadaNovo || 0) + 1
+      writeFileSync(join(pasta, hojeISO(agora0), `${projeto.apelido}.json`), JSON.stringify(hoje, null, 2))
+      registrarLog(pasta, `${projeto.apelido}: nada novo (sem chamar o Claude)`, agora0)
+      return { ...hoje, pulou: true }
+    }
+  }
+  opc = { ...opc, digital }
   const marca = join(pasta, `RODANDO-${projeto.apelido}`)
   try { mkdirSync(pasta, { recursive: true }); writeFileSync(marca, JSON.stringify({ pid: process.pid, desde: Date.now(), texto: 'montando o plano do dia' })) } catch { /* marcador é só informação */ }
   try { return await rodadaProjetoInterna(projeto, opc) } finally { try { rmSync(marca, { force: true }) } catch { /* ok */ } }
 }
 
-async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta = PASTA_GERENTE, agora = new Date(), origem = 'manual' } = {}) {
+async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta = PASTA_GERENTE, agora = new Date(), origem = 'manual', digital = '', modelos, gasto } = {}) {
   const t0 = Date.now()
   const fontes = lerFontes(projeto)
   const resumo = resumoGerente({ plano: fontes.plano, controle: fontes.controle })
@@ -217,6 +238,18 @@ async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta 
   // rodada que deu certo, com o aviso da falha ao lado.
   if (!r.ok && anterior?.ok) r = { ...anterior, quando: anterior.quando, origem: r.origem, ultimaFalha: { quando: base.quando, aviso: r.aviso }, custoUSD: r.custoUSD, tokens: r.tokens }
   else if (r.ok) delete r.ultimaFalha
+  // Limite de uso: erro de cota ou gasto do dia acima de 80% da meta -> intervalo de 60 min até amanhã, com aviso ao dono.
+  const limite = ehErroDeLimite(r.ok ? r.ultimaFalha?.aviso : r.aviso) ? 'o Claude avisou que o limite de uso foi atingido' : (gastoPassouDe80({ agora, ...(modelos ? { modelos } : {}), ...(gasto ? { gasto } : {}) }) ? 'o gasto de hoje passou de 80% da meta diária' : '')
+  if (limite) {
+    marcarIntervalo60(pasta, limite, agora)
+    r.avisoLimite = limite
+    r.perguntas = Array.isArray(r.perguntas) ? r.perguntas : []
+    const texto = `O gerente passou para o intervalo de 60 minutos até amanhã: ${limite}.`
+    if (!r.perguntas.some((p) => p.texto === texto)) r.perguntas.push({ texto, mensagem: '', sugestao: 'Nada a fazer: amanhã volta para 30 minutos. Para mudar a meta, edite local/modelos.json.' })
+    registrarLog(pasta, `${projeto.apelido}: intervalo de 60 min (${limite})`, agora)
+  }
+  if (r.ok && digital) gravarDigital(projeto.apelido, pasta, digital)
+  r.conferidoEm = agora.toISOString(); r.conferidoSemIA = false; r.nadaNovo = anterior?.nadaNovo || 0
   r.segundos = Math.round((Date.now() - t0) / 1000)
   // Custo do dia: soma de todas as rodadas do dia (a rodada nova substitui o resultado, não o custo).
   r.rodadas = (anterior?.rodadas || (anterior ? 1 : 0)) + 1
@@ -226,6 +259,16 @@ async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta 
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, `${projeto.apelido}.json`), JSON.stringify(r, null, 2))
   return r
+}
+
+/** Junta o que mudaria o plano do dia (sem IA): commit da main, plano, CONTROLE.md, perguntas e fila. Só leitura. */
+export function digitalDoProjeto(projeto, fontes, filaTexto = '') {
+  let commit = ''
+  try {
+    const x = spawnSync('git', ['-C', projeto.pasta, 'rev-parse', 'origin/main'], { encoding: 'utf8', windowsHide: true, timeout: 5000 })
+    if (x.status === 0) commit = x.stdout.trim()
+  } catch { /* sem git: a digital vale sem o commit */ }
+  return impressaoDigital({ commit, plano: fontes.plano, controle: fontes.controle, perguntas: fontes.perguntas, fila: filaTexto })
 }
 
 /** O painel lê aqui o resultado mais recente de hoje (ou null). */
@@ -269,18 +312,6 @@ export function deveRodarAgora(agora, jaRodouHoje, hora = HORA_GERENTE) {
   const h = agora.getHours()
   return h >= hora && h < hora + 4 && !jaRodouHoje
 }
-/** De novo a cada `horas` (2) em dia útil, entre a hora combinada e `ate` (19h), contando da última rodada (`quando`). */
-export function deveRodarDeNovo(agora, ultimaRodada, { horas = 2, de = HORA_GERENTE, ate = 19 } = {}) {
-  const dia = agora.getDay()
-  if (dia === 0 || dia === 6) return false
-  const h = agora.getHours()
-  if (h < de || h >= ate) return false
-  if (ultimaRodada == null || ultimaRodada === '') return false
-  const t = ultimaRodada instanceof Date ? ultimaRodada.getTime() : typeof ultimaRodada === 'number' ? ultimaRodada : Date.parse(ultimaRodada)
-  if (!Number.isFinite(t)) return false
-  return agora.getTime() - t >= horas * 3600000
-}
-export const MAX_RODADAS_DIA = 10
 export const jaRodouAutomaticaHoje = (apelido, opc = {}) => !!lerTrabalhoDoDia(apelido, opc)?.automaticaHoje
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {

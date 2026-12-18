@@ -6,7 +6,8 @@
  */
 import { dadosGeral, dadosProjeto, estadoTarefas, linhasProntas, logoHtml, particular, estadoFetch } from './gerar_painel.mjs'
 import { lerRobo, lerLicoes } from './robo.mjs'
-import { lerTrabalhoDoDia } from './gerente_rodada.mjs'
+import { lerTrabalhoDoDia, PASTA_GERENTE } from './gerente_rodada.mjs'
+import { textosAgenda } from './gerente_agenda.mjs'
 import { trabalhoPendente } from './pergunta_feita.mjs'
 import { estadoRobo, tituloAba, barraEstadoHtml, CSS_ESTADO, textoPar, textoEsperando } from './estado_robo.mjs'
 import { doProjeto, itensAlerta, blocoSessoes, duracao, lerAtividade, filtrar } from './atividade.mjs'
@@ -410,7 +411,8 @@ export function planoDoDiaHtml(projeto, { volta, porta } = {}) {
 ${(r.perguntas || []).map((x) => `<div class="lin"><span class="selo am">pergunta</span><span class="tx">${esc(x.texto)}${x.sugestao ? `<span class="sub">Sugestão: ${esc(x.sugestao)}</span>` : ''}</span></div>`).join('')}
 ${(r.tarefas || []).map((x) => `<div class="lin"><span class="selo ink">${esc(x.prioridade)}</span><span class="tx"><b>${esc(x.titulo)}</b>${x.fase ? ` <span class="quando">· Fase ${esc(x.fase)}</span>` : ''}<span class="sub">Por quê: ${esc(x.porque || x.item)}</span><span class="sub tec">onde: ${esc((x.escopo || []).join(', '))} · até ${esc(x.maxArquivos)} arquivos${x.dependeDe ? ` · depende de ${esc(x.dependeDe)}` : ''}</span></span>${estadoSelo(x)}${botoes(x)}</div>`).join('') || '<p class="vazio">Nenhuma tarefa proposta hoje.</p>'}`
   const dec = decisoes.length ? `<details class="rec" open><summary>Decisões de hoje · ${decisoes.length}</summary><ul class="lista-simples">${decisoes.map((d) => `<li><span class="quando">${horaMin(Date.parse(d.quando))}</span> <b>${esc(d.decisao)}</b>: ${esc(d.item)} <span class="mut">— ${esc(d.motivo)}</span></li>`).join('')}</ul></details>` : ''
-  const rodou = r?.quando ? `Rodou às ${horaMin(Date.parse(r.quando))}` : 'Ainda não rodou hoje'
+  const ta = textosAgenda(lerTrabalhoDoDia(projeto.apelido), PASTA_GERENTE)
+  const rodou = `${ta.ultima} · ${ta.proxima}${ta.limite ? ` · ${ta.limite}` : ''}`
   return `<section class="card plano-dia" id="gerente" aria-label="Plano do dia"><div class="topo"><h2>Plano do dia</h2>${selo(s.pausado ? 'mut' : 'ok', s.pausado ? 'gerente pausado' : 'gerente ligado')}${pausa}</div>
 <p class="nota" style="margin:0 0 8px">${esc(rodou)} · custo do dia US$ ${Number(s.custoUSD || 0).toFixed(2)} · ${s.postas}${s.limite ? ` de ${s.limite}` : ''} tarefas postas sozinho · ${s.respondidas} pergunta(s) respondida(s)</p>
 ${corpo}${dec}</section>`
