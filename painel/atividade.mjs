@@ -35,10 +35,12 @@ const MIN = 60_000
 /* ---------------- configuração ---------------- */
 export function configAtividade(arquivo = ARQ_PROJETOS) {
   let cfg = {}
+  let projetos = []
   let base = PASTA_PAINEL
   try {
     const j = JSON.parse(readFileSync(arquivo, 'utf8').replace(/^﻿/, ''))
     if (j?.atividade && typeof j.atividade === 'object') cfg = j.atividade
+    projetos = Array.isArray(j?.projetos) ? j.projetos.filter((p) => p && typeof p.pasta === 'string' && p.pasta.trim()) : []
     base = dirname(resolve(arquivo))
   } catch { /* sem projetos.json: padrões */ }
   const doJson = (v) => (typeof v === 'string' && v.trim() ? (isAbsolute(v.trim()) ? resolve(v.trim()) : resolve(base, v.trim())) : null)
@@ -50,13 +52,30 @@ export function configAtividade(arquivo = ARQ_PROJETOS) {
     progresso: resolve(doJson(cfg.progresso) || process.env.PAINEL_PROGRESSO || join(aqui, '..', 'local', 'progresso')),
     fantasmaMin: Number.isFinite(min) && min > 0 ? min : 30,
     controle: { session_ids: lista(c.session_ids), cwdPrefixos: lista(c.cwdPrefixos) },
-    controlePorProjeto: (Array.isArray(cfg.controlePorProjeto) ? cfg.controlePorProjeto : []).filter((r) => r && typeof r === 'object')
-      .map((r) => ({ nome: typeof r.nome === 'string' ? r.nome : '', pastas: lista(r.pastas), repos: lista(r.repos), session_ids: lista(r.session_ids), cwdPrefixos: lista(r.cwdPrefixos) })),
+    controlePorProjeto: regrasPorProjeto(cfg.controlePorProjeto, projetos, lista),
   }
 }
 
+/* Regra: a sessão de controle de cada projeto é a que trabalha na pasta dele (cwdPrefixos = pastas do projeto,
+   além de session_ids/cwdPrefixos escritos à mão). Projeto do projetos.json sem regra ganha uma automática. */
+export function regrasPorProjeto(cfgRegras, projetos = [], lista = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim()) : [])) {
+  const regras = (Array.isArray(cfgRegras) ? cfgRegras : []).filter((r) => r && typeof r === 'object')
+    .map((r) => ({ nome: typeof r.nome === 'string' ? r.nome : '', pastas: lista(r.pastas), repos: lista(r.repos), session_ids: lista(r.session_ids), cwdPrefixos: lista(r.cwdPrefixos) }))
+  for (const p of projetos) {
+    const raiz = normPasta(p.pasta)
+    const r = regras.find((x) => x.pastas.some((q) => dentroDe(raiz, normPasta(q))))
+    if (r) continue
+    regras.push({ nome: typeof p.nome === 'string' && p.nome ? p.nome : basename(p.pasta), pastas: [p.pasta], repos: lista(p.repos), session_ids: [], cwdPrefixos: [] })
+  }
+  for (const r of regras) for (const q of r.pastas) if (!r.cwdPrefixos.some((c) => normPasta(c) === normPasta(q))) r.cwdPrefixos.push(q)
+  return regras
+}
+/* Mesma pasta ou pasta dentro dela (sem confundir "Proj" com "Proj2"). Pasta terminada em "_" vale como começo de nome
+   (ex.: "Projeto_" pega "Projeto_b1", as pastas irmãs de trabalho). */
+const dentroDe = (p, base) => !!base && (p === base || p.startsWith(base + '\\') || (base.endsWith('_') && p.startsWith(base)))
+
 const diaLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const normPasta = (p) => String(p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
+const normPasta = (p) => String(p || '').replace(/^\/([a-zA-Z])\//, '$1:/').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
 
 /* ---------------- leitura ---------------- */
 /* eventos.jsonl + o arquivo de ontem (sessões que viram a noite). Linhas ruins são ignoradas.
@@ -82,13 +101,13 @@ export function lerEventos(pasta, agora = new Date()) {
 export function regraDoDestino(g, regras = []) {
   const alvo = normPasta(g.alvo || g.pasta)
   return regras.find((r) => (g.alvoRepo && r.repos.some((x) => x.toLowerCase() === g.alvoRepo.toLowerCase()))
-    || (alvo && r.pastas.some((p) => p && (alvo === normPasta(p) || alvo.startsWith(normPasta(p)))))) || null
+    || (alvo && r.pastas.some((p) => p && dentroDe(alvo, normPasta(p))))) || null
 }
 
 export function ehControle(sessao, controle = {}) {
   if ((controle.session_ids || []).includes(sessao.id)) return true
   const p = normPasta(sessao.pasta)
-  return (controle.cwdPrefixos || []).some((pre) => pre && p.startsWith(normPasta(pre)))
+  return (controle.cwdPrefixos || []).some((pre) => pre && dentroDe(p, normPasta(pre)))
 }
 
 /* Primeira linha do <progresso>\<projeto>.txt ("etapa 3 de 7 | ..."), ou null. */
@@ -200,7 +219,8 @@ export function analisar(eventos, opcoes = {}) {
     const s = lista.find((x) => x.id === g.sessao)
     const regra = regraDoDestino(g, opcoes.controlePorProjeto || [])
     const controleOk = regra ? !!s && ehControle(s, regra) : !!s?.controle
-    return { ...g, projeto: regra?.nome || s?.projeto, pasta: s?.pasta, controle: controleOk, regra: regra?.nome || null }
+    const deOutro = !!regra && !!s && (opcoes.controlePorProjeto || []).find((r) => r !== regra && ehControle(s, r))
+    return { ...g, projeto: regra?.nome || s?.projeto, pasta: s?.pasta, controle: controleOk, regra: regra?.nome || null, outroProjeto: deOutro ? deOutro.nome : null }
   }).filter((g) => !g.controle).sort((a, b) => b.t - a.t)
 
   // (d) trabalhando agora (árvore) e (e) fantasmas
@@ -280,7 +300,7 @@ export function itensAlerta(r, { comProjeto = true } = {}) {
   if (!r || r.ausente || r.erro) return []
   const proj = (x) => (comProjeto && x.projeto ? `${esc(x.projeto)} · ` : '')
   const conf = r.conflitos.map((c) => `<li class="grave"><b>${proj(c)}${c.tipo === 'sessões' ? 'Duas sessões ativas na mesma pasta' : 'Subagentes ativos na mesma pasta'}</b> — <code>${esc(c.pasta)}</code>: ${c.quem.map(curto).join(', ')}. Uma pode desfazer o trabalho da outra.</li>`)
-  const git = r.gitAlertas.map((g) => `<li class="${g.estado === 'feito' ? 'grave' : 'leve'}"><b>${proj(g)}${g.estado === 'feito' ? 'Push/PR/merge feito' : 'Push/PR/merge tentado'} fora da sessão de controle</b> — <code>${esc(g.acao)}</code> · ${esc(g.estado)} · sessão ${curto(g.sessao)}${g.agente ? ' (subagente)' : ''} · às ${hora(g.t)}</li>`)
+  const git = r.gitAlertas.map((g) => `<li class="${g.outroProjeto && g.estado === 'feito' ? 'grave' : 'leve'}"><b>${proj(g)}${g.estado === 'feito' ? 'Push/PR/merge feito' : 'Push/PR/merge tentado'} ${g.outroProjeto ? `pela sessão de outro projeto (${esc(g.outroProjeto)})` : 'fora da sessão de controle'}</b> — <code>${esc(g.acao)}</code> · ${esc(g.estado)} · sessão ${curto(g.sessao)}${g.agente ? ' (subagente)' : ''} · às ${hora(g.t)}</li>`)
   return [...conf, ...git]
 }
 

@@ -927,6 +927,7 @@ const acao = (txt) => `<p class="acao">${esc(txt)}</p>`
 // Textos das sessões do Claude (atividade.mjs) com as palavras do modo simples.
 const htmlSimples = (h) => String(h).replace(/, lidas dos ganchos/g, '').replace(/\bsubagentes\b/g, 'ajudantes do Claude').replace(/\bsubagente\b/g, 'ajudante do Claude')
   .replace(/Push\/PR\/merge (feito|tentado) fora da sessão de controle/g, (m, x) => `Envio ao GitHub ${x} fora da sessão de controle`)
+  .replace(/Push\/PR\/merge (feito|tentado) pela sessão de outro projeto/g, (m, x) => `Envio ao GitHub ${x} pela sessão de outro projeto`)
 
 function trabalhandoSimples(d) {
   const { testes, bancos, ci } = d.vivo

@@ -143,8 +143,12 @@ tudo. Para ter uma por projeto, use `atividade.controlePorProjeto`: uma regra po
 (começo do caminho das pastas dele), `repos` (`dono/repo`, para o `gh -R`), `session_ids` e/ou `cwdPrefixos`
 (quem é a sessão de controle dele). O gancho grava o **destino** de cada envio (`git -C <pasta>`,
 `cd <pasta> &&` ou `gh ... -R dono/repo`; sem isso, a pasta da sessão). Envio para um projeto com regra,
-feito por outra sessão, é alerta vermelho, mesmo que ela seja a de controle de outro projeto. Projeto sem
-regra: vale o `atividade.controle` geral.
+feito pela sessão de **outro projeto** é alerta vermelho; os demais envios fora do controle são alerta amarelo.
+
+**Regra padrão:** a sessão de controle de cada projeto é a que trabalha na pasta dele. Todo projeto do
+`projetos.json` ganha essa regra sozinho (as `pastas` de cada regra também valem como `cwdPrefixos`); escreva uma
+regra à mão só para acrescentar `repos` ou `session_ids`. Pasta terminada em `_` vale como começo de nome
+(pega as pastas irmãs de trabalho). Caminhos do Git Bash (`/d/...`) são entendidos.
 
 ## Rapidez: o que fica guardado em memória
 
