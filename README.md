@@ -203,10 +203,10 @@ Mostra os mesmos dados da tela atual, só leitura. Vale também no celular (a ja
 
 Na tela nova (visão geral, cada projeto e a fila do robô) os cartões são seus:
 
-- **Mover:** segure no título do cartão e arraste; os outros abrem espaço na hora. Um clique simples continua abrindo e fechando as seções. Pelo teclado: Tab até o título do cartão, Enter pega, setas movem (esquerda e direita trocam de coluna), Enter solta, Esc cancela.
-- **Tamanho:** alça no canto de baixo à direita (altura e largura de 1 ou 2 colunas). O que não cabe rola dentro do cartão.
+- **Mover:** segure no título do cartão e arraste. A tela tem duas colunas fixas (cartão largo ocupa uma faixa de largura total entre elas). Enquanto você arrasta, o cartão fica solto na ponta do mouse e só um quadro tracejado (o lugar dele) anda entre as colunas; os outros cartões não trocam de coluna nem de lado, só descem ou sobem um pouco dentro da própria coluna. Ao soltar, o cartão entra no quadro. Um clique simples continua abrindo e fechando as seções. Pelo teclado: Tab até o título do cartão, Enter pega, setas cima e baixo movem na coluna, esquerda e direita trocam de coluna, Enter solta, Esc cancela.
+- **Tamanho:** alça no canto de baixo à direita (altura na hora; largura de 1 ou 2 colunas vale ao soltar, com um contorno tracejado avisando). O que não cabe rola dentro do cartão.
 - **Minimizar:** botão no canto de cima do cartão; fica só o título.
-- **Lembrar:** a arrumação é guardada por página em `local/painel/layouts.json` (fora do git) e vale em qualquer janela, no navegador ou no app. "Voltar ao padrão" (no fim da página) apaga a arrumação daquela página.
+- **Lembrar:** a arrumação (ordem, coluna 1 ou 2, tamanho, minimizado) é guardada por página em `local/painel/layouts.json` (fora do git; arrumação antiga, sem coluna, abre normalmente) e vale em qualquer janela, no navegador ou no app. "Voltar ao padrão" (no fim da página) apaga a arrumação daquela página.
 - **Celular:** uma coluna só; dá para arrastar pelo título e minimizar, mas não mudar o tamanho.
 
 ## Tela principal e tela antiga

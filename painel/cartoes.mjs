@@ -38,7 +38,7 @@ export function tipoDaPagina(chave) {
   return /^p\/[a-z0-9-]{1,40}$/.test(String(chave)) ? 'projeto' : null
 }
 
-/** Valida um layout (já como objeto): ordem sem repetição, só ids da página, w 1 ou 2, h inteiro limitado, min booleano. */
+/** Valida um layout (já como objeto): ordem sem repetição, só ids da página, w 1 ou 2, col 1 ou 2 (opcional: layout antigo não tem), h inteiro limitado, min booleano. */
 export function limparLayout(pagina, bruto) {
   const tipo = tipoDaPagina(pagina)
   if (!tipo) return { ok: false, motivo: 'página desconhecida' }
@@ -65,7 +65,9 @@ export function limparLayout(pagina, bruto) {
       if (!Number.isInteger(h) || h < LIMITES.hMin || h > LIMITES.hMax) return { ok: false, motivo: 'altura inválida' }
     }
     if (v.min !== undefined && typeof v.min !== 'boolean') return { ok: false, motivo: 'minimizado inválido' }
+    if (v.col !== undefined && v.col !== 1 && v.col !== 2) return { ok: false, motivo: 'coluna inválida' }
     itens[id] = { w, h, min: v.min === true }
+    if (v.col !== undefined) itens[id].col = v.col
   }
   return { ok: true, layout: { ordem, itens } }
 }
@@ -121,7 +123,26 @@ export function apagarLayout(pagina) {
 }
 
 /**
- * Monta a grade de cartões da página, na ordem salva (cartões novos ou sem registro entram no fim, na ordem padrão).
+ * Divide os cartões (já na ordem) em faixas: cartão largo (w 2) é uma faixa só dele; os vizinhos de largura 1 formam uma faixa
+ * de duas colunas. Cartão sem "col" (layout antigo ou cartão novo) entra alternando 1, 2, 1, 2... dentro da faixa.
+ * Devolve [{ larga: item } | { duas: [[col 1], [col 2]] }], item = { c, it }.
+ */
+export function faixas(itensOrdenados) {
+  const out = []
+  let atual = null, n = 0
+  for (const x of itensOrdenados) {
+    if (x.w === 2) { out.push({ larga: x }); atual = null; continue }
+    if (!atual) { atual = { duas: [[], []] }; out.push(atual); n = 0 }
+    const col = x.it.col === 1 || x.it.col === 2 ? x.it.col : (n % 2) + 1
+    atual.duas[col - 1].push(x)
+    n++
+  }
+  return out
+}
+
+/**
+ * Monta a grade de cartões da página: faixas largas e faixas de duas colunas explícitas, na ordem salva
+ * (cartões novos ou sem registro entram no fim, na ordem padrão).
  * `cartoes`: [{ id, html, w (padrão 1 ou 2), cls }]; cartão com html vazio não entra.
  */
 export function gradeHtml(pagina, cartoes) {
@@ -129,9 +150,8 @@ export function gradeHtml(pagina, cartoes) {
   const lista = cartoes.filter((c) => c.html && String(c.html).trim())
   const pos = new Map((lay?.ordem || []).map((id, i) => [id, i]))
   const ordenada = lista.map((c, i) => ({ c, k: pos.has(c.id) ? pos.get(c.id) : 1000 + i })).sort((a, b) => a.k - b.k).map((x) => x.c)
-  const cm = ordenada.map((c) => {
-    const it = lay?.itens?.[c.id] || {}
-    const w = it.w ?? c.w ?? 1
+  const cartaoHtml = (x) => {
+    const { c, it, w } = x
     const h = it.h ?? null
     const min = it.min === true
     const rot = ROTULOS[c.id] || c.id
@@ -140,13 +160,21 @@ export function gradeHtml(pagina, cartoes) {
       + `<span class="cm-grip" aria-hidden="true">⠿</span><span class="cm-rot">${esc(rot)}</span></button>`
       + `<button type="button" class="cm-min" aria-pressed="${min ? 'true' : 'false'}" aria-label="${min ? 'Expandir' : 'Minimizar'} o cartão ${esc(rot)}" title="${min ? 'Expandir' : 'Minimizar'}"><span aria-hidden="true">${min ? '+' : '–'}</span></button></div>`
       + `<div class="cm-corpo">${c.html}</div><span class="cm-tam" aria-hidden="true" title="Arraste para mudar o tamanho"></span></div>`
-  }).join('')
+  }
+  const itens = ordenada.map((c) => { const it = lay?.itens?.[c.id] || {}; return { c, it, w: it.w ?? c.w ?? 1 } })
+  const cm = faixas(itens).map((f) => f.larga ? cartaoHtml(f.larga)
+    : `<div class="nv-duas">${f.duas.map((col, i) => `<div class="nv-col" data-col="${i + 1}">${col.map(cartaoHtml).join('')}</div>`).join('')}</div>`).join('')
   return `<div class="nv-cartoes"><div class="nv-grade" data-pagina="${esc(pagina)}">${cm}</div>`
     + `<div class="cm-acoes"><button type="button" class="cm-reset" data-pagina="${esc(pagina)}">Voltar ao padrão</button></div>`
     + `<div class="cm-sr" id="cm-aviso" role="status" aria-live="polite" data-fixo></div></div>`
 }
 
 /* ---------------- navegador ---------------- */
+/*
+ * Duas colunas explícitas: .nv-grade tem faixas; cartão largo (data-w=2) é uma faixa só dele (filho direto da grade) e os de
+ * largura 1 ficam em .nv-duas > .nv-col[data-col=1|2]. Ao arrastar, o cartão sai do fluxo (position:fixed, segue o ponteiro) e
+ * só um "lugar reservado" (.cm-lugar, mesmo tamanho) anda entre as colunas; os outros só deslizam na vertical dentro da coluna.
+ */
 /* eslint-disable */
 export function cartoesCliente(win) {
   var doc = win.document
@@ -155,20 +183,20 @@ export function cartoesCliente(win) {
 
   function reduz() { try { return win.matchMedia('(prefers-reduced-motion: reduce)').matches } catch (e) { return false } }
   function celular() { try { return win.matchMedia('(max-width: 600px)').matches } catch (e) { return false } }
-  function cartoes(g) { return Array.prototype.filter.call(g.children, function (c) { return c.classList.contains('cm') }) }
+  function cartoes(g) { return Array.prototype.slice.call(g.querySelectorAll('.cm')) }
+  function filhos(pai) { return Array.prototype.filter.call(pai.children, function (c) { return c.classList.contains('cm') }) }
+  function largo(c) { return c.getAttribute('data-w') === '2' }
+  function colDe(c) { var p = c.parentNode; return p && p.classList && p.classList.contains('nv-col') ? (+p.getAttribute('data-col') === 2 ? 2 : 1) : 0 }
+  function gradeDe(c) { return c.closest('.nv-grade') }
   function aviso(t) { var a = doc.getElementById('cm-aviso'); if (a) { a.textContent = ''; win.setTimeout(function () { a.textContent = t }, 30) } }
   function rotulo(c) { var r = c.querySelector('.cm-rot'); return r ? r.textContent : c.getAttribute('data-cid') }
-  function colunaDe(c, g) {
-    if (celular() || c.getAttribute('data-w') === '2') return 1
-    var gr = g.getBoundingClientRect(), r = c.getBoundingClientRect()
-    return r.left + r.width / 2 < gr.left + gr.width / 2 ? 1 : 2
-  }
   function posicaoTxt(c, g) {
-    var col = colunaDe(c, g), n = 0, i
-    var l = cartoes(g)
-    for (i = 0; i < l.length; i++) { if (colunaDe(l[i], g) === col) n++; if (l[i] === c) break }
+    if (largo(c)) { var fs = Array.prototype.filter.call(g.children, function (x) { return x.classList.contains('cm') || x.classList.contains('nv-duas') }); return 'faixa ' + (fs.indexOf(c) + 1) + ' de largura total' }
+    var col = colDe(c), n = 0, i, l = cartoes(g)
+    for (i = 0; i < l.length; i++) { if (!largo(l[i]) && colDe(l[i]) === col) n++; if (l[i] === c) break }
     return 'posição ' + n + ' da coluna ' + col
   }
+  function assin(g) { return cartoes(g).map(function (c) { return c.getAttribute('data-cid') + ':' + (largo(c) ? 'L' : colDe(c)) }).join() }
   function fotos(lista) { var m = new Map(); lista.forEach(function (e) { m.set(e, e.getBoundingClientRect()) }); return m }
   function deslizar(lista, antes) {
     if (reduz()) return
@@ -184,56 +212,63 @@ export function cartoesCliente(win) {
     cartoes(g).forEach(function (c) {
       var id = c.getAttribute('data-cid'), h = c.getAttribute('data-h')
       ordem.push(id)
-      itens[id] = { w: c.getAttribute('data-w') === '2' ? 2 : 1, h: h ? Math.round(+h) : null, min: c.hasAttribute('data-min') }
+      itens[id] = { w: largo(c) ? 2 : 1, h: h ? Math.round(+h) : null, min: c.hasAttribute('data-min'), col: largo(c) ? 1 : (colDe(c) || 1) }
     })
     try {
       win.fetch('/acao/layout', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pagina: g.getAttribute('data-pagina'), ordem: ordem, itens: itens }) })
     } catch (e) { /* sem como salvar */ }
   }
-  function ordemAtual(g) { return cartoes(g).map(function (c) { return c.getAttribute('data-cid') }) }
-  function restaurarOrdem(g, ordem) {
-    ordem.forEach(function (id) { var c = doc.getElementById('cm-' + id); if (c && c.parentNode === g) g.appendChild(c) })
+  function nova(tag, cls) { var e = doc.createElement(tag); e.className = cls; return e }
+  function tirarFaixasVazias(g) {
+    Array.prototype.slice.call(g.querySelectorAll('.nv-duas')).forEach(function (b) { if (!b.querySelector('.cm')) b.parentNode.removeChild(b) })
+  }
+  /* refaz as faixas conforme a largura de cada cartão (depois de mudar o tamanho): vizinhos de largura 1 viram uma faixa de duas colunas */
+  function montar(g) {
+    var lista = cartoes(g), novos = [], atual = null, n1 = 0, n2 = 0
+    lista.forEach(function (c) {
+      if (largo(c)) { novos.push(c); atual = null; return }
+      if (!atual) { atual = nova('div', 'nv-duas'); var a = nova('div', 'nv-col'), b = nova('div', 'nv-col'); a.setAttribute('data-col', '1'); b.setAttribute('data-col', '2'); atual.appendChild(a); atual.appendChild(b); novos.push(atual); n1 = 0; n2 = 0 }
+      var col = colDe(c) || (n1 <= n2 ? 1 : 2)
+      atual.children[col - 1].appendChild(c)
+      if (col === 1) n1++; else n2++
+    })
+    Array.prototype.slice.call(g.children).forEach(function (k) { if (novos.indexOf(k) < 0) g.removeChild(k) })
+    novos.forEach(function (k) { g.appendChild(k) })
   }
 
-  /* ---- escolher onde o cartão arrastado entra ---- */
-  function destino(g, el, x, y) {
-    var outros = cartoes(g).filter(function (c) { return c !== el }), melhor = null, dm = 1e12, i, r, d
-    // ponteiro dentro do espaço atual do cartão: nada muda (evita ficar indo e voltando)
-    var natural = naturalRect(el)
-    if (x >= natural.left && x <= natural.right && y >= natural.top && y <= natural.bottom) return null
-    for (i = 0; i < outros.length; i++) {
-      r = outros[i].getBoundingClientRect()
-      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { ref: outros[i], antes: y < r.top + r.height / 2 }
-      d = Math.pow(x - (r.left + r.width / 2), 2) + Math.pow(y - (r.top + r.height / 2), 2)
-      if (d < dm) { dm = d; melhor = outros[i] }
-    }
-    if (!melhor) return null
-    r = melhor.getBoundingClientRect()
-    return { ref: melhor, antes: y < r.top + r.height / 2 || (y < r.bottom && x < r.left) }
-  }
-  function naturalRect(el) {
-    var t = el.style.transform
-    el.style.transform = 'none'
-    var r = el.getBoundingClientRect()
-    el.style.transform = t
-    return r
-  }
-  function seguir(s) {
-    var el = s.el, r = naturalRect(el)
-    el.style.transform = 'translate(' + (s.x - s.dx - r.left) + 'px,' + (s.y - s.dy - r.top) + 'px)'
-  }
-  function mexer(s) {
-    var d = destino(s.g, s.el, s.x, s.y)
-    if (d) {
-      var antes = d.antes ? d.ref : d.ref.nextSibling
-      if (antes !== s.el && antes !== s.el.nextSibling) {
-        var outros = cartoes(s.g).filter(function (c) { return c !== s.el }), f = fotos(outros)
-        s.g.insertBefore(s.el, antes)
-        deslizar(outros, f)
+  /* ---- onde o lugar reservado entra (nada além dele muda de coluna) ---- */
+  function reposicionar(s) {
+    var g = s.g, el = s.el, lug = s.lug, r = el.getBoundingClientRect()
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2, pai, ref = null, i, c, lista
+    if (s.largo) {
+      var gr = g.getBoundingClientRect()
+      pai = g
+      lista = Array.prototype.filter.call(g.children, function (b) { return b !== el && b !== lug })
+      for (i = 0; i < lista.length; i++) { if (lista[i].offsetTop + lista[i].offsetHeight / 2 > cy - gr.top) { ref = lista[i]; break } }
+    } else {
+      var bandas = Array.prototype.slice.call(g.querySelectorAll('.nv-duas')), banda = null, dm = 1e12, d, rb
+      for (i = 0; i < bandas.length; i++) {
+        rb = bandas[i].getBoundingClientRect()
+        d = cy < rb.top ? rb.top - cy : cy > rb.bottom ? cy - rb.bottom : 0
+        if (d < dm) { dm = d; banda = bandas[i] }
       }
+      if (!banda) return
+      var c1 = banda.children[0], c2 = banda.children[1], r1 = c1.getBoundingClientRect(), r2 = c2.getBoundingClientRect()
+      var segunda = celular() ? cy >= r2.top : cx > (r1.right + r2.left) / 2
+      pai = segunda ? c2 : c1
+      var rp = pai.getBoundingClientRect()
+      lista = filhos(pai).filter(function (b) { return b !== el })
+      for (i = 0; i < lista.length; i++) { if (lista[i].offsetTop + lista[i].offsetHeight / 2 > cy - rp.top) { ref = lista[i]; break } }
     }
-    seguir(s)
+    var prox = lug.nextElementSibling
+    while (prox === el) prox = prox.nextElementSibling
+    if (lug.parentNode === pai && prox === ref) return
+    var outros = cartoes(g).filter(function (b) { return b !== el }), f = fotos(outros)
+    pai.insertBefore(lug, ref)
+    deslizar(outros, f)
   }
+  function seguir(s) { s.el.style.left = (s.x - s.dx) + 'px'; s.el.style.top = (s.y - s.dy) + 'px' }
+  function mexer(s) { seguir(s); reposicionar(s) }
 
   /* ---- arrastar com ponteiro ---- */
   function alcaDe(alvo) {
@@ -254,10 +289,11 @@ export function cartoesCliente(win) {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     var cm = e.target.closest && e.target.closest('.cm')
     if (!cm) return
-    var g = cm.parentNode
+    var g = gradeDe(cm)
+    if (!g) return
     if (e.target.closest('.cm-tam')) {
       var rr = cm.getBoundingClientRect()
-      tam = { el: cm, g: g, id: e.pointerId, y0: e.clientY, h0: rr.height, ativo: false }
+      tam = { el: cm, g: g, id: e.pointerId, y0: e.clientY, h0: rr.height, previa: 0 }
       g.classList.add('cm-ocupado'); cm.classList.add('cm-redim')
       try { e.target.setPointerCapture(e.pointerId) } catch (x) { }
       e.preventDefault()
@@ -280,10 +316,13 @@ export function cartoesCliente(win) {
     }
   })
   function iniciar(p, e) {
-    var r = p.el.getBoundingClientRect()
-    sessao = { el: p.el, g: p.g, id: p.id, dx: p.x0 - r.left, dy: p.y0 - r.top, x: e.clientX, y: e.clientY, ordem: ordemAtual(p.g), rol: 0 }
+    var el = p.el, r = el.getBoundingClientRect(), lug = nova('div', 'cm-lugar')
+    lug.setAttribute('aria-hidden', 'true'); lug.style.height = r.height + 'px'
+    el.parentNode.insertBefore(lug, el)
+    el.style.position = 'fixed'; el.style.left = r.left + 'px'; el.style.top = r.top + 'px'; el.style.width = r.width + 'px'; el.style.height = r.height + 'px'
+    sessao = { el: el, g: p.g, id: p.id, dx: p.x0 - r.left, dy: p.y0 - r.top, x: e.clientX, y: e.clientY, lug: lug, largo: largo(el), ass: assin(p.g), rol: 0 }
     pend = null
-    p.g.classList.add('cm-ocupado'); p.el.classList.add('cm-arrasta')
+    p.g.classList.add('cm-ocupado'); el.classList.add('cm-arrasta')
     try { p.h.setPointerCapture(p.id) } catch (x) { }
     sessao.rol = win.setInterval(function () {
       if (!sessao) return
@@ -294,18 +333,21 @@ export function cartoesCliente(win) {
   function terminar(cancelar) {
     var s = sessao; if (!s) return
     sessao = null; win.clearInterval(s.rol)
-    if (cancelar) restaurarOrdem(s.g, s.ordem)
-    var el = s.el, de = el.style.transform
-    var r = naturalRect(el), m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(de || '')
-    if (!cancelar && !reduz() && el.animate && m) {
-      var a = el.animate([{ transform: de }, { transform: 'none' }], { duration: 150, easing: 'ease-out' })
-      a.onfinish = a.oncancel = function () { fim() }
-    } else fim()
-    el.style.transform = ''
-    function fim() { el.classList.remove('cm-arrasta'); s.g.classList.remove('cm-ocupado') }
+    var el = s.el, g = s.g, de = el.getBoundingClientRect(), outros = cartoes(g).filter(function (b) { return b !== el }), f = fotos(outros)
+    if (!cancelar && s.lug.parentNode) s.lug.parentNode.insertBefore(el, s.lug)
+    if (s.lug.parentNode) s.lug.parentNode.removeChild(s.lug)
+    el.style.position = ''; el.style.left = ''; el.style.top = ''; el.style.width = ''; el.style.height = ''
+    el.classList.remove('cm-arrasta')
+    if (!cancelar) tirarFaixasVazias(g)
+    var a = null, n = el.getBoundingClientRect()
+    deslizar(outros, f)
+    if (!reduz() && el.animate && (de.left !== n.left || de.top !== n.top)) {
+      a = el.animate([{ transform: 'translate(' + (de.left - n.left) + 'px,' + (de.top - n.top) + 'px)' }, { transform: 'none' }], { duration: 150, easing: 'ease-out' })
+      a.onfinish = a.oncancel = function () { g.classList.remove('cm-ocupado') }
+    } else g.classList.remove('cm-ocupado')
     soltou = Date.now()
     if (!cancelar) {
-      if (ordemAtual(s.g).join() !== s.ordem.join()) { salvar(s.g); aviso('Cartão ' + rotulo(el) + ' movido para a ' + posicaoTxt(el, s.g)) }
+      if (assin(g) !== s.ass) { salvar(g); aviso('Cartão ' + rotulo(el) + ' movido para a ' + posicaoTxt(el, g)) }
     } else aviso('Movimento cancelado')
   }
   doc.addEventListener('pointerup', function (e) {
@@ -323,32 +365,41 @@ export function cartoesCliente(win) {
     if (soltou && Date.now() - soltou < 400 && e.target.closest && e.target.closest('.cm-bar,h1,h2,h3,summary')) { e.preventDefault(); e.stopPropagation() }
   }, true)
 
-  /* ---- tamanho ---- */
+  /* ---- tamanho: a altura muda na hora (só a própria coluna se mexe); a largura (1 ou 2 colunas) vale ao soltar ---- */
+  var LIM_H_MIN = 80, LIM_H_MAX = 3000
   function redimensionar(e) {
     var t = tam, el = t.el, gr = t.g.getBoundingClientRect(), r = el.getBoundingClientRect()
-    var antes = fotos(cartoes(t.g).filter(function (c) { return c !== el }))
+    var outros = cartoes(t.g).filter(function (c) { return c !== el }), antes = fotos(outros)
     var h = Math.max(LIM_H_MIN, Math.min(LIM_H_MAX, Math.round(t.h0 + (e.clientY - t.y0))))
     el.setAttribute('data-h', String(h)); el.style.setProperty('--h', h + 'px')
-    var larg = e.clientX - r.left, atual = el.getAttribute('data-w') === '2' ? 2 : 1
+    var larg = e.clientX - r.left, atual = largo(el) ? 2 : 1
     var novo = atual === 1 ? (larg > gr.width * 0.75 ? 2 : 1) : (larg < gr.width * 0.6 ? 1 : 2)
-    if (celular()) novo = 1
-    if (novo !== atual) el.setAttribute('data-w', String(novo))
-    deslizar(cartoes(t.g).filter(function (c) { return c !== el }), antes)
+    if (celular()) novo = atual
+    t.previa = novo
+    if (novo !== atual) el.setAttribute('data-previa', String(novo)); else el.removeAttribute('data-previa')
+    deslizar(outros, antes)
     if (e.cancelable) e.preventDefault()
   }
-  var LIM_H_MIN = 80, LIM_H_MAX = 3000
   function fimRedim() {
     var t = tam; tam = null
-    t.g.classList.remove('cm-ocupado'); t.el.classList.remove('cm-redim')
-    salvar(t.g)
-    aviso('Cartão ' + rotulo(t.el) + ' com ' + (t.el.getAttribute('data-w') === '2' ? '2 colunas' : '1 coluna') + ' de largura')
+    var el = t.el, g = t.g, mudou = t.previa && t.previa !== (largo(el) ? 2 : 1)
+    el.removeAttribute('data-previa')
+    if (mudou) {
+      var outros = cartoes(g).filter(function (c) { return c !== el }), f = fotos(outros)
+      el.setAttribute('data-w', String(t.previa))
+      montar(g)
+      deslizar(outros, f)
+    }
+    g.classList.remove('cm-ocupado'); el.classList.remove('cm-redim')
+    salvar(g)
+    aviso('Cartão ' + rotulo(el) + ' com ' + (largo(el) ? '2 colunas' : '1 coluna') + ' de largura')
   }
 
   /* ---- minimizar e voltar ao padrão ---- */
   doc.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('.cm-min')
     if (b) {
-      var cm = b.closest('.cm'), g = cm.parentNode, antes = fotos(cartoes(g).filter(function (c) { return c !== cm }))
+      var cm = b.closest('.cm'), g = gradeDe(cm), antes = fotos(cartoes(g).filter(function (c) { return c !== cm }))
       var min = !cm.hasAttribute('data-min')
       if (min) cm.setAttribute('data-min', '1'); else cm.removeAttribute('data-min')
       b.setAttribute('aria-pressed', min ? 'true' : 'false')
@@ -369,34 +420,47 @@ export function cartoesCliente(win) {
     }
   })
 
-  /* ---- teclado ---- */
+  /* ---- teclado: cima/baixo na coluna, esquerda/direita troca de coluna ---- */
+  function guardar(g) { return [g].concat(Array.prototype.slice.call(g.querySelectorAll('.nv-col'))).map(function (p) { return { p: p, f: Array.prototype.slice.call(p.children) } }) }
+  function desfazer(g, guarda) { guarda.forEach(function (x) { x.f.forEach(function (k) { x.p.appendChild(k) }) }) }
   function mover(s, tecla) {
-    var g = s.g, el = s.el, l = cartoes(g), i = l.indexOf(el), f, alvo = null, antesDe = null, j, r, me = el.getBoundingClientRect(), melhor = 1e12
-    if (tecla === 'ArrowLeft' || tecla === 'ArrowRight') {
-      j = i + (tecla === 'ArrowRight' ? 1 : -1)
-      if (j < 0 || j >= l.length) return
-      antesDe = tecla === 'ArrowRight' ? l[j].nextSibling : l[j]
+    var g = s.g, el = s.el, pai = el.parentNode, i, f, outros
+    var antesDe, mexeu = false
+    if (largo(el)) {
+      if (tecla === 'ArrowLeft' || tecla === 'ArrowRight') { aviso('Cartão largo ocupa as duas colunas'); return }
+      var fs = Array.prototype.slice.call(g.children); i = fs.indexOf(el)
+      if (tecla === 'ArrowUp' && i > 0) { antesDe = fs[i - 1]; mexeu = true }
+      if (tecla === 'ArrowDown' && i < fs.length - 1) { antesDe = fs[i + 1].nextSibling; mexeu = true }
     } else {
-      for (j = 0; j < l.length; j++) {
-        if (l[j] === el) continue
-        r = l[j].getBoundingClientRect()
-        var sobrepoe = r.left < me.right - 1 && r.right > me.left + 1
-        if (!sobrepoe) continue
-        if (tecla === 'ArrowUp' && r.bottom <= me.top + 1 && me.top - r.bottom < melhor) { melhor = me.top - r.bottom; alvo = l[j] }
-        if (tecla === 'ArrowDown' && r.top >= me.bottom - 1 && r.top - me.bottom < melhor) { melhor = r.top - me.bottom; alvo = l[j] }
+      var col = colDe(el), irm = filhos(pai), banda = pai.parentNode, cols = banda.children
+      i = irm.indexOf(el)
+      if (tecla === 'ArrowLeft' || tecla === 'ArrowRight') {
+        var alvoCol = tecla === 'ArrowLeft' ? 1 : 2
+        if (alvoCol !== col) { var dest = cols[alvoCol - 1], lista = filhos(dest); pai = dest; antesDe = lista[Math.min(i, lista.length)] || null; mexeu = true }
+      } else if (tecla === 'ArrowUp') {
+        if (i > 0) { antesDe = irm[i - 1]; mexeu = true }
+        else if (celular() && col === 2) { pai = cols[0]; antesDe = null; mexeu = true }
+        else {
+          var bs = Array.prototype.slice.call(g.querySelectorAll('.nv-duas')), k = bs.indexOf(banda)
+          if (k > 0) { pai = bs[k - 1].children[col - 1]; antesDe = null; mexeu = true }
+        }
+      } else if (tecla === 'ArrowDown') {
+        if (i < irm.length - 1) { antesDe = irm[i + 1].nextSibling; mexeu = true }
+        else if (celular() && col === 1) { pai = cols[1]; antesDe = pai.firstChild; mexeu = true }
+        else {
+          var bs2 = Array.prototype.slice.call(g.querySelectorAll('.nv-duas')), k2 = bs2.indexOf(banda)
+          if (k2 >= 0 && k2 < bs2.length - 1) { pai = bs2[k2 + 1].children[col - 1]; antesDe = pai.firstChild; mexeu = true }
+        }
       }
-      if (!alvo) {
-        j = i + (tecla === 'ArrowDown' ? 1 : -1)
-        if (j < 0 || j >= l.length) return
-        alvo = l[j]
-      }
-      antesDe = tecla === 'ArrowDown' ? alvo.nextSibling : alvo
     }
-    var outros = l.filter(function (c) { return c !== el })
+    if (!mexeu) return
+    outros = cartoes(g).filter(function (c) { return c !== el })
     f = fotos(outros)
-    g.insertBefore(el, antesDe)
+    s.movendo = true
+    pai.insertBefore(el, antesDe || null)
     deslizar(outros, f)
     var b = el.querySelector('.cm-pega'); if (b) b.focus({ preventScroll: false })
+    s.movendo = false
     aviso('Cartão ' + rotulo(el) + ' movido para a ' + posicaoTxt(el, g))
   }
   function soltarTeclado(cancelar) {
@@ -404,21 +468,23 @@ export function cartoesCliente(win) {
     sessao = null
     var b = s.el.querySelector('.cm-pega')
     s.g.classList.remove('cm-ocupado'); s.el.classList.remove('cm-pega-ativo')
+    if (cancelar) desfazer(s.g, s.guarda); else tirarFaixasVazias(s.g)
     if (b) { b.setAttribute('aria-pressed', 'false'); b.focus() }
-    if (cancelar) { restaurarOrdem(s.g, s.ordem); aviso('Movimento cancelado') }
-    else if (ordemAtual(s.g).join() !== s.ordem.join()) { salvar(s.g); aviso('Cartão ' + rotulo(s.el) + ' solto na ' + posicaoTxt(s.el, s.g)) }
+    if (cancelar) aviso('Movimento cancelado')
+    else if (assin(s.g) !== s.ass) { salvar(s.g); aviso('Cartão ' + rotulo(s.el) + ' solto na ' + posicaoTxt(s.el, s.g)) }
     else aviso('Cartão ' + rotulo(s.el) + ' solto no mesmo lugar')
   }
   doc.addEventListener('keydown', function (e) {
     var b = e.target.closest && e.target.closest('.cm-pega')
     if (!b) return
-    var cm = b.closest('.cm'), g = cm.parentNode
+    var cm = b.closest('.cm'), g = gradeDe(cm)
+    if (!g) return
     if (!sessao) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault()
-        sessao = { el: cm, g: g, teclado: true, ordem: ordemAtual(g) }
+        sessao = { el: cm, g: g, teclado: true, ass: assin(g), guarda: guardar(g) }
         g.classList.add('cm-ocupado'); cm.classList.add('cm-pega-ativo'); b.setAttribute('aria-pressed', 'true')
-        aviso('Cartão ' + rotulo(cm) + ' pego, na ' + posicaoTxt(cm, g) + '. Use as setas; Enter solta; Esc cancela.')
+        aviso('Cartão ' + rotulo(cm) + ' pego, na ' + posicaoTxt(cm, g) + '. Setas: cima e baixo na coluna, esquerda e direita trocam de coluna; Enter solta; Esc cancela.')
       }
       return
     }
