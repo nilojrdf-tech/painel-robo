@@ -91,13 +91,14 @@ test('uma pergunta por vez; PID morto libera', async () => {
   assert.equal(chat.ocupada('teste', { pasta: p }), true)
   // segunda pergunta enquanto a primeira pensa é recusada
   const q = sub('uma-por-vez')
-  let solta
-  const executar = () => new Promise((r) => { solta = () => r({ ok: true, texto: '{"resposta":"feito","resumo":null}', custoUSD: 0.01 }) })
+  let solta, chamou
+  const chamada = new Promise((r) => { chamou = r })
+  const executar = () => new Promise((r) => { solta = () => r({ ok: true, texto: '{"resposta":"feito","resumo":null}', custoUSD: 0.01 }); chamou() })
   const a = chat.enviarDoDono('teste', 'primeira', { ...opc, pasta: q, executar })
   assert.equal(a.ok, true)
   const b = chat.enviarDoDono('teste', 'segunda', { ...opc, pasta: q, executar })
   assert.equal(b.ok, false)
-  await new Promise((r) => setTimeout(r, 50))
+  await chamada // espera o robô realmente começar a pensar
   solta(); await a.promessa
   assert.deepEqual(chat.lerMensagens('teste', { pasta: q }).map((m) => m.texto), ['primeira', 'feito'])
   assert.equal(chat.ocupada('teste', { pasta: q }), false)
