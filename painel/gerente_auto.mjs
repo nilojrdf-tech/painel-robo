@@ -11,6 +11,7 @@
  * Quem grava na fila é a tela da fila (robo_app.mjs), que chama aplicarAuto passando as funções da fila (deps).
  * Nomes de pessoas nunca ficam no código: vêm de "gerente": { "pessoas": [...] } no projetos.json (fora do git).
  */
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync, appendFileSync, mkdirSync, renameSync, unlinkSync } from 'node:fs'
 import { join, resolve, relative, isAbsolute } from 'node:path'
 import { PASTA_GERENTE, lerTrabalhoDoDia, marcarProposta, descricaoParaFila } from './gerente_rodada.mjs'
@@ -147,8 +148,22 @@ const pastaDaTarefa = (t) => (t.projeto ? `${t.projeto}/${t.pasta}` : t.pasta)
     de .trabalho/ são das sessões e dos ajudantes, e o gerente nunca trabalha nelas. */
 export const PREFIXO_PASTA_GERENTE = 'gerente'
 export const ehPastaDoGerente = (p) => String(p).split('/').pop().toLowerCase().startsWith(PREFIXO_PASTA_GERENTE)
-export function escolherPastaLivre(pastas, tarefasFila, { projeto, caminhoDe } = {}) {
-  const emUso = new Set(tarefasFila.filter((t) => [' ', '~', '!'].includes(t.status)).map(pastaDaTarefa))
+/** A pasta de trabalho não tem nada próprio: sem mudança solta e com tudo já na versão oficial (origin/main). Só leitura. */
+export function pastaJaNaMain(caminho) {
+  if (!caminho || !existsSync(caminho)) return false
+  try {
+    const g = (args) => spawnSync('git', ['-C', caminho, ...args], { encoding: 'utf8', windowsHide: true, timeout: 10000 })
+    const st = g(['status', '--porcelain'])
+    if (st.status !== 0 || st.stdout.trim()) return false
+    return g(['merge-base', '--is-ancestor', 'HEAD', 'origin/main']).status === 0
+  } catch { return false }
+}
+
+/* Tarefa travada ([!]) ou esperando juntar ([~]) só segura a pasta enquanto houver trabalho dela fora da main. */
+export function escolherPastaLivre(pastas, tarefasFila, { projeto, caminhoDe, jaNaMain = pastaJaNaMain } = {}) {
+  const pend = new Set(tarefasFila.filter((t) => t.status === ' ').map(pastaDaTarefa))
+  const presas = new Set(tarefasFila.filter((t) => ['~', '!'].includes(t.status)).map(pastaDaTarefa))
+  const emUso = new Set([...pend, ...[...presas].filter((p) => !(caminhoDe && jaNaMain(caminhoDe(p))))])
   for (const p of pastas || []) {
     if (emUso.has(p)) continue
     if (!ehPastaDoGerente(p)) continue
@@ -159,6 +174,22 @@ export function escolherPastaLivre(pastas, tarefasFila, { projeto, caminhoDe } =
       if (!rel || rel.startsWith('..') || isAbsolute(rel) || rel.split('/')[0].toLowerCase() !== '.trabalho' || rel.split('/').length < 2) continue
     }
     return p
+  }
+  return null
+}
+
+/**
+ * Onde pôr a tarefa: a pasta livre; sem pasta livre, a 1ª pasta do gerente, esperando (Depende) as tarefas
+ * que ainda a ocupam. Assim a tarefa espera na fila em vez de ser recusada. Sem pasta do gerente: null.
+ */
+export function pastaParaTarefa(pastas, tarefasFila, opc = {}) {
+  const livre = escolherPastaLivre(pastas, tarefasFila, opc)
+  if (livre) return { pasta: livre, depende: [] }
+  const dele = (pastas || []).filter(ehPastaDoGerente)
+  for (const p of dele) {
+    if (opc.projeto && opc.caminhoDe && !opc.caminhoDe(p)) continue
+    const ocupam = tarefasFila.filter((t) => [' ', '~', '!'].includes(t.status) && pastaDaTarefa(t) === p)
+    if (ocupam.length) return { pasta: p, depende: [ocupam[ocupam.length - 1].id] }
   }
   return null
 }
@@ -280,13 +311,14 @@ export function aplicarAuto(pj, deps, { pasta = PASTA_GERENTE, agora = new Date(
       continue
     }
     if (igual.some((f) => [' ', '~', 'x'].includes(f.status))) { reg('não pôs', `já está na fila (${igual[0].id})`, t.titulo); continue }
-    const livre = escolherPastaLivre(deps.pastas, fila, { projeto: pj, caminhoDe: deps.caminhoDe })
+    const onde = pastaParaTarefa(deps.pastas, fila, { projeto: pj, caminhoDe: deps.caminhoDe })
+    const livre = onde?.pasta
     if (!livre) {
       reg('não pôs', 'sem pasta de trabalho livre', t.titulo)
       anotarPergunta(pj.apelido, { texto: 'Prepare uma pasta de trabalho para o gerente', mensagem: `Sessão do projeto ${pj.nome}: crie uma mesa de trabalho só para o gerente, em .trabalho/gerente-1 (git worktree a partir da main). O gerente só usa pastas com nome começando em "gerente".`, sugestao: 'Pedir à sessão do projeto para criar .trabalho/gerente-1.' }, opc)
       continue
     }
-    const id = deps.adicionar({ prioridade: t.prioridade, area: areaDoEscopo(t.escopo), pasta: livre, descricao: descricaoParaFila(t), escopo: t.escopo.join(', '), maxArquivos: String(t.maxArquivos || '') })
+    const id = deps.adicionar({ prioridade: t.prioridade, area: areaDoEscopo(t.escopo), pasta: livre, depende: onde.depende, descricao: descricaoParaFila(t), escopo: t.escopo.join(', '), maxArquivos: String(t.maxArquivos || '') })
     marcarProposta(pj.apelido, i, 'na fila', { filaId: id, sozinho: true }, opc)
     reg('pôs na fila', `${v.motivo}; pasta ${livre}; tarefa ${id}`, t.titulo, false)
     postas++

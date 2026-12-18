@@ -17,7 +17,7 @@ import { existsSync, readFileSync, appendFileSync, mkdirSync, writeFileSync, unl
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { guardarMensagem, registrar, pastaChat, lerCartoes, gravarCartao, estadoDoCartao, VALIDADE_CARTAO_MS } from './chat.mjs'
-import { achaSensivel, podeSozinho, MAX_POR_DIA, TIPOS, escolherPastaLivre, registrarDecisao, postasHoje, arquivoPausa, acrescentarDecidido, bate, semAcento, lerPessoas } from './gerente_auto.mjs'
+import { achaSensivel, podeSozinho, MAX_POR_DIA, TIPOS, pastaParaTarefa, registrarDecisao, postasHoje, arquivoPausa, acrescentarDecidido, bate, semAcento, lerPessoas } from './gerente_auto.mjs'
 import { PASTA_GERENTE, descricaoParaFila } from './gerente_rodada.mjs'
 import { absolutoNoProjeto, ARQ_PROJETOS, lerProjetos } from './projetos.mjs'
 import { pastasRobo } from './robo.mjs'
@@ -197,11 +197,12 @@ export async function executar(a, projeto, ctx = {}) {
       const filaT = fila.tarefas()
       const iguais = filaT.filter((f) => bate(f.descricao, t))
       if (iguais.some((f) => [' ', '~', 'x'].includes(f.status))) { reg('não pôs (chat)', `já está na fila (${iguais[0].id})`); return { ok: false, texto: `Não pus na fila: já existe a tarefa ${iguais[0].id} igual.` } }
-      const livre = escolherPastaLivre(fila.pastas(projeto), filaT, { projeto, caminhoDe: fila.caminhoDe })
+      const onde = pastaParaTarefa(fila.pastas(projeto), filaT, { projeto, caminhoDe: fila.caminhoDe })
+      const livre = onde?.pasta
       if (!livre) { reg('não pôs (chat)', 'sem pasta de trabalho do gerente livre'); return { ok: false, texto: 'Não pus na fila: não há pasta de trabalho livre do gerente (.trabalho/gerente-1).' } }
-      const id = fila.adicionar({ prioridade: t.prioridade, area: areaDoEscopo(t.escopo), pasta: livre, descricao: descricaoParaFila(t), escopo: t.escopo.join(', '), maxArquivos: String(t.maxArquivos || '') })
+      const id = fila.adicionar({ prioridade: t.prioridade, area: areaDoEscopo(t.escopo), pasta: livre, depende: onde.depende, descricao: descricaoParaFila(t), escopo: t.escopo.join(', '), maxArquivos: String(t.maxArquivos || '') })
       reg('pôs na fila (chat)', `${ctx.forcado ? 'confirmado pelo dono' : ctx.motivo || 'liberado pelas regras'}; pasta ${livre}; tarefa ${id}`)
-      return { ok: true, texto: `Pus na fila: ${id} — ${a.titulo}.` }
+      return { ok: true, texto: `Pus na fila: ${id} — ${a.titulo}${onde.depende.length ? ` (espera a ${onde.depende.join(', ')} liberar a pasta de trabalho)` : ''}.` }
     }
     if (a.tipo === 'ordem') {
       const o = gravarOrdem({ projeto: projeto.apelido, texto: a.texto, minutos: a.minutos }, { pasta: P.chat, agora })
