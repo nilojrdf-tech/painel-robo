@@ -1,29 +1,29 @@
-# Robô na nuvem (v2): uma issue com a etiqueta "robo" (Sonnet) ou "robo-opus" (Opus) liga um Claude
-# no GitHub Actions, que faz a tarefa numa branch nova e abre um PR para revisão humana.
+# PainelRobô na nuvem (v2): uma issue com a etiqueta "painelrobo" (Sonnet) ou "painelrobo-opus" (Opus)
+# faz o PainelRobô executar a tarefa no GitHub Actions, numa branch nova, e abrir um PR para revisão humana.
 #
 # Precisa (uma vez, feito pelo dono do repositório):
 #   - o app do Claude instalado no repositório (no Claude Code: /install-github-app);
 #   - o segredo CLAUDE_CODE_OAUTH_TOKEN (gerado com "claude setup-token"; usa a assinatura de quem gerou)
 #     ou, em vez dele, ANTHROPIC_API_KEY (cobrança por uso) trocando a linha de autenticação abaixo;
-#   - as etiquetas "robo" e "robo-opus" nas Issues;
+#   - as etiquetas "painelrobo" e "painelrobo-opus" nas Issues;
 #   - a branch main protegida (PR obrigatório e o check "verificar" verde).
 #
 # Segurança: o texto da issue vira instrução para o Claude. A ação só aceita quem tem permissão de escrita
 # no repositório, e o GitHub não entrega segredos a PRs vindos de forks. Nunca ponha dados de clientes
 # numa issue de repositório público.
-name: robo-nuvem
+name: painelrobo-nuvem
 
 on:
   issues:
     types: [labeled]
 
 concurrency:
-  group: robo-nuvem            # uma tarefa por vez, como o robô local
+  group: painelrobo-nuvem      # uma tarefa por vez, como no PainelRobô local
   cancel-in-progress: false
 
 jobs:
-  robo:
-    if: github.event.label.name == 'robo' || github.event.label.name == 'robo-opus'
+  painelrobo:
+    if: github.event.label.name == 'painelrobo' || github.event.label.name == 'painelrobo-opus'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -42,15 +42,15 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: >-
-            --model ${{ github.event.label.name == 'robo-opus' && 'claude-opus-5-5' || 'claude-sonnet-5-5' }}
+            --model ${{ github.event.label.name == 'painelrobo-opus' && 'claude-opus-5-5' || 'claude-sonnet-5-5' }}
             --max-turns 40
-            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm test),Bash(npm run verificar),Bash(node ferramentas/verificar.mjs:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git switch -c:*),Bash(git push -u origin robo/*),Bash(gh pr create:*),Bash(gh issue comment:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm test),Bash(npm run verificar),Bash(node ferramentas/verificar.mjs:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git switch -c:*),Bash(git push -u origin painelrobo/*),Bash(gh pr create:*),Bash(gh issue comment:*)"
           prompt: |
-            Você é o robô do PainelRobô. Faça a tarefa da issue #${{ github.event.issue.number }} deste repositório
-            (leia o título e o texto da issue).
+            Você é o PainelRobô trabalhando na nuvem. Faça a tarefa da issue #${{ github.event.issue.number }} deste
+            repositório (leia o título e o texto da issue).
 
             Regras:
-            1. Trabalhe numa branch nova chamada robo/issue-${{ github.event.issue.number }}. Nunca envie ao main.
+            1. Trabalhe numa branch nova chamada painelrobo/issue-${{ github.event.issue.number }}. Nunca envie ao main.
             2. Mude só o que a tarefa pede. Se ela não estiver clara, comente na issue o que falta e pare.
             3. Antes do PR, rode `npm test` e `node ferramentas/verificar.mjs --tudo --sem-gitleaks`. Só abra o PR se tudo passar.
             4. Nada de dados pessoais, nomes de clientes, caminhos de computador, senhas ou tokens.
