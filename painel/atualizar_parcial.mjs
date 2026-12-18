@@ -88,7 +88,7 @@ export function atualizadorParcial(win, opc) {
     for (i = 0; i < tx.length; i++) if (tx[i].value) return true
     var ins = doc.getElementsByTagName('input')
     for (i = 0; i < ins.length; i++) if (ins[i].value && /^(text|number|email|url|tel|password)$/.test(ins[i].type || 'text') && ins[i].name) return true
-    if (doc.querySelector('dialog[open], .nv-sel[open], #nv-mt:checked, #est-tg:checked, [aria-modal="true"]')) return true
+    if (doc.querySelector('.cm-ocupado, dialog[open], .nv-sel[open], #nv-mt:checked, #est-tg:checked, [aria-modal="true"]')) return true
     return false
   }
 

@@ -257,3 +257,43 @@ html:not(.tecnico) .tec{display:none!important}html.tecnico .simp{display:none!i
 .nv-barra a.estcont,.nv-barra a.estcont:hover{color:#2b1a00;text-decoration:none}
 @media (max-width:600px){.nv details.rec>summary{min-height:44px}}
 @media (max-width:600px){.nv-barra .estpills .btn,.nv-barra .estpills .estpill,.nv-barra .estpills button{min-height:44px;min-width:44px;line-height:1.5}}
+
+/* cartões móveis e regulaveis: grade de 2 colunas; cada cartão é um .cm com barra (título), corpo que rola e alça de tamanho */
+.nv-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start;grid-auto-flow:row dense}
+.cm{position:relative;min-width:0;display:flex;flex-direction:column;gap:4px}
+.cm[data-w="2"]{grid-column:1/-1}
+.cm[data-h]{height:var(--h);min-height:80px}
+.cm-corpo{min-height:0;flex:1 1 auto;overflow:auto;display:flex;flex-direction:column}
+.cm-corpo>*{margin:0;flex:0 0 auto}
+.cm-corpo>.card,.cm-corpo>.espera,.cm-corpo>.alerta{margin:0}
+.cm[data-h] .cm-corpo>*{min-height:100%}
+.cm-bar{display:flex;align-items:center;gap:4px;min-height:24px}
+.cm-pega{flex:1;min-width:0;display:flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--mut);font:600 12px/16px Inter,"Segoe UI",system-ui,sans-serif;padding:2px 6px;border-radius:6px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;text-align:left}
+.cm-pega:hover,.cm-pega:focus-visible{background:var(--s3);color:var(--ink)}
+.cm-rot{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-grip{font-size:14px;line-height:1}
+.cm-min{flex:none;width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--mut);font:700 14px/1 Inter,sans-serif;cursor:pointer}
+.cm-min:hover,.cm-min:focus-visible{background:var(--s3);color:var(--ink)}
+.cm[data-min]{height:auto!important;min-height:0}
+.cm[data-min] .cm-corpo,.cm[data-min] .cm-tam{display:none}
+.cm[data-min] .cm-bar{background:var(--s2);border:1px solid var(--ln);border-radius:10px;padding:4px 8px}
+.cm-corpo h1,.cm-corpo h2,.cm-corpo h3,.cm-corpo summary{touch-action:none}
+.cm-tam{position:absolute;right:2px;bottom:2px;width:18px;height:18px;cursor:nwse-resize;touch-action:none;opacity:.5;background:linear-gradient(135deg,transparent 0 50%,var(--mut) 50% 58%,transparent 58% 70%,var(--mut) 70% 78%,transparent 78%);border-bottom-right-radius:8px}
+.cm:hover .cm-tam,.cm-redim .cm-tam{opacity:1}
+.cm-ocupado,.cm-ocupado *{user-select:none;-webkit-user-select:none}
+.cm-arrasta{z-index:40;box-shadow:0 12px 32px rgba(0,0,0,.28);opacity:.96;pointer-events:none;cursor:grabbing}
+.cm-arrasta .cm-pega{cursor:grabbing}
+.cm-pega-ativo{outline:2px solid var(--br);outline-offset:4px;border-radius:10px}
+.cm-acoes{display:flex;justify-content:flex-end;margin-top:12px}
+.cm-reset{font:600 12px/16px Inter,"Segoe UI",system-ui,sans-serif;color:var(--mut);background:transparent;border:0;cursor:pointer;padding:4px 8px;border-radius:6px;text-decoration:underline}
+.cm-reset:hover{color:var(--ink);background:var(--s3)}
+.cm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html:not(.tecnico) .cm.tec{display:none!important}
+@media (max-width:600px){
+  .nv-grade{grid-template-columns:minmax(0,1fr);gap:16px}
+  .cm[data-w="2"]{grid-column:auto}
+  .cm[data-h]{height:auto;min-height:0}
+  .cm-tam{display:none}
+  .cm-corpo{overflow:visible}
+}
+@media (prefers-reduced-motion:reduce){.cm-arrasta{box-shadow:none}}

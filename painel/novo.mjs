@@ -16,6 +16,7 @@ import { simplificar } from './simples.mjs'
 import { VERSAO } from './versao.mjs'
 import { scriptParcial } from './atualizar_parcial.mjs'
 import { PWA_HEAD, BOTAO_AVISOS, SCRIPT_APP } from './app.mjs'
+import { gradeHtml, scriptCartoes } from './cartoes.mjs'
 
 export const CSS_NOVO = `/novo.css?v=${VERSAO.id}`
 // O modo da tela nova tem chave própria (a tela antiga guarda 'painel-modo'): a tela nova SEMPRE abre no modo simples, até o dono escolher os detalhes aqui.
@@ -134,6 +135,7 @@ ${corpo}
 <p class="versao-rodape" id="versao-rodape">versão ${esc(VERSAO.texto)}</p>
 <script${n}>${SCRIPT_PAGINA}</script>
 <script${n}>${SCRIPT_APP}</script>
+<script${n}>${scriptCartoes()}</script>
 </body></html>`
 }
 
@@ -185,12 +187,14 @@ ${fila ? `<span class="sub">fila: ${fila.avaliadas.filter((t) => t.situacao === 
   const resumo = `${lista.length} ${plural(lista.length, 'projeto', 'projetos')} · ${textoEsperando(est.esperando, est.total)} · ${nAl} ${plural(nAl, 'alerta', 'alertas')} · ${rt.replace('● ', '')}`
   const corpo = `${erro ? aviso(erro) : ''}${recusados.length ? aviso(`Projetos fora do seletor por erro no projetos.json: ${recusados.map((x) => `${x.nome} (${x.motivo})`).join('; ')}`) : ''}
 <div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>Visão geral</h1><p class="nv-sub">${esc(resumo)}</p></div>${botaoModo}</div>
-${secaoEsperando(itens, est, lista, robo)}
-${nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : ''}
-${faixa}
-<section class="cartoes" aria-label="Projetos">${resumos.map(cartao).join('')}</section>
-${resumoPlanosHtml(lista)}
-<section class="card sessoes" id="sessoes">${blocoSessoes(atividade, { titulo: 'h2', volta: '/novo' })}</section>
+${gradeHtml('geral', [
+  { id: 'esperando', w: 2, html: secaoEsperando(itens, est, lista, robo) },
+  { id: 'alertas', w: 2, html: nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : '' },
+  { id: 'robo-faixa', w: 2, html: faixa },
+  { id: 'projetos', w: 2, html: `<section class="cartoes" aria-label="Projetos">${resumos.map(cartao).join('')}</section>` },
+  { id: 'plano-dia', w: 2, html: resumoPlanosHtml(lista) },
+  { id: 'sessoes', w: 2, html: `<section class="card sessoes" id="sessoes">${blocoSessoes(atividade, { titulo: 'h2', volta: '/novo' })}</section>` },
+])}
 <p class="rodape tec">Os mesmos dados da tela atual (dadosGeral): git, GitHub, plano, CONTROLE.md, fila e ganchos. Só leitura.</p>`
   return moldura({ titulo: tituloAba(est), nonce, barra: cabecalho({ lista, atual: null, aba: 'geral', est, volta: '/novo',
     direita: `<span>atualizado às ${horaMin(g.t0)} · <span id="recarga">atualiza a cada 60 s</span></span><a class="btn" href="">Atualizar</a>` }), corpo })
@@ -293,11 +297,20 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
 
   const corpo = `${avisos}
 <div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>${nomeLogo(projeto)}</h1><p class="nv-sub">${subt}</p></div>${botaoModo}</div>
-<div class="nv-duas"><div class="nv-col">
-${secaoEsperando(meus, est, lista, v.robo, { total: pj, enriquecer: rico, extraFim: `<p class="nota tec">${esc(controleNota)}</p>` })}
-${gitHtml}${alertas}${normais}
-${trab}${gerente}${emAnd}${sess}${pronto}
-</div><aside class="nv-lado">${fasesHtml}${ro}${decidido}</aside></div>
+${normais}
+${gradeHtml(`p/${projeto.apelido}`, [
+  { id: 'esperando', w: 2, html: secaoEsperando(meus, est, lista, v.robo, { total: pj, enriquecer: rico, extraFim: `<p class="nota tec">${esc(controleNota)}</p>` }) },
+  { id: 'git-pendente', w: 2, html: gitHtml },
+  { id: 'alertas', w: 2, html: alertas },
+  { id: 'trabalhando', w: 2, html: trab },
+  { id: 'gerente', w: 1, html: gerente },
+  { id: 'fases', w: 1, html: fasesHtml },
+  { id: 'em-andamento', w: 2, html: emAnd },
+  { id: 'pronto', w: 1, html: pronto },
+  { id: 'robo', w: 1, html: ro },
+  { id: 'decidido', w: 1, html: decidido },
+  { id: 'sessoes', w: 2, html: sess, cls: 'tec' },
+])}
 <p class="rodape tec">Os mesmos dados da tela atual (dadosProjeto) em ${((Date.now() - t0) / 1000).toFixed(1)} s. ${f.ultimoFim ? `Último git fetch ${ha(f.ultimoFim)}.` : ''}</p>`
   return moldura({ titulo: `${projeto.nome} — ${tituloAba(est)}`, nonce, corpo, barra: cabecalho({ lista, atual: projeto, aba: 'agora', est, volta: `/novo/p/${projeto.apelido}`,
     direita: `<span>${d.main.atualizadaEm ? `GitHub lido ${ha(d.main.atualizadaEm)}` : `atualizado às ${horaMin(geradoEm)}`} · <span id="recarga">atualiza a cada 60 s</span></span><a class="btn" href="${esc(atualizarHref || `/novo/p/${projeto.apelido}?atualizar=1`)}">Atualizar</a>` }) })
@@ -348,10 +361,14 @@ export async function paginaNovoRobo({ lista = [], nonce = '' } = {}) {
     let lic = { aprovadas: [], pendentes: [] }; try { lic = lerLicoes() } catch { /* sem memória */ }
     const licoes = `<section class="card licoes" id="licoes" aria-label="Lições"><h2>Lições para aprovar · ${lic.pendentes.length}</h2>${lic.pendentes.map((p) => `<div class="lin fino"><span class="tx">“${esc(p.texto)}”<span class="sub">vale para ${esc(p.area)}${p.tarefa ? ` · proposta por ${esc(p.tarefa)}` : ''}</span></span><a class="btn prim" href="${esc(url)}#memoria" target="_blank" rel="noopener">Aprovar (na tela do robô)</a></div>`).join('') || '<p class="vazio">Nenhuma lição esperando.</p>'}<p class="nota tec">${lic.aprovadas.length} lição(ões) já aprovada(s) em DESCOBERTAS.md. Nada entra sem a sua aprovação.</p></section>`
     const diario = `<section class="card diario" aria-label="Diário"><h2>${deHoje.length ? 'Diário de hoje' : 'Diário recente'}</h2>${dias.map((x) => `<div class="lin fino"><code class="hora">${horaMin(x.fim)}</code><span class="tx"${x.resultado === 'ok' ? '' : ' style="color:var(--al)"'}>${esc(x.tarefa || x.id || '')} ${x.resultado === 'ok' ? 'terminou' : 'travou'}${x.commit ? ` · commit <code>${esc(x.commit)}</code>` : ''}${x.falha ? ` · ${esc(x.falha)}` : ''}</span></div>`).join('') || '<p class="vazio">Sem diário ainda.</p>'}</section>`
-    corpo = `<div class="titulo-linha"><h1>Robô</h1>${selo(rc, rt)}<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${r.ativo === false ? 'Retomar' : 'Pausar'} (na tela do robô)</a><a class="btn prim" href="${esc(url)}" target="_blank" rel="noopener">Nova tarefa</a>${botaoModo}</div>${atual}
-<div class="nv-duas"><section class="card nv-col" aria-label="Fila"><h2>Fila · ${r.avaliadas.length}</h2><div class="rolar"><table><thead><tr><th>Tarefa</th><th>Pasta</th><th>Estado</th><th>Por quê</th></tr></thead><tbody>${linhas || '<tr><td colspan="4" class="vazio">Fila vazia.</td></tr>'}</tbody></table></div>
-<p class="nota tec">Lida de ${esc(r.fila)} com as regras do escalonador, sem rodar nada. Para pausar o robô entre um ciclo e outro, crie o arquivo ${esc(r.pausar)}. Os controles (pausar, nova tarefa, aprovar lições) ficam no app do robô: <a href="http://127.0.0.1:${esc(r.porta)}/" target="_blank" rel="noopener">abrir</a>.</p></section>
-<aside class="nv-lado">${lado}${licoes}${diario}</aside></div>`
+    corpo = `<div class="titulo-linha"><h1>Robô</h1>${selo(rc, rt)}<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${r.ativo === false ? 'Retomar' : 'Pausar'} (na tela do robô)</a><a class="btn prim" href="${esc(url)}" target="_blank" rel="noopener">Nova tarefa</a>${botaoModo}</div>${gradeHtml('robo', [
+  { id: 'tarefa-atual', w: 2, html: atual },
+  { id: 'fila', w: 2, html: `<section class="card" aria-label="Fila"><h2>Fila · ${r.avaliadas.length}</h2><div class="rolar"><table><thead><tr><th>Tarefa</th><th>Pasta</th><th>Estado</th><th>Por quê</th></tr></thead><tbody>${linhas || '<tr><td colspan="4" class="vazio">Fila vazia.</td></tr>'}</tbody></table></div>
+<p class="nota tec">Lida de ${esc(r.fila)} com as regras do escalonador, sem rodar nada. Para pausar o robô entre um ciclo e outro, crie o arquivo ${esc(r.pausar)}. Os controles (pausar, nova tarefa, aprovar lições) ficam no app do robô: <a href="http://127.0.0.1:${esc(r.porta)}/" target="_blank" rel="noopener">abrir</a>.</p></section>` },
+  { id: 'espera', w: 1, html: lado },
+  { id: 'licoes', w: 1, html: licoes },
+  { id: 'diario', w: 2, html: diario },
+])}`
   }
   return moldura({ titulo: tituloAba(est), nonce, corpo, barra: cabecalho({ lista, atual: null, aba: 'robo', est, volta: '/novo/robo', direita: `<a class="btn" href="">Atualizar</a>` }) })
 }
