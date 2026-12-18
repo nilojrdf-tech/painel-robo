@@ -74,7 +74,7 @@ Qualquer valor que não seja `true` ou `false` tira o projeto do seletor, com o 
 **Trabalhando agora** (tarefas do `CONTROLE.md` com a barra de progresso de cada subagente, sessões do
 Claude, testes e bancos deste computador, CI no GitHub, sinal de vida de cada pasta), **Esperando por você**,
 **Alertas**, **tarefas da fila deste projeto** (some se não houver nenhuma), **Em andamento**, **Pronto** e
-**Fases do plano** (títulos `### Fase N — ...` do arquivo do campo `plano`). Com página de gráficos, também
+**Fases do plano** (títulos `### Fase N — ...` do arquivo do campo `plano`, cada uma com a porcentagem já feita: itens do plano marcados com `[x]`, `Feito.`, `Já feito` ou `Feito em` ÷ itens da fase; se o plano não marcar nada na fase, vale o campo opcional `estado` do projetos.json, um arquivo com listas `feito:[...]` e `falta:[...]` por `n:"Fase N"` (caminho relativo ao projeto ou completo); sem nenhum dos dois, aparece `—`. Só leitura; o modo detalhes mostra como foi contado). Com página de gráficos, também
 **Fases por estado**. Campo vazio no projetos.json: o bloco diz que falta, sem erro.
 
 ### Barra de progresso de cada subagente
