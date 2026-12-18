@@ -183,3 +183,12 @@ test('mensagem digitada "sim" não decide cartão e "pare" pausa sem chamar o Cl
   for (let i = 0; i < 40; i++) { j = await (await fetch(base + '/chat/teste.json')).json(); if (!j.pensando && j.mensagens.length >= antes + 2) break; await new Promise((r) => setTimeout(r, 250)) }
   assert.ok(!j.mensagens.some((m) => m.cartao && m.cartao.estado === 'confirmado'))
 })
+
+test('chat: Enter envia e Shift+Enter pula linha', async () => {
+  const { painelChatHtml } = await import('./chat.mjs').catch(() => ({}))
+  const src = (await import('node:fs')).readFileSync(new URL('./chat.mjs', import.meta.url), 'utf8')
+  assert.match(src, /ev\.key==='Enter'&&!ev\.shiftKey/)
+  assert.match(src, /requestSubmit/)
+  assert.match(src, /Enter envia, Shift\+Enter pula linha/)
+  void painelChatHtml
+})

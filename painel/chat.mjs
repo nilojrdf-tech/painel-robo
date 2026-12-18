@@ -464,7 +464,8 @@ function busca(){if(rodando)return;rodando=true;var aberto=location.hash==='#cha
 h.addEventListener('click',function(ev){var b=ev.target;if(!b||!b.classList||!b.classList.contains('copiar'))return;var box=b.parentNode,tx=box.querySelector('.msgtexto'),av=box.querySelector('.copiado');
  function sel(){var r=document.createRange();r.selectNodeContents(tx);var s=window.getSelection();s.removeAllRanges();s.addRange(r);if(av)av.textContent='Selecionei o texto: aperte Ctrl+C para copiar'}
  try{navigator.clipboard.writeText(tx.textContent).then(function(){if(av)av.textContent='Copiado.'},sel)}catch(e){sel()}});
-try{var s=sessionStorage.getItem(ch);if(s&&t&&!t.value)t.value=s;if(t)t.addEventListener('input',function(){sessionStorage.setItem(ch,t.value)});var f=p.querySelector('form.enviar');if(f)f.addEventListener('submit',function(){sessionStorage.removeItem(ch)})}catch(e){}
+try{var s=sessionStorage.getItem(ch);if(s&&t&&!t.value)t.value=s;if(t)t.addEventListener('input',function(){sessionStorage.setItem(ch,t.value)});
+t.addEventListener('keydown',function(ev){if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&!ev.ctrlKey&&!ev.altKey){ev.preventDefault();if(t.value.trim()&&t.form){if(t.form.requestSubmit)t.form.requestSubmit();else t.form.submit()}}});var f=p.querySelector('form.enviar');if(f)f.addEventListener('submit',function(){sessionStorage.removeItem(ch)})}catch(e){}
 desc();var tic=0;function abriu(){if(location.hash==='#chat')busca()}
 window.addEventListener('hashchange',abriu);abriu();
 setInterval(function(){tic++;if(location.hash==='#chat'&&(p.classList.contains('ocupado')||tic%5===0))busca()},3000)})();`
@@ -487,6 +488,6 @@ export function painelChatHtml({ conversa = 'geral', nome = 'Visão geral', volt
 <div class="chathist" aria-live="polite">${msgs || ''}</div>
 <div class="pensando">Pensando…</div>
 <form class="enviar" method="post" action="/acao/chat"><input type="hidden" name="conversa" value="${esc(conversa)}"><input type="hidden" name="volta" value="${esc(volta)}">
-<textarea name="texto" rows="2" maxlength="1200" placeholder="Escreva para o robô…" required aria-label="Mensagem para o robô"></textarea><button type="submit">Enviar</button></form>
+<textarea name="texto" rows="2" maxlength="1200" placeholder="Escreva para o robô… (Enter envia, Shift+Enter pula linha)" required aria-label="Mensagem para o robô"></textarea><button type="submit">Enviar</button></form>
 <script nonce="${MARCA_NONCE}">${SCRIPT_CHAT}</script></aside>`
 }

@@ -11,7 +11,9 @@
  *    nunca avisa duas vezes a mesma coisa;
  *  - primeira passada (ainda não existe avisados.json): eventos com mais de 12 h, e os que não têm hora (estado atual da
  *    fila, itens do CONTROLE.md), só viram "já visto", sem aviso, para não inundar o chat ao ligar;
- *  - no máximo 10 avisos por projeto por hora; o que passar disso vira uma linha "e mais N coisas — veja no painel";
+ *  - os avisos novos de cada projeto viram UMA mensagem só por passada: um aviso sai como está; vários saem juntos,
+ *    numa lista curta (uma linha cada). No máximo 10 mensagens por projeto por hora; passado o limite, os avisos
+ *    esperam (não são marcados como vistos) e entram juntos na próxima mensagem;
  *  - cada aviso fica em local/chat/registro.jsonl: { evento: "aviso", chave, motivo };
  *  - INTERRUPTOR: o arquivo local/chat/AVISOS-DESLIGADOS (pode estar vazio) desliga tudo; apague para ligar.
  * Erros do próprio chat já viram aviso na conversa (chat.mjs), por isso não são repetidos aqui.
@@ -163,29 +165,31 @@ export function varrer({ agora = new Date(), deps = {} } = {}) {
 
   // limite por projeto por hora (conta os avisos já registrados na última hora)
   const naHora = {}
+  const vistasMsg = new Set() // avisos gravados no mesmo instante saíram na mesma mensagem
   for (const l of lerTexto(join(pasta, 'registro.jsonl')).split('\n')) {
     if (!l.includes('"aviso"')) continue
-    try { const r = JSON.parse(l); if (r.evento === 'aviso' && t0 - Date.parse(r.quando) < 3600_000) naHora[r.conversa] = (naHora[r.conversa] || 0) + 1 } catch { /* linha ruim */ }
+    try { const r = JSON.parse(l); if (r.evento === 'aviso' && t0 - Date.parse(r.quando) < 3600_000) { const k = r.conversa + '|' + r.quando; if (!vistasMsg.has(k)) { vistasMsg.add(k); naHora[r.conversa] = (naHora[r.conversa] || 0) + 1 } } } catch { /* linha ruim */ }
   }
-  let enviados = 0, extras = 0
-  const sobras = {}
-  for (const e of novos) {
-    estado.chaves[e.chave] = new Date(t0).toISOString()
-    if ((naHora[e.conversa] || 0) >= MAX_POR_HORA) { sobras[e.conversa] = (sobras[e.conversa] || 0) + 1; extras++; continue }
-    guardarMensagem(e.conversa, { tipo: e.tipo, texto: e.texto }, { pasta, agora: new Date(t0) })
-    registrar(e.conversa, 'aviso', { chave: e.chave, motivo: e.motivo }, { pasta, agora: new Date(t0) })
-    naHora[e.conversa] = (naHora[e.conversa] || 0) + 1
-    enviados++
-  }
-  for (const [conversa, n] of Object.entries(sobras)) {
-    guardarMensagem(conversa, { tipo: 'aviso', texto: `e mais ${n} ${n === 1 ? 'coisa' : 'coisas'} — veja no painel.` }, { pasta, agora: new Date(t0) })
-    registrar(conversa, 'aviso-extra', { motivo: `${n} avisos passaram do limite de ${MAX_POR_HORA} por hora` }, { pasta, agora: new Date(t0) })
+  let enviados = 0, extras = 0, mensagens = 0
+  const porConversa = new Map()
+  for (const e of novos) { if (!porConversa.has(e.conversa)) porConversa.set(e.conversa, []); porConversa.get(e.conversa).push(e) }
+  for (const [conversa, evs] of porConversa) {
+    // passou do limite de mensagens na hora: espera (sem marcar como visto) e entra na próxima mensagem
+    if ((naHora[conversa] || 0) >= MAX_POR_HORA) { extras += evs.length; continue }
+    for (const e of evs) estado.chaves[e.chave] = new Date(t0).toISOString()
+    const curto = (s) => { const x = String(s).replace(/\s+/g, ' ').trim(); return x.length > 110 ? x.slice(0, 107) + '…' : x }
+    const msg = evs.length === 1 ? { tipo: evs[0].tipo, texto: evs[0].texto }
+      : { tipo: 'aviso', texto: `${evs.length} avisos:\n${evs.map((e) => '• ' + curto(e.texto)).join('\n')}` }
+    guardarMensagem(conversa, msg, { pasta, agora: new Date(t0) })
+    for (const e of evs) registrar(conversa, 'aviso', { chave: e.chave, motivo: e.motivo }, { pasta, agora: new Date(t0) })
+    naHora[conversa] = (naHora[conversa] || 0) + 1
+    enviados += evs.length; mensagens++
   }
 
   // esquece chaves antigas (mais de 30 dias)
   for (const [k, q] of Object.entries(estado.chaves)) if (t0 - Date.parse(q) > GUARDAR_DIAS * 86400_000) delete estado.chaves[k]
   gravarAvisados(pasta, estado)
-  return { enviados, extras, primeira }
+  return { enviados, extras, mensagens, primeira }
 }
 
 /* ---------------- a chamada do servidor (a cada minuto) ---------------- */

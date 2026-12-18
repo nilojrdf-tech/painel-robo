@@ -22,10 +22,10 @@ test('conferirResposta descarta o que foge das regras', () => {
   const resumo = resumoGerente({ plano: PLANO, controle: CONTROLE })
   const r = conferirResposta({
     tarefas: [
-      { titulo: 'Fazer a tela de login', item: 'tela de login', fase: 1, prioridade: 'ALTA', escopo: ['src/login/'], porque: 'está no plano' },
-      { titulo: 'Inventada', item: 'algo que não existe', escopo: ['src/'] },
-      { titulo: 'Escopo fora', item: 'recuperar senha por e-mail', escopo: ['../outro/'] },
-      { titulo: 'Ajustar o rodapé', item: 'tela de login', escopo: ['src/'] },
+      { titulo: 'Fazer a tela de login', item: 'tela de login', fase: 1, prioridade: 'ALTA', escopo: ['src/login/'], porque: 'está no plano', mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
+      { titulo: 'Inventada', item: 'algo que não existe', escopo: ['src/'], mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
+      { titulo: 'Escopo fora', item: 'recuperar senha por e-mail', escopo: ['../outro/'], mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
+      { titulo: 'Ajustar o rodapé', item: 'tela de login', escopo: ['src/'], mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
     ],
     respostas: [
       { pergunta: 'Cor do botão?', resposta: 'azul', simples: true },
@@ -55,7 +55,7 @@ test('rodadaProjeto grava o trabalho do dia com custo, e o painel lê', async ()
   const pasta = join(raiz, 'saida')
   let pedido = ''
   const executar = async (p, cwd) => { pedido = p; assert.equal(cwd, raiz); return { ok: true, custoUSD: 0.42, tokens: 1234,
-    texto: '```json\n{"tarefas":[{"titulo":"Tela de login","item":"tela de login","fase":1,"escopo":["src/"]}],"respostas":[],"perguntas":[],"riscos":[]}\n```' } }
+    texto: '```json\n{"tarefas":[{"titulo":"Tela de login","item":"tela de login","fase":1,"escopo":["src/"],"mudar":"criar a tela de login com e-mail e senha","teste":"npm test"}],"respostas":[],"perguntas":[],"riscos":[]}\n```' } }
   const r = await rodadaProjeto(projeto, { executar, pasta })
   assert.equal(r.ok, true)
   assert.equal(r.tarefas.length, 1)
@@ -117,7 +117,7 @@ import { marcarProposta, descricaoParaFila } from './gerente_rodada.mjs'
 test('marcarProposta: na fila ou agora não, uma vez só', async () => {
   const { raiz, projeto } = projetoFalso()
   const pasta = join(raiz, 'saida')
-  await rodadaProjeto(projeto, { pasta, executar: async () => ({ ok: true, texto: '{"tarefas":[{"titulo":"A | B","item":"tela de login","escopo":["src/"]},{"titulo":"C","item":"tela de login","escopo":["src/"]}]}' }) })
+  await rodadaProjeto(projeto, { pasta, executar: async () => ({ ok: true, texto: '{"tarefas":[{"titulo":"A | B","item":"tela de login","escopo":["src/"],"mudar":"criar a tela de login com e-mail e senha","teste":"npm test"},{"titulo":"C","item":"tela de login","escopo":["src/"],"mudar":"criar a tela de login com e-mail e senha","teste":"npm test"}]}' }) })
   marcarProposta('teste', 0, 'na fila', { filaId: 'T9' }, { pasta })
   marcarProposta('teste', 1, 'agora não', {}, { pasta })
   const r = lerTrabalhoDoDia('teste', { pasta })
@@ -166,14 +166,14 @@ test('pedido leva o que está no plano e no controle (pendentes, decidido, traba
 test('nenhuma tarefa sem motivo tirado do plano', () => {
   const resumo = resumoGerente({ plano: PLANO, controle: CONTROLE })
   const r = conferirResposta({ tarefas: [
-    { titulo: 'Sem item', escopo: ['src/'] },
-    { titulo: 'Item vazio', item: '   ', escopo: ['src/'] },
-    { titulo: 'Pedaço curto', item: 'login', escopo: ['src/'] },
-    { titulo: 'Uma letra', item: 'e', escopo: ['src/'] },
-    { titulo: 'Item já feito', item: 'cadastro', escopo: ['src/'] },
-    { titulo: 'Item inteiro', item: 'tela de login', fase: 7, escopo: ['src/'] },
-    { titulo: 'Trecho longo', item: 'recuperar senha por e-mail', escopo: ['src/'] },
-    { titulo: 'Com etiqueta', item: '**[ALTA] recuperar senha por e-mail**', escopo: ['src/'] },
+    { titulo: 'Sem item', escopo: ['src/'], mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
+    { titulo: 'Item vazio', item: '   ', escopo: ['src/'], mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
+    { titulo: 'Pedaço curto', item: 'login', escopo: ['src/'], mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
+    { titulo: 'Uma letra', item: 'e', escopo: ['src/'], mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
+    { titulo: 'Item já feito', item: 'cadastro', escopo: ['src/'], mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
+    { titulo: 'Item inteiro', item: 'tela de login', fase: 7, escopo: ['src/'], mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
+    { titulo: 'Trecho longo', item: 'recuperar senha por e-mail', escopo: ['src/'], mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
+    { titulo: 'Com etiqueta', item: '**[ALTA] recuperar senha por e-mail**', escopo: ['src/'], mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
   ] }, resumo)
   assert.deepEqual(r.tarefas.map((t) => t.titulo), ['Item inteiro', 'Trecho longo', 'Com etiqueta'])
   assert.equal(r.descartes.filter((x) => /não cita um item do plano/.test(x)).length, 5)
@@ -185,8 +185,8 @@ test('rodada grava cada tarefa com o motivo do plano, e a fila recebe esse motiv
   const { raiz, projeto } = projetoFalso()
   const pasta = join(raiz, 'saida')
   const texto = JSON.stringify({ tarefas: [
-    { titulo: 'Recuperar senha', item: 'recuperar senha por e-mail', escopo: ['src/'], porque: 'pedido antigo' },
-    { titulo: 'Inventada', item: 'tela de pagamento', escopo: ['src/'] },
+    { titulo: 'Recuperar senha', item: 'recuperar senha por e-mail', escopo: ['src/'], porque: 'pedido antigo', mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
+    { titulo: 'Inventada', item: 'tela de pagamento', escopo: ['src/'], mudar: 'trocar o texto do botão na tela', teste: 'npm test' },
   ] })
   const r = await rodadaProjeto(projeto, { pasta, executar: async () => ({ ok: true, texto }), agora: new Date('2026-12-18T08:00:00'), origem: 'automatica' })
   assert.equal(r.ok, true)
@@ -195,4 +195,15 @@ test('rodada grava cada tarefa com o motivo do plano, e a fila recebe esse motiv
   const lido = lerTrabalhoDoDia('teste', { pasta, agora: new Date('2026-12-18T09:00:00') })
   assert.equal(lido.automaticaHoje, true)
   assert.match(descricaoParaFila(lido.tarefas[0]), /Motivo \(plano\): recuperar senha por e-mail\. pedido antigo/)
+})
+
+test('tarefa sem "o que mudar" ou sem "como testar" é descartada; a fila recebe o que, onde e como testar', () => {
+  const resumo = { pendentes: [{ fase: 2, texto: 'tela de cadastro de clientes' }], trabalhando: [] }
+  const base = { titulo: 'Cadastro', item: 'tela de cadastro de clientes', escopo: ['src/cadastro/'], prioridade: 'MEDIA' }
+  const r = conferirResposta({ tarefas: [{ ...base }, { ...base, titulo: 'B', mudar: 'criar o formulário com nome e e-mail' }, { ...base, titulo: 'C', mudar: 'criar o formulário com nome e e-mail', teste: 'npm test e abrir /cadastro' }] }, resumo)
+  assert.equal(r.tarefas.length, 1)
+  assert.ok(r.descartes.some((d) => /não diz o que mudar/.test(d)))
+  assert.ok(r.descartes.some((d) => /não diz como testar/.test(d)))
+  const d = descricaoParaFila(r.tarefas[0])
+  assert.match(d, /O que mudar: criar o formulário/); assert.match(d, /Arquivos: src\/cadastro\//); assert.match(d, /Como testar: npm test/)
 })
