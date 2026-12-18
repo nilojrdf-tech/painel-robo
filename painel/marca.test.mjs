@@ -56,3 +56,19 @@ test('tema: cores da identidade nos dois temas, fontes do próprio painel e sem 
   assert.match(CSS_TEMA, /"JetBrains Mono"/)
   assert.doesNotMatch(CSS_TEMA, /box-shadow/)
 })
+
+test('logo animado: os dois olhos alternam (verde e âmbar), suave, entre 0.35 e 1; os parados não animam', () => {
+  const animados = ['painelrobo-horizontal-animada.svg', 'painelrobo-horizontal-escuro-animada.svg', 'painelrobo-marca-animada.svg', 'painelrobo-marca-escuro-animada.svg']
+  for (const f of animados) {
+    const t = readFileSync(join(PASTA_MARCA, f), 'utf8')
+    assert.match(t, /\.olho-a\{animation:pisca 2\.4s ease-in-out infinite;\}/, f)
+    assert.match(t, /\.olho-b\{animation:pisca 2\.4s ease-in-out infinite;animation-delay:-1\.2s;\}/, f)
+    assert.match(t, /@keyframes pisca\{0%,100%\{opacity:1\}50%\{opacity:\.35\}\}/, f)
+    assert.match(t, /<rect class="olho-a"[^>]*fill="#(34C38F|0F7A5C)"/, f)
+    assert.match(t, /<rect class="olho-b"[^>]*fill="#F0A202"/, f)
+  }
+  for (const f of ['painelrobo-marca.svg', 'painelrobo-marca-escuro.svg', 'painelrobo-horizontal.svg', 'painelrobo-horizontal-escuro.svg']) {
+    const t = readFileSync(join(PASTA_MARCA, f), 'utf8')
+    assert.doesNotMatch(t, /animation|@keyframes|<animate/i, f)
+  }
+})
