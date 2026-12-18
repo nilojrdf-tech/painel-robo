@@ -41,7 +41,7 @@ import { lerEstadoFases, percentualFase, classePct, textoPct, detalhePct, NOTA_R
 import { lerRobo } from './robo.mjs'
 import { blocoGastoHtml, CSS_GASTO } from './modelos.mjs'
 import { lerTrabalhoDoDia, HORA_GERENTE } from './gerente_rodada.mjs'
-import { perguntasPendentes } from './pergunta_feita.mjs'
+import { perguntasPendentes, trabalhoPendente } from './pergunta_feita.mjs'
 import { comAuto, blocoPiloto } from './gerente_auto.mjs'
 import { ordensHtml } from './ordens.mjs'
 import { avaliarAviso, tarefaDeOutroDia, chaveAviso, lerResolvidos } from './avisos.mjs'
@@ -205,7 +205,7 @@ async function lerPlano() {
    Só aparece nos projetos com "gerente": true. Piloto: só propõe; nada aqui entra na fila. */
 function blocoGerente(Pj) {
   if (!Pj.gerente) return ''
-  const r = lerTrabalhoDoDia(Pj.apelido)
+  const r = trabalhoPendente(lerTrabalhoDoDia(Pj.apelido), Pj)
   const custo = (x) => x?.custoUSD ? ` · custo desta rodada: US$ ${x.custoUSD.toFixed(2)}` : ''
   // Dias do piloto: custo e resultado de cada dia lado a lado (para decidir se o piloto continua).
   const custos = `${blocoPiloto(Pj, { dias: 7 })}<p class="nota">Roda sozinho às ${HORA_GERENTE}h em dia útil.</p>`
@@ -216,6 +216,7 @@ function blocoGerente(Pj) {
   const perguntas = r.perguntas.map((x) => `<li><b>${esc(x.texto)}</b>${x.sugestao ? `<br><small>Sugestão: ${esc(x.sugestao)}</small>` : ''}${x.mensagem ? `<br><small>Mensagem pronta: “${esc(x.mensagem)}”</small>` : ''}</li>`).join('')
   return `<section id="gerente"><h2>Trabalho do dia (gerente)</h2>
 <p class="acao">Piloto: o gerente só propõe. Nada disto entrou na fila.</p>
+${r.resolvidas ? `<p class="nota">${r.resolvidas} já resolvida(s) saíram.</p>` : ''}
 ${tarefas ? `<p><b>Tarefas propostas (${r.tarefas.length})</b></p><ul>${tarefas}</ul>` : '<p class="nota">Nenhuma tarefa proposta hoje.</p>'}
 ${respostas ? `<p><b>Respostas às perguntas das sessões</b></p><ul>${respostas}</ul>` : ''}
 ${perguntas ? `<p><b>Perguntas para você</b></p><ul>${perguntas}</ul>` : ''}
