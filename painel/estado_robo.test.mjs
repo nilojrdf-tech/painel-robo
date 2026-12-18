@@ -64,25 +64,31 @@ test('trabalhando pelo gerente: marcador RODANDO com PID vivo; PID morto não co
   assert.notEqual(est().estado, 'trabalhando')
 })
 
-test('precisa de você: itens do controle, tarefas [~]/[!] e perguntas de hoje; título com o número', () => {
+test('precisa de você: suas (controle, perguntas, cartões, aprovações) e no total (+ fila [~]/[!]); título com o número', () => {
   limpar()
   writeFileSync(join(proj, 'CONTROLE.md'), '# C\n\n## Esperando por você\n- Decidir A\n- Decidir B\n')
   fila('- [~] T1 | ALTA | Area: a | Depende: nenhuma | Pasta: P | uma\n- [!] T2 | ALTA | Area: b | Depende: nenhuma | Pasta: P | duas\n')
   let e = est()
-  assert.equal(e.estado, 'precisa'); assert.equal(e.esperando, 4)
-  assert.equal(tituloAba(e), '(4) PainelRobô')
+  assert.equal(e.estado, 'precisa'); assert.equal(e.esperando, 2); assert.equal(e.total, 4)
+  assert.deepEqual(e.porProjeto.teste, { suas: 2, total: 2 })   // a fila ("Pasta: P") não casa com o projeto: só entra no total geral
+  assert.equal(e.itens.length, e.total); assert.equal(e.itens.filter((i) => i.suas).length, e.esperando)
+  assert.equal(tituloAba(e), '(2) PainelRobô')
   const h = barraEstadoHtml(e)
-  assert.match(h, /4 coisas esperando você/); assert.match(h, /Ver agora/)
+  assert.match(h, /2 suas, 4 no total/); assert.match(h, /Ver agora/)
   fila('- [~] T1 | ALTA | Area: a | Depende: nenhuma | Pasta: P | uma\n'); writeFileSync(join(proj, 'CONTROLE.md'), '')
-  assert.match(barraEstadoHtml(est()), /1 coisa esperando você/)
+  const e1 = est(); assert.equal(e1.esperando, 0); assert.equal(e1.total, 1); assert.match(barraEstadoHtml(e1), /0 suas, 1 no total/)
+  writeFileSync(join(proj, 'CONTROLE.md'), '# C\n\n## Esperando por você\n- Decidir A\n'); fila('')
+  assert.match(barraEstadoHtml(est()), /1 coisa esperando você/)   // tudo é seu: texto simples
 })
 
 test('prioridade: trabalhando ganha de precisa, e mostra o contador âmbar', () => {
   limpar(); fila('- [~] T1 | ALTA | Area: a | Depende: nenhuma | Pasta: P | uma\n')
   writeFileSync(arquivoRodando('teste', ger), JSON.stringify({ pid: process.pid }))
   const e = est()
-  assert.equal(e.estado, 'trabalhando'); assert.equal(e.esperando, 1)
-  assert.match(barraEstadoHtml(e), /<a class="estcont"[^>]*>1<\/a>/)
+  assert.equal(e.estado, 'trabalhando'); assert.equal(e.esperando, 0); assert.equal(e.total, 1)
+  assert.match(barraEstadoHtml(e), /<a class="estcont"[^>]*>0<\/a>/)
+  assert.match(barraEstadoHtml(e), /0 suas, 1 no total/)
+  assert.match(barraEstadoHtml(e), /eststripe-box/)   // a faixa animada tem o próprio recorte: a barra não corta o menu de projetos
 })
 
 async function portaLivre() { return new Promise((ok, er) => { const s = net.createServer().once('error', er).listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)) }) }) }

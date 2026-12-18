@@ -3,8 +3,7 @@
  * Tudo local e sem serviço externo: o celular e o aviso com o app fechado (Web Push) ficam para depois da VPS (Fase 7).
  *
  * - /app.webmanifest   nome, ícones e cores (sem nome de projeto);
- * - /sw.js             guarda só a casca (CSS, marca, ícones) e a última versão de cada página /novo; rede primeiro;
- *                      NUNCA guarda POST, /chat/*, /acao/* nem /avisos.json;
+ * - /sw.js             SEM cache nenhum (nada de páginas nem arquivos): só permite instalar e mostrar avisos; assume na hora;
  * - /avisos.json       só leitura: título curto, projeto e quando (os mesmos eventos de chat_avisos.mjs, vindos do registro).
  */
 import { existsSync, readFileSync, statSync, openSync, readSync, closeSync, readdirSync } from 'node:fs'
@@ -12,18 +11,18 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { pastaChat } from './chat.mjs'
 import { avisosDesligados } from './chat_avisos.mjs'
+import { VERSAO } from './versao.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 export const PASTA_ICONES = join(aqui, 'app', 'icones')
-export const VERSAO_CACHE = 'painelrobo-v1'
 export const COR_CLARA = '#F7F6F2'
 export const COR_ESCURA = '#11171D'
 
 export const ICONES = [
-  { src: '/app/icones/icone-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-  { src: '/app/icones/icone-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-  { src: '/app/icones/maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
-  { src: '/app/icones/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  { src: `/app/icones/icone-192.png?v=${VERSAO.id}`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+  { src: `/app/icones/icone-512.png?v=${VERSAO.id}`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+  { src: `/app/icones/maskable-192.png?v=${VERSAO.id}`, sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+  { src: `/app/icones/maskable-512.png?v=${VERSAO.id}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
 ]
 
 export const manifesto = () => ({
@@ -32,7 +31,7 @@ export const manifesto = () => ({
 })
 
 /** Tags do <head> das páginas /novo. */
-export const PWA_HEAD = `<link rel="manifest" href="/app.webmanifest"><meta name="theme-color" content="${COR_CLARA}" media="(prefers-color-scheme: light)"><meta name="theme-color" content="${COR_ESCURA}" media="(prefers-color-scheme: dark)"><link rel="apple-touch-icon" href="/app/icones/apple-touch-icon.png">`
+export const PWA_HEAD = `<link rel="manifest" href="/app.webmanifest?v=${VERSAO.id}"><meta name="theme-color" content="${COR_CLARA}" media="(prefers-color-scheme: light)"><meta name="theme-color" content="${COR_ESCURA}" media="(prefers-color-scheme: dark)"><link rel="apple-touch-icon" href="/app/icones/apple-touch-icon.png?v=${VERSAO.id}">`
 
 /** Arquivo de ícone permitido (só nomes conhecidos da pasta painel/app/icones). */
 export function arquivoIcone(nome) {
@@ -42,34 +41,14 @@ export function arquivoIcone(nome) {
 }
 
 /* ---------------- service worker ---------------- */
-export const SERVICE_WORKER = `/* PainelRobô: service worker mínimo. Versão do cache no nome; caches antigos são apagados. */
-const CACHE = '${VERSAO_CACHE}'
-const CASCA = ['/novo.css', '/marca/painelrobo-marca.svg', '/app/icones/icone-192.png']
-const PAGINA = /^\\/novo(\\/|$)/
-const ESTATICO = /^\\/(novo\\.css|marca\\/|app\\/icones\\/)/
-const NUNCA = /^\\/(chat\\/|acao\\/|avisos\\.json)/
-const SELO = '<div role="status" style="position:fixed;left:0;right:0;bottom:0;z-index:99;padding:6px 12px;text-align:center;font:13px system-ui,sans-serif;background:#F0A202;color:#15202B">Sem conexão — mostrando o último dado conhecido</div>'
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CASCA)).then(() => self.skipWaiting())) })
-self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())) })
-self.addEventListener('fetch', (e) => {
-  const r = e.request
-  if (r.method !== 'GET') return
-  const u = new URL(r.url)
-  if (u.origin !== location.origin || NUNCA.test(u.pathname)) return
-  if (PAGINA.test(u.pathname) && r.mode === 'navigate') {
-    const chave = u.pathname.replace(/\\/$/, '') || '/novo'
-    e.respondWith(fetch(r).then((res) => { if (res.ok) { const c = res.clone(); caches.open(CACHE).then((x) => x.put(chave, c)) } return res }).catch(async () => {
-      const g = await caches.match(chave)
-      if (!g) return new Response('Sem conexão e esta página ainda não foi guardada.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } })
-      const html = (await g.text()).replace(/<body[^>]*>/, (m) => m + SELO)
-      return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })
-    }))
-    return
-  }
-  if (ESTATICO.test(u.pathname)) {
-    e.respondWith(caches.match(r).then((g) => g || fetch(r).then((res) => { if (res.ok) { const c = res.clone(); caches.open(CACHE).then((x) => x.put(r, c)) } return res })))
-  }
-})
+/* Regra do app instalável: o ícone NUNCA abre uma versão antiga. Por isso o service worker NÃO guarda cópia de nada
+   (nem de página, nem de arquivo): tudo vem sempre do servidor. Ele existe só para o app poder ser instalado e para os
+   avisos na tela. Versão nova assume na hora (skipWaiting + clients.claim) e apaga qualquer cache de versões antigas. */
+export const SERVICE_WORKER = `/* PainelRobô: service worker sem cache. Só permite instalar o app e mostrar avisos. */
+self.addEventListener('install', () => { self.skipWaiting() })
+self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))).then(() => self.clients.claim())) })
+// Sem tratar a requisição: tudo vai direto à rede, como se o service worker não existisse.
+self.addEventListener('fetch', () => {})
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()
   const alvo = (e.notification.data && e.notification.data.url) || '/novo'
@@ -120,7 +99,8 @@ export const BOTAO_AVISOS = '<button id="avisos-tela" class="btn" type="button" 
 export const SCRIPT_APP = `(function(){
 if(!('serviceWorker' in navigator))return;
 var K='painelrobo-avisos',D='painelrobo-avisos-desde',b=document.getElementById('avisos-tela'),reg=null;
-navigator.serviceWorker.register('/sw.js',{scope:'/'}).then(function(r){reg=r;iniciar()}).catch(function(){});
+function registrar(){navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}).then(function(r){reg=r;iniciar()}).catch(function(e){try{console.warn('PainelRobô: o app instalável não registrou ('+(e&&e.message||e)+')')}catch(x){}})}
+if(document.readyState==='complete')registrar();else window.addEventListener('load',registrar);
 function ligado(){try{return localStorage.getItem(K)==='1'&&window.Notification&&Notification.permission==='granted'}catch(e){return false}}
 function rotulo(){if(!b)return;b.hidden=!window.Notification||Notification.permission==='denied';b.textContent=ligado()?'Avisos na tela: ligados':'Ligar avisos na tela';b.setAttribute('aria-pressed',ligado()?'true':'false')}
 function consultar(){if(!ligado()||!reg)return;var d='0';try{d=localStorage.getItem(D)||String(Date.now())}catch(e){}
