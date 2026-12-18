@@ -47,6 +47,8 @@ export async function lerLigacoes(tarefas, pastaProjeto, opc = {}) {
   const log = await git(['log', 'origin/main', '-n', '800', '--format=%ct%x09%s'], pastaProjeto)
   const juntados = log.ok ? prsJuntadosDoLog(log.saida) : []
   const nums = new Set(juntados.map((p) => p.numero))
+  // qualquer commit da main que cita um PR já juntado ("... (PR 77)"): também liga o nome da pasta ao PR
+  const citam = log.ok ? String(log.saida).split('\n').map((l) => { const i = l.indexOf('\t'); const a = l.slice(i + 1); return { quando: Number(l.slice(0, i)) * 1000, plano: plano(a), numero: numerosPR(a).find((n) => nums.has(n)) } }).filter((x) => x.numero) : []
   for (const t of tarefas || []) {
     const prs = numerosPR(`${t.pasta} ${t.oque}`)
     const seguro = t.pasta && !/[\\/]|\.\./.test(t.pasta)
@@ -67,7 +69,7 @@ export async function lerLigacoes(tarefas, pastaProjeto, opc = {}) {
     }
     if (!feito && !prs.length && log.ok && Number.isFinite(t.inicio) && /[-_]/.test(t.pasta || '')) {
       const nome = plano(t.pasta)
-      const p = nome.length >= 5 && juntados.find((x) => x.quando >= t.inicio && (` ${x.plano} `).includes(` ${nome} `))
+      const p = nome.length >= 5 && [...juntados, ...citam].find((x) => x.quando >= t.inicio && (` ${x.plano} `).includes(` ${nome.replace(/ (\d+) (\d+)$/, ' $1 $2')} `))
       if (p) { feito = true; motivo = `PR ${p.numero} já juntado` }
     }
     r.set(t.pasta, { feito, motivo, pastaExiste, prs })
