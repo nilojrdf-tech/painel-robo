@@ -34,6 +34,7 @@ import { ligarGanchos, desligarGanchos, guardarMensagem } from './ganchos.mjs'
 import { gerarPainel, barraParaPortal, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { definirPausaGerente } from './gerente_auto.mjs'
+import { marcarResolvido, desfazerResolvido } from './avisos.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
 import { arquivoMarca } from './marca/tema.mjs'
 
@@ -86,6 +87,30 @@ http.createServer(async (req, res) => {
     try { r = acao === 'pausar' || acao === 'ligar' ? definirPausaGerente(String(p.get('apelido') || ''), acao === 'pausar', lerProjetos().lista) : { ok: false, texto: 'ação desconhecida' } }
     catch (e) { r = { ok: false, texto: e.message } }
     if (!r.ok) return texto(res, 400, r.texto)
+    res.writeHead(303, { ...BASE, location: volta }); return res.end()
+  }
+  // Terceira exceção, também só em local/painel do PainelRobô: marcar um aviso como "já resolvi" (só esconde
+  // na tela; nada muda nos arquivos dos projetos) e desfazer. Mesma checagem de Origin.
+  if (req.method === 'POST' && rota === '/acao/resolvido') {
+    const origem = req.headers.origin
+    const site = req.headers['sec-fetch-site']
+    if (!(origem === ORIGEM || origem === `http://localhost:${PORTA}`) || (site && site !== 'same-origin')) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    let corpo = ''
+    for await (const c of req) { corpo += c; if (corpo.length > 4096) return texto(res, 413, 'pedido grande demais') }
+    const p = new URLSearchParams(corpo)
+    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const acao = p.get('acao')
+    try {
+      if (acao === 'marcar') {
+        const apelido = String(p.get('apelido') || '')
+        if (!lerProjetos().lista.some((x) => x.apelido === apelido)) return texto(res, 400, 'projeto desconhecido')
+        const titulo = String(p.get('titulo') || '').slice(0, 600)
+        if (!titulo.trim()) return texto(res, 400, 'aviso vazio')
+        marcarResolvido(apelido, titulo, String(p.get('texto') || '').slice(0, 1500))
+      } else if (acao === 'desfazer') {
+        if (!desfazerResolvido(String(p.get('chave') || '').slice(0, 400))) return texto(res, 400, 'marcação não encontrada')
+      } else return texto(res, 400, 'ação desconhecida')
+    } catch (e) { return texto(res, 500, 'não consegui gravar: ' + e.message) }
     res.writeHead(303, { ...BASE, location: volta }); return res.end()
   }
   if (req.method !== 'GET' || !rota) return texto(res, 404, 'não encontrado')
