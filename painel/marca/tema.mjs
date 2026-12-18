@@ -72,3 +72,28 @@ export function arquivoMarca(nome) {
   if (!existsSync(abs)) return null
   return { abs, tipo: m[3] === 'svg' ? 'image/svg+xml' : 'font/woff2' }
 }
+
+/*
+ * Tema escolhido à mão: Automático (segue o computador), Claro ou Escuro. A escolha fica no navegador
+ * (localStorage "painelrobo-tema") e vale para todas as páginas do painel, inclusive a de gráficos.
+ * Como funciona: as regras "@media (prefers-color-scheme: dark)" do CSS e os <source media=...> dos logos
+ * são reescritos no navegador: no Escuro a condição vira sempre verdadeira, no Claro sempre falsa;
+ * no Automático voltam ao original. Assim as mesmas cores da identidade servem aos três modos.
+ */
+export const CHAVE_TEMA = 'painelrobo-tema'
+export const SCRIPT_TEMA = `(function(){var K=${JSON.stringify(CHAVE_TEMA)},R=/\\(\\s*prefers-color-scheme\\s*:\\s*dark\\s*\\)/gi,regras=[],fontes=[];
+function ler(){try{var t=localStorage.getItem(K);return t==='claro'||t==='escuro'?t:'auto'}catch(e){return 'auto'}}
+function troca(o,t){return t==='auto'?o:o.replace(R,t==='escuro'?'(min-width: 0px)':'(max-width: 0px)')}
+function juntar(lista){for(var i=0;i<lista.length;i++){var r=lista[i];if(r.media&&r.cssRules){var m=r.media.mediaText;if(R.test(m)){R.lastIndex=0;regras.push([r,m])}R.lastIndex=0}if(r.cssRules)juntar(r.cssRules)}}
+for(var s=0;s<document.styleSheets.length;s++){try{juntar(document.styleSheets[s].cssRules)}catch(e){}}
+function aplicar(t){for(var i=0;i<regras.length;i++){try{regras[i][0].media.mediaText=troca(regras[i][1],t)}catch(e){}}
+for(var j=0;j<fontes.length;j++)fontes[j][0].media=troca(fontes[j][1],t);
+var h=document.documentElement;h.setAttribute('data-tema',t);h.style.colorScheme=t==='auto'?'':(t==='escuro'?'dark':'light');
+var b=document.getElementById('tema');if(b){var n={auto:['◐','Tema: automático (segue o computador). Clique para claro.'],claro:['☀','Tema: claro. Clique para escuro.'],escuro:['☾','Tema: escuro. Clique para automático.']}[t];b.textContent=n[0];b.title=n[1];b.setAttribute('aria-label',n[1])}}
+window.__temaPainel={ler:ler,aplicar:aplicar};aplicar(ler());
+document.addEventListener('DOMContentLoaded',function(){var ss=document.querySelectorAll('source[media]');for(var i=0;i<ss.length;i++){var m=ss[i].getAttribute('media');if(R.test(m)){R.lastIndex=0;fontes.push([ss[i],m])}R.lastIndex=0}
+var b=document.getElementById('tema');if(b)b.addEventListener('click',function(){var p={auto:'claro',claro:'escuro',escuro:'auto'}[ler()];try{localStorage.setItem(K,p)}catch(e){}aplicar(p)});aplicar(ler())});
+window.addEventListener('storage',function(e){if(e.key===K)aplicar(ler())})})()`
+
+/** Botão da barra de cima: só o ícone (◐ automático, ☀ claro, ☾ escuro); o script acerta o ícone. */
+export const BOTAO_TEMA = '<button id="tema" class="btn tema" type="button" title="Tema: automático" aria-label="Tema: automático">◐</button>'

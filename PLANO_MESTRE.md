@@ -76,9 +76,9 @@ O PainelRobô é um conjunto local para quem trabalha com várias sessões do Cl
 | **Botão de tema** | Escolha de tema no painel: claro, escuro ou automático (ver a Fase 1 abaixo) | planejado; vem antes do front moderno |
 | **v5: front moderno (última etapa)** | O motor vira uma API local que só lê; tela nova e moderna, aprovada em desenho antes de construir; abre em menos de 2 segundos | desenho das telas aprovado em 17/12/2026; falta a API (etapa 2) e construir |
 
-### Fase 1 — Botão de tema no painel (claro / escuro / automático): planejada
+### Fase 1 — Botão de tema no painel (claro / escuro / automático): feita (18/12/2026, esperando o merge)
 
-Hoje o painel já tem tema escuro, mas ele só segue o tema do computador. A tarefa põe um botão para escolher. Não começou. Vem depois da correção do topo e das tarefas já em andamento, e antes do front moderno.
+O botão fica na barra de cima, à direita (◐ automático, ☀ claro, ☾ escuro). Cada clique passa para o próximo modo; a escolha fica guardada no navegador e vale em todas as páginas, inclusive a de gráficos e a da fila de tarefas.
 
 1. Botão pequeno, só com ícone (sol / lua / automático), na barra de cima, à direita, junto de "O que fazer agora", "Gráficos" e "Fila de tarefas".
 2. Três opções: Claro, Escuro e Automático (segue o computador). O padrão continua Automático.

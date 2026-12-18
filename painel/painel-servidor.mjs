@@ -60,8 +60,9 @@ http.createServer(async (req, res) => {
       return pagina(res, await paginaGeral({ nonce, arquivo: ARQ_PROJETOS }), csp(nonce, "; connect-src 'none'"))
     }
     if (rota === '/robo') {
-      const { html, porta } = await paginaRobo({ projetos: lista, origem: ORIGEM })
-      return pagina(res, html, `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src http://127.0.0.1:${porta}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`)
+      const nonce = randomBytes(16).toString('base64')
+      const { html, porta } = await paginaRobo({ projetos: lista, origem: ORIGEM, nonce })
+      return pagina(res, html, `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src http://127.0.0.1:${porta}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`)
     }
     if (rota.startsWith('/marca/')) {
       const a = arquivoMarca(rota.slice('/marca/'.length))
