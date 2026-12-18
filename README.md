@@ -185,6 +185,8 @@ envio para a `main`. **Cuidado:** o texto da issue vira instrução para o Claud
 escrita no repositório consegue ligar o PainelRobô na nuvem, e o GitHub não entrega o segredo a PRs de forks;
 mesmo assim, nunca escreva dados de clientes numa issue de repositório público.
 
+Teste de ponta a ponta feito em 18/12/2026: o robô abriu este PR sozinho.
+
 ## Segurança do repositório
 
 O repositório é público. O **verificador** (`ferramentas/verificar.mjs`) roda **antes de cada commit** e
