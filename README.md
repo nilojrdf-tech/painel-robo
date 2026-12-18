@@ -137,6 +137,12 @@ Na barra de cima de todas as páginas do painel há o botão **Conversar com o r
 
 **Ordens (etapa 2):** se você der uma ordem ("vou ficar 2 horas fora, toque o projeto"), ele primeiro responde com um resumo de 2 linhas do que vai fazer e depois age, avisando o resultado de cada coisa. Ele só usa as peças que já existem.
 
+**Avisos sozinho (etapa 3):** o robô escreve no chat do projeto, sem você perguntar e sem chamar o Claude (custo zero), quando: terminou algo (tarefa da fila concluída, rodada do gerente que pôs tarefas na fila, PR juntado); algo travou (tarefa em `[!]` com o motivo, gerente parou por limite ou por "travou 2 vezes", erro na rodada); uma sessão parou (o empurrador deixou parar porque o que resta depende de você, ou por limite; sessão sem resposta); ou precisa de você (item novo em "Esperando por você", pergunta do gerente, cartão esperando há mais de 2 horas). Uma conferência por minuto, feita pelo próprio painel (funciona sem nenhuma página aberta).
+- Nunca avisa duas vezes a mesma coisa (`local/chat/avisados.json`). Ao ligar pela primeira vez, o que já era velho (mais de 12 horas) ou já estava lá não vira aviso.
+- No máximo 10 avisos por projeto por hora; o resto vira uma linha "e mais N coisas — veja no painel".
+- No botão **Conversar com o robô** aparece uma bolinha âmbar com o número de mensagens do robô que você ainda não leu. Ela some quando você abre o chat (a última leitura fica em `local/chat/lidos.json`). Na visão geral o número soma todos os projetos.
+- **Para desligar os avisos:** crie o arquivo `local/chat/AVISOS-DESLIGADOS` (pode ficar vazio). Apague o arquivo para ligar de novo.
+
 O que ele faz **sozinho**:
 - põe uma tarefa de baixo risco na fila (teste, documentação, plano, painel, conserto pequeno; até 5 arquivos; sem banco; só nas pastas `.trabalho/gerente-*`; no máximo 10 por dia por projeto; fila pausada não recebe);
 - anota uma **ordem com validade** ("por 2 horas", no máximo 12 h): ela aparece no painel ("Valendo até 15:40: ...") e, enquanto vale, as sessões do projeto são empurradas a seguir;

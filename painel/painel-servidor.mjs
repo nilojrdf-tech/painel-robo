@@ -35,7 +35,8 @@ import { ligarGanchos, desligarGanchos, guardarMensagem } from './ganchos.mjs'
 import { gerarPainel, barraParaPortal, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { definirPausaGerente } from './gerente_auto.mjs'
-import { enviarDoDono, estadoDaConversa, conversaValida, MARCA_NONCE } from './chat.mjs'
+import { enviarDoDono, estadoDaConversa, conversaValida, marcarLido, MARCA_NONCE } from './chat.mjs'
+import { varrerTudo } from './chat_avisos.mjs'
 import { decidirCartao } from './chat_acoes.mjs'
 import { marcarResolvido, desfazerResolvido } from './avisos.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
@@ -64,8 +65,8 @@ function pagina(res, html, cabecalho) {
 
 http.createServer(async (req, res) => {
   if (!hostOk(req.headers.host)) return texto(res, 403, 'host não permitido')
-  let rota, atualizar = false
-  try { const u = new URL(req.url, 'http://x'); rota = decodeURIComponent(u.pathname); atualizar = u.searchParams.get('atualizar') === '1' } catch { rota = null }
+  let rota, atualizar = false, lido = false
+  try { const u = new URL(req.url, 'http://x'); rota = decodeURIComponent(u.pathname); atualizar = u.searchParams.get('atualizar') === '1'; lido = u.searchParams.get('lido') === '1' } catch { rota = null }
   // ÚNICA ação que grava (exceção à regra "o painel só lê"; ver PLANO_MESTRE.md): ligar ou desligar os
   // ganchos de atividade. Só aceita formulário vindo da própria página do painel (Origin igual, mesmo site).
   if (req.method === 'POST' && rota === '/acao/ganchos') {
@@ -169,6 +170,8 @@ http.createServer(async (req, res) => {
     const site = req.headers['sec-fetch-site']
     if (site && site !== 'same-origin') return texto(res, 403, 'pedido recusado')
     if (!conversaValida(mc[1], lista)) return texto(res, 404, 'não encontrado')
+    // ?lido=1: o dono abriu o chat; marca as mensagens do robô como lidas (só grava local/chat/lidos.json).
+    if (lido) { try { marcarLido(mc[1]) } catch { /* sem como marcar */ } }
     res.writeHead(200, { ...BASE, 'content-type': 'application/json; charset=utf-8' }); return res.end(JSON.stringify(estadoDaConversa(mc[1])))
   }
   try {
@@ -254,4 +257,8 @@ http.createServer(async (req, res) => {
   }
   setTimeout(rodada, 5_000)
   setInterval(rodada, FETCH_MS)
+  // Avisos do robô no chat: confere a cada minuto, com ou sem página aberta (ver painel/chat_avisos.mjs).
+  const avisos = async () => { try { await varrerTudo() } catch { /* o próximo minuto tenta de novo */ } }
+  setTimeout(avisos, 15_000)
+  setInterval(avisos, 60_000)
 })

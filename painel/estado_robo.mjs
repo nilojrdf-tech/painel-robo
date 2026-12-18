@@ -262,7 +262,7 @@ export function barraEstadoHtml(est, { pills = '', formPausa = null, hrefVer = '
     if (formPausa && est.alvoPausa) extra = formPausa(est.alvoPausa.apelido, 'pausar', 'Pausar gerente', 'estpill verde')
   }
   return `<div class="estwrap"><input type="checkbox" id="est-tg" class="est-tg" aria-label="Abrir ou fechar o resumo do gerente">`
-    + `<div class="estbar est-${e}" data-estado="${e}">${e === 'trabalhando' ? '<div class="eststripe"></div>' : ''}${logo}${texto}<div class="estpills">${extra}${chat ? botaoChatHtml() : ''}${pills}</div></div>`
+    + `<div class="estbar est-${e}" data-estado="${e}">${e === 'trabalhando' ? '<div class="eststripe"></div>' : ''}${logo}${texto}<div class="estpills">${extra}${chat ? botaoChatHtml({ conversa: chat.conversa }) : ''}${pills}</div></div>`
     + `${resumoHtml(est, { formPausa })}${chat ? painelChatHtml(chat) : ''}</div>`
 }
 
