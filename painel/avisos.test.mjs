@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
+import net from 'node:net'
+const portaLivre = () => new Promise((ok, erro) => { const s = net.createServer(); s.once('error', erro); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)) }) })
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..')
 const raiz = mkdtempSync(join(tmpdir(), 'avisos-'))
@@ -93,7 +95,7 @@ test('d) marcar, esconder e desfazer na página; arquivo só em PAINEL_RESOLVIDO
 })
 
 test('d) POST /acao/resolvido recusa sem Origin; com Origin grava, esconde e desfaz', async () => {
-  const porta = 8794
+  const porta = await portaLivre() // porta livre: outra conferência em paralelo não responde por este teste
   const dados = join(raiz, 'srv-resolvidos')
   writeFileSync(join(proj, 'CONTROLE.md'), '# C\n\n## Esperando por você\n- **Pedido unico** — algo\n')
   const filho = spawn(process.execPath, [join(repo, 'painel', 'painel-servidor.mjs')], { env: { ...process.env, PAINEL_PORTA: String(porta), PAINEL_RESOLVIDOS: dados }, stdio: 'ignore' })

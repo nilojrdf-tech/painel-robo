@@ -110,7 +110,7 @@ test('a barra é a mesma no painel (gráficos) e na tela da fila', async () => {
     const titulo = (h) => /<title>([^<]*)<\/title>/.exec(h)?.[1]
     assert.equal(titulo(tela), '(1) PainelRobô'); assert.equal(painel.titulo, '(1) PainelRobô')
     assert.match(tela, /href="http:\/\/127\.0\.0\.1:\d+\/"[^>]*>← Voltar ao painel/)
-  } finally { app.kill() }
+  } finally { const saiu = new Promise((ok) => app.once('exit', ok)); app.kill(); await Promise.race([saiu, new Promise((ok) => setTimeout(ok, 5000))]) }
 })
 
-test('limpeza', () => rmSync(raiz, { recursive: true, force: true }))
+test('limpeza', () => rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
