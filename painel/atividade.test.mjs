@@ -38,7 +38,7 @@ test('(b) dois subagentes rodando na mesma sessão (fora do controle) = alerta',
   assert.equal(analisar(evs, { agora: em(2) }).conflitos[0].tipo, 'subagentes da mesma sessão')
 })
 
-test('(c) push fora do controle: vermelho se feito, amarelo se só tentado; no controle não alerta', () => {
+test('(c) push fora do controle: amarelo (sem projeto de outra sessão envolvido); no controle não alerta', () => {
   const evs = [
     ev(0, 'PreToolUse', 's1', { ferramenta: 'Bash', id_uso: 'u1', descricao: 'git commit + git push main' }),
     ev(0.1, 'PostToolUse', 's1', { ferramenta: 'Bash', id_uso: 'u1', descricao: 'git commit + git push main' }),
@@ -51,7 +51,7 @@ test('(c) push fora do controle: vermelho se feito, amarelo se só tentado; no c
   assert.deepEqual(r.gitAlertas.map((g) => [g.sessao, g.acao, g.estado]), [['s4', 'git merge feat/x', 'tentado (negado ou sem retorno)'], ['s1', 'git push main', 'feito']])
   const li = itensAlerta(r).filter((x) => x.includes('Push/PR/merge'))
   assert.match(li[0], /^<li class="leve">.*tentado/)
-  assert.match(li[1], /^<li class="grave">.*feito/)
+  assert.match(li[1], /^<li class="leve">.*feito/)
 })
 
 test('(d) árvore sessão → subagentes, com a linha do progresso', () => {
@@ -177,4 +177,25 @@ test('controle por projeto: cada sessão de controle só envia no próprio proje
   ]
   const r = analisar(eventos, { agora, controle: {}, controlePorProjeto: regras })
   assert.deepEqual(r.gitAlertas.map((g) => g.id_uso || g.acao + '@' + g.sessao).sort(), ['gh pr create@sLoja', 'git push b2@sKit', 'git push@sOutra'])
+})
+
+test('controle por projeto: a sessão na pasta do projeto é a de controle dele; vermelho só para envio de outro projeto', async () => {
+  const { analisar, regrasPorProjeto, itensAlerta } = await import('./atividade.mjs')
+  const agora = new Date()
+  const h = (min) => new Date(agora.getTime() - min * 60000).toISOString()
+  const ev = (sid, pasta, id, desc, alvo) => [
+    { hora: h(5), evento: 'UserPromptSubmit', session_id: sid, pasta },
+    { hora: h(4), evento: 'PreToolUse', session_id: sid, pasta, id_uso: id, descricao: desc, ...(alvo ? { alvo } : {}) },
+    { hora: h(4), evento: 'PostToolUse', session_id: sid, pasta, id_uso: id, descricao: desc, ...(alvo ? { alvo } : {}) },
+  ]
+  const regras = regrasPorProjeto([], [{ nome: 'Alfa', pasta: 'D:/proj/Alfa' }, { nome: 'Beta', pasta: 'D:/proj/Beta' }, { nome: 'Alfa2', pasta: 'D:/proj/Alfa2' }])
+  assert.deepEqual(regras.map((r) => [r.nome, r.cwdPrefixos]), [['Alfa', ['D:/proj/Alfa']], ['Beta', ['D:/proj/Beta']], ['Alfa2', ['D:/proj/Alfa2']]])
+  const eventos = [
+    ...ev('sA', 'D:\\proj\\Alfa', 'u1', 'gh pr merge #17', '/d/proj/Alfa/publico'),   // ok: Alfa pela sessão do Alfa (caminho do Git Bash)
+    ...ev('sB', 'D:\\proj\\Beta', 'u2', 'git push', 'D:\\proj\\Alfa'),              // vermelho: Beta enviando no Alfa
+    ...ev('sA2', 'D:\\proj\\Alfa2', 'u3', 'git push'),                                  // ok: Alfa2 não é confundido com Alfa
+  ]
+  const r = analisar(eventos, { agora, controle: {}, controlePorProjeto: regras })
+  assert.deepEqual(r.gitAlertas.map((g) => [g.sessao, g.outroProjeto]), [['sB', 'Beta']])
+  assert.match(itensAlerta(r).find((x) => x.includes('Push/PR/merge')), /^<li class="grave">.*pela sessão de outro projeto \(Beta\)/)
 })
