@@ -86,19 +86,22 @@ const PROIBIDO_SIMPLES = /dinheiro|pagamento|compra|assinatura|servidor|produ[ç
 /** Confere a resposta do Claude e descarta o que não segue as regras. Devolve { tarefas, respostas, perguntas, riscos, descartes }. */
 export function conferirResposta(obj, resumo) {
   const descartes = []
-  const pend = resumo.pendentes.map((p) => norm(p.texto))
+  const pend = resumo.pendentes.map((p) => ({ fase: p.fase, texto: norm(p.texto) })).filter((p) => p.texto)
   const emAndamento = resumo.trabalhando.map(norm)
   const tarefas = []
   for (const t of Array.isArray(obj?.tarefas) ? obj.tarefas : []) {
     const item = norm(t?.item)
     const titulo = String(t?.titulo || '').trim()
     if (!titulo) { descartes.push('tarefa sem título'); continue }
-    if (!item || !pend.some((p) => p.includes(item) || item.includes(p))) { descartes.push(`"${titulo}": não cita um item do plano`); continue }
+    // O motivo tem de ser um item pendente do plano: o item inteiro, ou um trecho dele com pelo menos 12 letras
+    // (um pedaço curto como "e" ou "login" caberia em qualquer item e não diz qual é o motivo).
+    const doPlano = item && pend.find((p) => item.includes(p.texto) || (p.texto.includes(item) && item.length >= Math.min(p.texto.length, 12)))
+    if (!doPlano) { descartes.push(`"${titulo}": não cita um item do plano`); continue }
     if (emAndamento.some((a) => a.includes(norm(titulo)))) { descartes.push(`"${titulo}": já está em andamento`); continue }
     const escopo = (Array.isArray(t.escopo) ? t.escopo : [t.escopo]).filter(Boolean)
     if (!escopo.length || !escopo.every(escopoValido)) { descartes.push(`"${titulo}": escopo inválido`); continue }
     if (tarefas.length >= MAX_TAREFAS) { descartes.push(`"${titulo}": passou do limite de ${MAX_TAREFAS} tarefas`); continue }
-    tarefas.push({ titulo, item: String(t.item).trim(), fase: Number(t.fase) || null,
+    tarefas.push({ titulo, item: String(t.item).trim(), fase: doPlano.fase ?? (Number(t.fase) || null),
       prioridade: /^(ALTA|MEDIA|BAIXA)$/.test(t.prioridade) ? t.prioridade : 'MEDIA',
       escopo, maxArquivos: Math.min(Math.max(Number(t.maxArquivos) || 5, 1), 20),
       tipo: ['teste', 'documentacao', 'plano', 'painel', 'conserto_pequeno'].includes(t.tipo) ? t.tipo : 'outro',
