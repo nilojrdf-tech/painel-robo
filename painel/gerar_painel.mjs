@@ -168,7 +168,10 @@ async function lerPlano() {
   let f = null
   for (const l of texto.split('\n')) {
     const m = /^###\s+(Fase\s+\d+)\s+[—-]\s+(.+?)\s*$/.exec(l)
-    if (m) { f = { n: m[1], titulo: m[2], itens: [], saida: null, nota: [] }; fases.push(f); continue }
+    if (m) { f = { n: m[1], titulo: m[2], itens: [], saida: null, nota: [], tecnico: [], emTec: false }; fases.push(f); continue }
+    // "#### Detalhes técnicos": o que vem depois só aparece no modo técnico do painel.
+    if (f && /^####\s+Detalhes t[ée]cnicos/i.test(l)) { f.emTec = true; continue }
+    if (f && f.emTec) { const b = /^\s*[-*]\s+(.*)$/.exec(l); if (b) f.tecnico.push(b[1]); continue }
     if (/^#{1,3}\s/.test(l)) { f = null; continue }
     if (!f) continue
     const item = /^\s*\d+\.\s+(.*)$/.exec(l) || /^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*$/.exec(l)
@@ -960,9 +963,11 @@ function html(d, v, geradoEm, opc = {}) {
       <td>${a.situacao.map(([c, t]) => `<span class="chip ${c}">${esc(t)}</span>`).join(' ')}</td></tr>`).join('')
   const pronto = (d.prs.erro || d.prs.semGithub ? '' : v.prontoPRs.map((p) => `<li><span class="quando">${data(p.quando)}</span> PR ${p.numero} — ${esc(p.titulo)}${link(p.url, 'ver')}</li>`).join(''))
   const commits = d.main.commits.map((c) => `<li><span class="quando">${data(c.quando)}</span> <code>${esc(c.hash)}</code> ${esc(c.assunto)}</li>`).join('')
-  const fases = d.plano.fases.map((f) => `<details><summary><b>${esc(f.n)}</b> — ${esc(f.titulo)}</summary>
-      ${f.nota.length ? `<p>${esc(f.nota.join(' '))}</p>` : ''}${f.itens.length ? `<ul>${f.itens.map((i) => `<li>${esc(i.replace(/\*\*/g, ''))}</li>`).join('')}</ul>` : ''}
-      ${f.saida ? `<p class="saida"><b>Pronta quando:</b> ${esc(f.saida.replace(/\*\*/g, ''))}</p>` : ''}</details>`).join('')
+  const limpo = (s) => s.replace(/\*\*|`/g, '')
+  const fases = d.plano.fases.map((f) => `<details><summary><b>${esc(f.n)}</b> — ${esc(limpo(f.titulo))}</summary>
+      ${f.nota.length ? `<p>${esc(limpo(f.nota.join(' ')))}</p>` : ''}${f.itens.length ? `<ul>${f.itens.map((i) => `<li>${esc(limpo(i))}</li>`).join('')}</ul>` : ''}
+      ${f.saida ? `<p class="saida"><b>Pronta quando:</b> ${esc(limpo(f.saida))}</p>` : ''}
+      ${f.tecnico?.length ? `<div class="tec"><p><b>Detalhes técnicos</b></p><ul>${f.tecnico.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>` : ''}</details>`).join('')
   const fetchTxt = particular(Pj) ? `Commits da ${REF()} lidos da pasta particular (local).` : d.main.atualizadaEm ? `Dados da main conferidos com o GitHub pela última vez ${ha(d.main.atualizadaEm)} (${dataHora(d.main.atualizadaEm)}).` : 'Não sei quando a main foi conferida com o GitHub pela última vez.'
   const f = estadoFetch.get(Pj.pasta) || {}
   const fetchNota = particular(Pj) ? `${TXT_SEM_BUSCA[0].toUpperCase()}${TXT_SEM_BUSCA.slice(1)}: o servidor não roda “git fetch” aqui.`
