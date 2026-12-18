@@ -259,9 +259,13 @@ html:not(.tecnico) .tec{display:none!important}html.tecnico .simp{display:none!i
 @media (max-width:600px){.nv-barra .estpills .btn,.nv-barra .estpills .estpill,.nv-barra .estpills button{min-height:44px;min-width:44px;line-height:1.5}}
 
 /* cartões móveis e regulaveis: grade de 2 colunas; cada cartão é um .cm com barra (título), corpo que rola e alça de tamanho */
-.nv-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start;grid-auto-flow:row dense}
-.cm{position:relative;min-width:0;display:flex;flex-direction:column;gap:4px}
-.cm[data-w="2"]{grid-column:1/-1}
+.nv-grade{position:relative;display:flex;flex-direction:column;gap:24px}
+.nv-duas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
+.nv-col{position:relative;min-width:0;display:flex;flex-direction:column;gap:24px}
+.cm-ocupado .nv-col{min-height:64px}
+.cm-lugar{flex:none;box-sizing:border-box;border:2px dashed var(--br);border-radius:12px;background:var(--s2);opacity:.6}
+.cm[data-previa]{outline:2px dashed var(--br);outline-offset:4px;border-radius:10px}
+.cm{position:relative;flex:none;min-width:0;display:flex;flex-direction:column;gap:4px}
 .cm[data-h]{height:var(--h);min-height:80px}
 .cm-corpo{min-height:0;flex:1 1 auto;overflow:auto;display:flex;flex-direction:column}
 .cm-corpo>*{margin:0;flex:0 0 auto}
@@ -281,7 +285,7 @@ html:not(.tecnico) .tec{display:none!important}html.tecnico .simp{display:none!i
 .cm-tam{position:absolute;right:2px;bottom:2px;width:18px;height:18px;cursor:nwse-resize;touch-action:none;opacity:.5;background:linear-gradient(135deg,transparent 0 50%,var(--mut) 50% 58%,transparent 58% 70%,var(--mut) 70% 78%,transparent 78%);border-bottom-right-radius:8px}
 .cm:hover .cm-tam,.cm-redim .cm-tam{opacity:1}
 .cm-ocupado,.cm-ocupado *{user-select:none;-webkit-user-select:none}
-.cm-arrasta{z-index:40;box-shadow:0 12px 32px rgba(0,0,0,.28);opacity:.96;pointer-events:none;cursor:grabbing}
+.cm-arrasta{position:fixed;z-index:40;margin:0;box-shadow:0 12px 32px rgba(0,0,0,.28);opacity:.96;pointer-events:none;cursor:grabbing}
 .cm-arrasta .cm-pega{cursor:grabbing}
 .cm-pega-ativo{outline:2px solid var(--br);outline-offset:4px;border-radius:10px}
 .cm-acoes{display:flex;justify-content:flex-end;margin-top:12px}
@@ -290,8 +294,11 @@ html:not(.tecnico) .tec{display:none!important}html.tecnico .simp{display:none!i
 .cm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 html:not(.tecnico) .cm.tec{display:none!important}
 @media (max-width:600px){
-  .nv-grade{grid-template-columns:minmax(0,1fr);gap:16px}
-  .cm[data-w="2"]{grid-column:auto}
+  .nv-grade{gap:16px}
+  .nv-duas{grid-template-columns:minmax(0,1fr);gap:16px}
+  .nv-col{gap:16px}
+  .nv-col:empty{display:none}
+  .cm-ocupado .nv-col{min-height:0}
   .cm[data-h]{height:auto;min-height:0}
   .cm-tam{display:none}
   .cm-corpo{overflow:visible}

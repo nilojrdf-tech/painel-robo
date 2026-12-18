@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn, spawnSync } from 'node:child_process'
 import http from 'node:http'
-import { validarPedido, limparLayout, IDS } from './cartoes.mjs'
+import { validarPedido, limparLayout, faixas, IDS } from './cartoes.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 const raiz = mkdtempSync(join(tmpdir(), 'cartoes-'))
@@ -50,6 +50,12 @@ test('validação: ids desconhecidos, repetidos, largura e altura fora do limite
   ruim({ ...ok, itens: { esperando: { w: 1, h: 99999 } } })
   ruim({ ...ok, itens: { esperando: { w: 1, h: 100.5 } } })
   ruim({ ...ok, itens: { esperando: { min: 'sim' } } })
+  ruim({ ...ok, itens: { esperando: { w: 1, col: 3 } } })
+  ruim({ ...ok, itens: { esperando: { w: 1, col: 0 } } })
+  ruim({ ...ok, itens: { esperando: { w: 1, col: '1' } } })
+  assert.equal(validarPedido(JSON.stringify({ ...ok, itens: { esperando: { w: 1, col: 2 } } })).ok, true)
+  assert.equal(limparLayout('geral', { ordem: ['esperando'], itens: { esperando: { w: 1, col: 2 } } }).layout.itens.esperando.col, 2)
+  assert.equal('col' in limparLayout('geral', { ordem: ['esperando'], itens: { esperando: { w: 1 } } }).layout.itens.esperando, false)
   assert.equal(validarPedido('{"pagina":"geral","ordem":[],"itens":{"__proto__":{"w":7}}}').ok, false)
   ruim({ ...ok, pagina: 'p/../x' })
   ruim({ ...ok, pagina: 'qualquer' })
@@ -76,7 +82,8 @@ test('gravar, a página monta na ordem e nos tamanhos salvos, e "Voltar ao padr�
   const padrao = ordemNaPagina((await pedir('/novo/p/ficticio')).corpo)
   assert.ok(padrao.length >= 3, `padrão: ${padrao}`)
   const nova = [...padrao].reverse()
-  const itens = { [nova[0]]: { w: 1, h: 321, min: false }, [nova[1]]: { w: 2, h: null, min: true } }
+  const itens = Object.fromEntries(nova.map((id) => [id, { w: 1, h: null, min: false, col: 1 }]))
+  itens[nova[0]] = { w: 1, h: 321, min: false, col: 1 }; itens[nova[1]] = { w: 2, h: null, min: true, col: 1 }
   const rs = await salvar({ pagina: 'p/ficticio', ordem: nova, itens }); assert.equal(rs.status, 200, `${rs.corpo} ${nova}`)
   const salvo = JSON.parse(readFileSync(join(layouts, 'layouts.json'), 'utf8'))
   assert.deepEqual(salvo['p/ficticio'].ordem, nova)
@@ -102,4 +109,43 @@ test('a tela principal e a fila do robô também montam os cartões; script com 
   assert.match(r.corpo, /class="nv-grade" data-pagina="robo"|class="titulo-linha"/)   // sem fila lida, a página do robô mostra só o aviso
   assert.match(g.corpo, /<script nonce="[^"]+">\(function cartoesCliente/)
   assert.doesNotMatch(g.corpo, /<script(?![^>]*nonce)[^>]*>/)
+})
+
+const it = (id, w = 1, col) => ({ c: { id }, it: col ? { col } : {}, w })
+const ids = (l) => l.map((x) => x.c.id)
+
+test('formato antigo (sem col) é lido e convertido: alterna coluna 1, 2, 1, 2 dentro de cada faixa', () => {
+  const f = faixas([it('a'), it('b'), it('c'), it('d', 2), it('e'), it('f')])
+  assert.equal(f.length, 3)
+  assert.deepEqual([ids(f[0].duas[0]), ids(f[0].duas[1])], [['a', 'c'], ['b']])
+  assert.equal(ids([f[1].larga])[0], 'd')
+  assert.deepEqual([ids(f[2].duas[0]), ids(f[2].duas[1])], [['e'], ['f']])
+  assert.equal(limparLayout('geral', { ordem: ['esperando', 'alertas'], itens: { esperando: { w: 1, h: null } } }).ok, true)  // layout antigo continua válido
+})
+
+test('montagem: col explícita manda; largo é faixa própria entre as duas colunas', () => {
+  const f = faixas([it('a', 1, 2), it('b', 1, 2), it('c', 1, 1), it('d', 2, 1), it('e', 1, 1)])
+  assert.deepEqual([ids(f[0].duas[0]), ids(f[0].duas[1])], [['c'], ['a', 'b']])
+  assert.equal(f[1].larga.c.id, 'd')
+  assert.deepEqual([ids(f[2].duas[0]), ids(f[2].duas[1])], [['e'], []])
+})
+
+test('página montada com duas colunas explícitas, na ordem e coluna salvas; layout antigo também abre', async () => {
+  const padrao = ordemNaPagina((await pedir('/novo/p/ficticio')).corpo)
+  assert.ok(padrao.length >= 4)
+  const [a, b, c, d] = padrao
+  const itens = { [a]: { w: 1, col: 2 }, [b]: { w: 1, col: 2 }, [c]: { w: 1, col: 1 }, [d]: { w: 1, col: 2 } }
+  assert.equal((await salvar({ pagina: 'p/ficticio', ordem: [c, a, b, d], itens })).status, 200)
+  let html = (await pedir('/novo/p/ficticio')).corpo
+  assert.match(html, /<div class="nv-duas">/)
+  const pos = (id) => html.indexOf('id="cm-' + id + '"')
+  const marca = (n) => html.indexOf('data-col="' + n + '"')
+  assert.ok(pos(c) > marca(1) && pos(c) < marca(2), 'c na coluna 1')
+  assert.ok(pos(a) > marca(2) && pos(b) > pos(a) && pos(d) > pos(b), 'a, b, d na coluna 2, nessa ordem')
+  // layout antigo gravado à mão (sem col): a página abre, uma faixa de duas colunas
+  writeFileSync(join(layouts, 'layouts.json'), JSON.stringify({ 'p/ficticio': { ordem: [d, c, b, a], itens: {} } }))
+  html = (await pedir('/novo/p/ficticio')).corpo
+  assert.deepEqual(ordemNaPagina(html).slice(0, 4).sort(), [a, b, c, d].sort())
+  assert.match(html, /<div class="nv-col" data-col="1">/)
+  await salvar({ pagina: 'p/ficticio', apagar: true })
 })
