@@ -4,7 +4,7 @@
  * leitura nova de git ou GitHub, nenhuma lógica copiada. Só lê; nenhum formulário novo (os poucos que aparecem
  * vêm das peças já existentes: chat, pausar gerente, ganchos). O CSS está em painel/app/novo.css.
  */
-import { dadosGeral, dadosProjeto, estadoTarefas, logoHtml, particular, estadoFetch } from './gerar_painel.mjs'
+import { dadosGeral, dadosProjeto, estadoTarefas, linhasProntas, logoHtml, particular, estadoFetch } from './gerar_painel.mjs'
 import { lerRobo, lerLicoes } from './robo.mjs'
 import { lerTrabalhoDoDia } from './gerente_rodada.mjs'
 import { estadoRobo, tituloAba, barraEstadoHtml, CSS_ESTADO, textoPar, textoEsperando } from './estado_robo.mjs'
@@ -242,8 +242,8 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
   const linhasTrab = []
   const rs = v.robo?.status
   if (rs?.estado === 'rodando') linhasTrab.push({ pasta: rs.pasta, pct: Math.round(((rs.etapa || 1) / 3) * 100), texto: `etapa ${rs.etapa || 1} de 3 · robô ${rs.tarefa}: ${rs.descricao || ''}`, quem: ['ok', 'robô'] })
-  for (const { t, p, parado, paradoQ } of estadoTarefas(d).filter((x) => !x.antiga && !x.sumiu))
-    linhasTrab.push({ pasta: t.pasta, pct: p && !p.invalido ? Math.round((p.n / p.total) * 100) : null, texto: `${p && !p.invalido ? `etapa ${p.n} de ${p.total} · ` : ''}${simplificar(String(t.oque).replace(/^\s*PARAD[OA]\s*(\([^)]*\))?\s*[—–-]\s*/i, ''))}${parado ? ' (parado)' : paradoQ ? ' (parado?)' : ''}`, quem: parado || paradoQ ? ['mut', paradoQ ? 'parado?' : 'parado'] : ['mut', 'sessão'] })
+  for (const { t, p, parado, paradoQ, ultimaAtiv } of estadoTarefas(d).filter((x) => !x.antiga && !x.pronto))
+    linhasTrab.push({ pasta: t.pasta, pct: p && !p.invalido ? Math.round((p.n / p.total) * 100) : null, texto: `${p && !p.invalido ? `etapa ${p.n} de ${p.total} · ` : ''}${simplificar(String(t.oque).replace(/^\s*PARAD[OA]\s*(\([^)]*\))?\s*[—–-]\s*/i, ''))}${paradoQ ? ` (parado? última atividade às ${ultimaAtiv})` : parado ? ' (parado)' : ''}`, quem: parado ? ['mut', paradoQ ? 'parado?' : 'parado'] : ['mut', 'sessão'] })
   const trab = `<section class="card" aria-label="Trabalhando agora"><h2>Trabalhando agora · ${linhasTrab.length}</h2>${linhasTrab.map((x) => `<div class="lin"><code style="min-width:180px">${esc(x.pasta)}</code><div style="flex:1;min-width:200px"><div class="barra${x.pct == null ? ' indet' : ''}">${x.pct != null ? `<i style="width:${x.pct}%"></i>` : '<i></i>'}</div><div class="sub">${esc(x.texto)}</div></div>${selo(...x.quem)}</div>`).join('') || '<p class="vazio">Nada rodando agora.</p>'}</section>`
 
   // alertas
@@ -268,7 +268,8 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
   const prontoOrd = [...prontoItens].sort((a, b) => (b.quando || 0) - (a.quando || 0))
   const prontoVer = prontoTodas ? prontoOrd : prontoOrd.slice(0, 5)
   const ultima = prontoOrd[0]?.quando ? ` <span class="quando">· última em ${data(prontoOrd[0].quando)}</span>` : ''
-  const pronto = `<details class="card pronto rec" id="pronto" data-lembrar="novo-pronto"${prontoTodas ? ' open' : ''}><summary><h2>Pronto · ${d.prs.erro ? '—' : prontoItens.length}${ultima}</h2></summary>${d.prs.erro ? '<p class="nota aviso">O GitHub não respondeu agora; a lista volta na próxima atualização.</p>'
+  const prontoLinhas = linhasProntas(estadoTarefas(d)).map(({ t, motivoPronto }) => `<div class="lin curta"><span class="quando">agora</span><span class="tx">${esc(t.pasta)} — ${esc(simplificar(String(t.oque)))} <span class="sub">saiu de “Trabalhando agora”: ${esc(motivoPronto)}</span></span></div>`).join('')
+  const pronto = `<details class="card pronto rec" id="pronto" data-lembrar="novo-pronto"${prontoTodas ? ' open' : ''}><summary><h2>Pronto · ${d.prs.erro ? '—' : prontoItens.length}${ultima}</h2></summary>${prontoLinhas}${d.prs.erro ? '<p class="nota aviso">O GitHub não respondeu agora; a lista volta na próxima atualização.</p>'
     : prontoVer.map((p) => `<div class="lin curta"><span class="quando">${data(p.quando)}</span><span class="tx">${esc(String(p.titulo).length > 70 ? String(p.titulo).slice(0, 67) + '…' : p.titulo)}${link(p.url, 'ver')}</span></div>`).join('') || '<p class="vazio">Nada novo nos últimos 7 dias.</p>'}${!prontoTodas && prontoOrd.length > 5 ? `<p class="nota"><a href="/novo/p/${esc(projeto.apelido)}?pronto=todas#pronto">ver todas (${prontoOrd.length})</a></p>` : ''}
 <details class="tec"><summary>Commits da ${esc(ref || 'main')} nesse período (${d.main.commits.length})</summary><ul>${d.main.commits.map((c) => `<li><span class="quando">${data(c.quando)}</span> <code>${esc(c.hash)}</code> ${esc(c.assunto)}</li>`).join('')}</ul></details></details>`
 

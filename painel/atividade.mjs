@@ -131,7 +131,7 @@ export function analisar(eventos, opcoes = {}) {
     if (!(t <= tAgora)) continue
     let s = sessoes.get(e.session_id)
     if (!s) {
-      s = { id: e.session_id, pasta: e.pasta, projeto: e.projeto, inicio: t, ultimo: t, ultimoPrincipal: null, encerrada: null, ultimoStop: null, subagentes: new Map(), pendentes: [], esperando: new Map() }
+      s = { id: e.session_id, pasta: e.pasta, projeto: e.projeto, inicio: t, ultimo: t, ultimoPrincipal: null, encerrada: null, subagentes: new Map(), pendentes: [], esperando: new Map() }
       sessoes.set(e.session_id, s)
     }
     s.ultimo = t
@@ -144,7 +144,6 @@ export function analisar(eventos, opcoes = {}) {
     } else if (e.evento !== 'Notification') s.esperando.delete(fio)
     if (e.evento === 'Notification' && e.descricao === 'idle_prompt') s.esperando.delete(fio)
 
-    if (e.evento === 'Stop' && !e.agent_id) s.ultimoStop = t
     if (e.evento === 'SessionStart') s.encerrada = null
     if (e.evento === 'SessionEnd') { s.encerrada = t; s.esperando.clear() }
     if (e.evento === 'PreToolUse' && (e.ferramenta === 'Agent' || e.ferramenta === 'Task')) s.pendentes.push({ desc: e.descricao, tipo: e.agent_type, t })
@@ -239,7 +238,7 @@ export function analisar(eventos, opcoes = {}) {
   const encerradas = lista.filter((s) => s.estado === 'encerrada' && diaLocal(new Date(s.fim)) === hoje)
 
   return {
-    agora: tAgora, porSessao: lista.map((s) => ({ projeto: s.projeto, pasta: s.pasta, ultimo: s.ultimo, fimDaVez: s.estado === 'encerrada' ? s.fim : (s.estado === 'parada' ? s.ultimo : null) })),
+    agora: tAgora, porSessao: lista.map((s) => ({ projeto: s.projeto, pasta: s.pasta, ultimo: s.ultimo })),
     esperando, conflitos, sobreposicoesHoje, gitAlertas, trabalhando, fantasmas,
     terminadosHoje: terminadosResumo(terminados, encerradas),
   }
@@ -248,24 +247,18 @@ function terminadosResumo(itens, encerradas) {
   return { quantidade: itens.length, totalMs: itens.reduce((n, x) => n + x.duracaoMs, 0), sessoesEncerradas: encerradas.length, encerradas, itens }
 }
 
-/* Limpeza da lista "Trabalhando agora" do CONTROLE.md (o painel só deixa de mostrar; o arquivo não muda).
-   Entrada: a tarefa (t.pasta = nome do projeto, t.inicio = hora escrita no item, em ms ou null) e a atividade (analisar()).
-   - ultima = o mais recente entre a hora do item e o último evento de sessões daquele projeto;
-   - parado = mais de 60 min sem atividade (o painel escreve "parado?");
-   - sumiu = o item tem hora, houve evento do projeto depois dela e TODAS essas sessões já terminaram a vez
-     (Stop ou fim de sessão) sem nenhum evento depois. Sem hora, sem eventos ou sem dados: nunca some. */
+/* Última atividade de um item de "Trabalhando agora": a mais recente entre a hora escrita no item (ms, ou null) e o último
+   evento das sessões daquele projeto (nome do projeto ou pasta no caminho da sessão). parado = mais de 60 min sem atividade.
+   Ter dado Stop NÃO faz o item sumir (isso só acontece quando está ligado a PR/branch/pasta já na main: ligacao.mjs). */
 export const MIN_PARADO = 60
 export function situacaoTarefa(t, ativ, agora = Date.now()) {
   const nome = String(t?.pasta || '').trim().toLowerCase()
   const ini = Number.isFinite(t?.inicio) ? t.inicio : null
   const sessoes = nome && ativ && Array.isArray(ativ.porSessao)
     ? ativ.porSessao.filter((s) => String(s.projeto || '').toLowerCase() === nome || normPasta(s.pasta).split('\\').includes(nome)) : []
-  const recentes = ini == null ? [] : sessoes.filter((s) => s.ultimo > ini)
   const ultimoEvento = sessoes.reduce((m, s) => Math.max(m, s.ultimo || 0), 0)
   const ultima = Math.max(ini || 0, ultimoEvento) || null
-  const sumiu = recentes.length > 0 && recentes.every((s) => s.fimDaVez != null)
-  const parado = !sumiu && ultima != null && agora - ultima > MIN_PARADO * MIN
-  return { ultima, parado, sumiu }
+  return { ultima, parado: ultima != null && agora - ultima > MIN_PARADO * MIN }
 }
 
 /* Só o que é de um projeto do projetos.json: o campo "projeto" do evento é o nome da pasta do projeto
