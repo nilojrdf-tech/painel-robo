@@ -220,7 +220,7 @@ ${respostas ? `<p><b>Respostas às perguntas das sessões</b></p><ul>${respostas
 ${perguntas ? `<p><b>Perguntas para você</b></p><ul>${perguntas}</ul>` : ''}
 ${r.riscos.length ? `<p><b>Riscos</b></p><ul>${r.riscos.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
 ${r.descartes.length ? `<details class="tec"><summary>Descartado pelas regras (${r.descartes.length})</summary><ul>${r.descartes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
-<p class="nota">Rodou às ${horaMin(Date.parse(r.quando))} (${r.origem === 'automatica' ? 'automática' : 'manual'}) em ${esc(r.segundos)} s${custo(r)}.</p>${custos}</section>`
+<p class="nota">Rodou às ${horaMin(Date.parse(r.quando))} (${r.origem === 'automatica' ? 'automática' : 'manual'}) em ${esc(r.segundos)} s${custo(r)}.</p>${r.ultimaFalha ? `<p class="nota aviso">A rodada das ${horaMin(Date.parse(r.ultimaFalha.quando))} falhou (${esc(r.ultimaFalha.aviso)}); acima, o trabalho da última rodada que deu certo.</p>` : ''}${custos}</section>`
 }
 
 /* FASES e DECISOES da página bonita do projeto ("painelBonito", lida da branch principal), lidas

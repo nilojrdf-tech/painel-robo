@@ -207,3 +207,25 @@ test('tarefa sem "o que mudar" ou sem "como testar" é descartada; a fila recebe
   const d = descricaoParaFila(r.tarefas[0])
   assert.match(d, /O que mudar: criar o formulário/); assert.match(d, /Arquivos: src\/cadastro\//); assert.match(d, /Como testar: npm test/)
 })
+
+test('rodada que falha (ex.: estourou as voltas) não apaga o trabalho bom de antes', async () => {
+  const { raiz, projeto } = projetoFalso()
+  const pasta = join(raiz, 'saida-falha')
+  const bom = '{"tarefas":[{"titulo":"Tela de login","item":"tela de login","fase":1,"escopo":["src/"],"mudar":"criar a tela de login com e-mail e senha","teste":"npm test"}],"respostas":[],"perguntas":[],"riscos":[]}'
+  await rodadaProjeto(projeto, { pasta, executar: async () => ({ ok: true, texto: bom, custoUSD: 0.2 }) })
+  const r = await rodadaProjeto(projeto, { pasta, executar: async () => ({ ok: false, erro: 'error_max_turns', custoUSD: 0.3 }) })
+  assert.equal(r.ok, true)
+  assert.equal(r.tarefas[0].titulo, 'Tela de login')
+  assert.match(r.ultimaFalha.aviso, /error_max_turns/)
+  assert.equal(r.rodadas, 2)
+  assert.equal(r.custoDiaUSD, 0.5)
+  const r3 = await rodadaProjeto(projeto, { pasta, executar: async () => ({ ok: true, texto: bom, custoUSD: 0.1 }) })
+  assert.equal(r3.ultimaFalha, undefined)
+})
+
+test('pedido leva a lista de arquivos e o limite de leituras', () => {
+  const { projeto } = projetoFalso()
+  const p = montarPedido(projeto, resumoGerente({ plano: PLANO, controle: CONTROLE }), '', ['src/login.mjs', 'README.md'])
+  assert.match(p, /ARQUIVOS DO PROJETO:\nsrc\/login\.mjs\nREADME\.md/)
+  assert.match(p, /NO MÁXIMO 4 arquivos/)
+})

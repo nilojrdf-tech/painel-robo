@@ -9,8 +9,8 @@
     "forte": { "modelo": "opus", "esforco": "high", "turnos": 60, "minutos": 90 }
   },
   "tarefas": {
-    "gerente_planejamento": { "nivel": "forte", "turnos": 10, "minutos": 5 },
-    "gerente_repeticao": { "nivel": "padrao", "turnos": 10, "minutos": 5 },
+    "gerente_planejamento": { "nivel": "forte", "turnos": 16, "minutos": 6 },
+    "gerente_repeticao": { "nivel": "padrao", "turnos": 16, "minutos": 6 },
     "chat": { "nivel": "padrao", "turnos": 8, "minutos": 4 },
     "fila_comum": "padrao",
     "fila_critica": "forte",
