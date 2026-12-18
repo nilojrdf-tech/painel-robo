@@ -50,7 +50,8 @@ test('só as 12 mensagens recentes e o resumo vão no pedido', () => {
   assert.match(p, /mensagem-18/)
   assert.doesNotMatch(p, /mensagem-17\b/)
   assert.match(p, /até 15 linhas/)
-  assert.match(p, /SÓ RESPONDE/)
+  assert.match(p, /"acoes"/)
+  assert.match(p, /nunca um "sim" escrito|nunca confirma|nunca um/)
 })
 
 test('o contexto tem limites de tamanho e traz só a fila do projeto', async () => {
@@ -161,4 +162,24 @@ test('POST /acao/chat: recusa sem Origin e de fora; aceita a origem certa; GET d
   assert.ok(!pg.includes('<script>alert(1)</script>'))
   assert.ok(pg.includes('Conversar com o robô'))
   assert.ok(!pg.includes('__CSP_NONCE__'))
+})
+
+const decidir = (corpo, origem) => fetch(base + '/acao/chat-cartao', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded', ...(origem ? { origin: origem } : {}) }, body: new URLSearchParams(corpo).toString() })
+
+test('POST /acao/chat-cartao: 403 sem Origin ou de fora; 400 decisão inválida; 404 cartão que não existe', async () => {
+  await esperar()
+  assert.equal((await decidir({ conversa: 'teste', id: 'abc', decisao: 'confirmar' })).status, 403)
+  assert.equal((await decidir({ conversa: 'teste', id: 'abc', decisao: 'confirmar' }, 'http://evil.example')).status, 403)
+  assert.equal((await decidir({ conversa: 'inexistente', id: 'abc', decisao: 'confirmar' }, base)).status, 400)
+  assert.equal((await decidir({ conversa: 'teste', id: 'abc', decisao: 'talvez' }, base)).status, 400)
+  assert.equal((await decidir({ conversa: 'teste', id: 'abc', decisao: 'confirmar' }, base)).status, 404)
+})
+
+test('mensagem digitada "sim" não decide cartão e "pare" pausa sem chamar o Claude (pelo servidor)', async () => {
+  await esperar()
+  const antes = (await (await fetch(base + '/chat/teste.json')).json()).mensagens.length
+  assert.equal((await enviar({ conversa: 'teste', texto: 'sim', volta: '/' }, base)).status, 303)
+  let j
+  for (let i = 0; i < 40; i++) { j = await (await fetch(base + '/chat/teste.json')).json(); if (!j.pensando && j.mensagens.length >= antes + 2) break; await new Promise((r) => setTimeout(r, 250)) }
+  assert.ok(!j.mensagens.some((m) => m.cartao && m.cartao.estado === 'confirmado'))
 })

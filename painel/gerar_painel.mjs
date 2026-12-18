@@ -39,6 +39,7 @@ import { lerEstadoFases, percentualFase, classePct, textoPct, detalhePct, NOTA_R
 import { lerRobo } from './robo.mjs'
 import { lerTrabalhoDoDia, HORA_GERENTE } from './gerente_rodada.mjs'
 import { comAuto, blocoPiloto } from './gerente_auto.mjs'
+import { ordensHtml } from './ordens.mjs'
 import { avaliarAviso, tarefaDeOutroDia, chaveAviso, lerResolvidos } from './avisos.mjs'
 import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit, SCRIPT_TEMA, BOTAO_TEMA } from './marca/tema.mjs'
 import { semPrefixo, simplificar, frasePronto, ehAtualizacaoAutomatica, juntarDecisoes, tarefaParada, situacaoSimples, fraseAcao } from './simples.mjs'
@@ -1104,7 +1105,7 @@ ${d.prs.erro ? '<p class="nota aviso">PRs juntados: indisponível (GitHub fora).
 <details><summary>Commits da ${esc(REF())} nesse período (${d.main.commits.length})</summary><ul>${commits}</ul></details>
 <p class="nota">${esc(fetchTxt)} ${esc(fetchNota)}</p></section>
 
-${comAuto(Pj, blocoGerente(Pj))}
+${ordensHtml(Pj.apelido, { classe: 'nota ordens' })}${comAuto(Pj, blocoGerente(Pj))}
 <section><h2>${num(5)}. Fases do plano <span class="n tec">${d.plano.fonte ? `(de ${esc(d.plano.fonte)})` : ''}</span></h2><p class="acao simp">Nada para você fazer aqui.</p>
 ${d.plano.vazio ? '<p class="nota">Este projeto não tem plano no projetos.json (campo “plano”).</p>'
     : d.plano.erro ? `<p class="nota aviso">${esc(d.plano.erro)}</p>`
@@ -1311,6 +1312,7 @@ ${r.branch ? `<div class="lin mut">Pasta principal na branch <code>${esc(r.branc
 ${barraTopo(lista, null, 'geral', robo, `<div class="linha-estado"><span>Atualizado às ${horaMin(t0)} · <span id="recarga">atualiza a cada 30 s</span></span><a class="btn" href="">Atualizar</a></div>`, est)}
 ${erro ? `<div class="aviso-topo">${esc(erro)}</div>` : ''}${rec}
 ${secoesAtividadeGeral(atividade, est)}
+${ordensHtml(null, { classe: 'aviso-topo ordens' })}
 <div class="cartoes">${resumos.map(cartao).join('')}</div>
 <section id="sessoes">${blocoSessoes(atividade, { titulo: 'h2' })}</section>
 ${resumoRobo}

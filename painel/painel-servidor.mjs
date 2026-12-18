@@ -35,6 +35,7 @@ import { gerarPainel, barraParaPortal, paginaGeral, paginaRobo, buscarOrigem, aq
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { definirPausaGerente } from './gerente_auto.mjs'
 import { enviarDoDono, estadoDaConversa, conversaValida, MARCA_NONCE } from './chat.mjs'
+import { decidirCartao } from './chat_acoes.mjs'
 import { marcarResolvido, desfazerResolvido } from './avisos.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
 import { arquivoMarca } from './marca/tema.mjs'
@@ -110,6 +111,25 @@ http.createServer(async (req, res) => {
     const r = enviarDoDono(conversa, String(p.get('texto') || ''), { lista })
     if (!r.ok && r.motivo === 'mensagem vazia') return texto(res, 400, r.motivo)
     // Ocupado (já está respondendo): não grava de novo; a página mostra "Pensando…".
+    res.writeHead(303, { ...BASE, location: volta + '#chat' }); return res.end()
+  }
+  // Quinta exceção (chat, etapa 2): o dono decide um cartão do chat ("Confirmar" ou "Cancelar"). Só vale por este botão:
+  // texto digitado no chat nunca confirma nada. Mesma checagem de Origin.
+  if (req.method === 'POST' && rota === '/acao/chat-cartao') {
+    const origem = req.headers.origin
+    const site = req.headers['sec-fetch-site']
+    if (!(origem === ORIGEM || origem === `http://localhost:${PORTA}`) || (site && site !== 'same-origin')) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    let corpo = ''
+    for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
+    const p = new URLSearchParams(corpo)
+    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const lista = lerProjetos().lista
+    const conversa = String(p.get('conversa') || '')
+    const decisao = String(p.get('decisao') || '')
+    if (!conversaValida(conversa, lista)) return texto(res, 400, 'conversa desconhecida')
+    if (!['confirmar', 'cancelar'].includes(decisao)) return texto(res, 400, 'decisão inválida')
+    const r = await decidirCartao(conversa, String(p.get('id') || '').slice(0, 64), decisao, { lista })
+    if (r.naoAchou) return texto(res, 404, r.motivo)
     res.writeHead(303, { ...BASE, location: volta + '#chat' }); return res.end()
   }
   // Terceira exceção, também só em local/painel do PainelRobô: marcar um aviso como "já resolvi" (só esconde

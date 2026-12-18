@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { lerProjetos, ARQ_PROJETOS } from '../painel/projetos.mjs';
 import { resumoGerente } from '../painel/gerente.mjs';
 import { lerFontes, lerTrabalhoDoDia } from '../painel/gerente_rodada.mjs';
+import { ordensValidas, lerOrdens } from '../painel/ordens.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PASTA_DADOS = () => path.resolve(process.env.EMPURRADOR_DADOS || path.join(RAIZ, 'local', 'empurrador'));
@@ -45,6 +46,13 @@ export function dependeDoDono(texto, listas = { pessoas: [], palavras: [] }) {
   if (listas.palavras.some((p) => t.includes(p))) return true;
   return listas.pessoas.some((p) => new RegExp(`(^|[^a-z0-9])${esc(p)}($|[^a-z0-9])`).test(t));
 }
+
+/** Há uma ordem do dono (chat) valendo para o projeto? Enquanto houver, o projeto conta como "empurrador": true. */
+export const ordemValida = (apelido, agora = Date.now(), ordens) => {
+  try { return ordensValidas(apelido, new Date(agora), ordens ?? lerOrdens()).length > 0; } catch { return false; }
+};
+/** O dono pediu para parar (chat: "pare")? Existe local/empurrador/PAUSAR-<apelido>. */
+export const empurradorPausado = (apelido, pasta = PASTA_DADOS()) => /^[a-z0-9][a-z0-9-]{0,30}$/.test(apelido || '') && fs.existsSync(path.join(pasta, `PAUSAR-${apelido}`));
 
 const norm = (p) => path.win32.normalize(String(p)).replace(/[\\/]+$/, '').toLowerCase();
 
@@ -137,7 +145,8 @@ export function decidir(entrada, { agora = Date.now(), pasta = PASTA_DADOS(), ar
     sessao = String(entrada?.session_id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80);
     projeto = acharProjeto(entrada?.cwd, lerProjetos().lista);
     if (!projeto) return { empurrar: false };
-    if (!projeto.empurrador) { projeto = null; return { empurrar: false }; }
+    if (!projeto.empurrador && !ordemValida(projeto.apelido, agora)) { projeto = null; return { empurrar: false }; }
+    if (empurradorPausado(projeto.apelido, pasta)) return fim(false, 'o dono mandou parar (chat)');
     const arqEstado = sessao ? path.join(pasta, 'sessoes', `${sessao}.json`) : null;
     const lerEstado = () => { try { return JSON.parse(fs.readFileSync(arqEstado, 'utf8')); } catch { return null; } };
     const zerar = () => { if (arqEstado) { try { fs.unlinkSync(arqEstado); } catch { /* ok */ } } };

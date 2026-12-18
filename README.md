@@ -133,7 +133,20 @@ Quando uma sessão do Claude Code tenta parar, o empurrador olha a fila do proje
 
 Na barra de cima de todas as páginas do painel há o botão **Conversar com o robô**. Ele abre um painel à direita (sem sair da página). Na visão geral a conversa é sobre todos os projetos; na página de um projeto, sobre aquele projeto.
 
-**O que faz nesta etapa:** só conversa e responde. Ele lê o plano, o `CONTROLE.md`, as perguntas, a fila, o trabalho do dia do gerente e (se der) os PRs de hoje, e responde em português simples. Se você der uma ordem, ele diz o que faria; agir ainda não está ligado (vem nas próximas etapas).
+**Conversa:** ele lê o plano, o `CONTROLE.md`, as perguntas, a fila, o trabalho do dia do gerente e (se der) os PRs de hoje, e responde em português simples.
+
+**Ordens (etapa 2):** se você der uma ordem ("vou ficar 2 horas fora, toque o projeto"), ele primeiro responde com um resumo de 2 linhas do que vai fazer e depois age, avisando o resultado de cada coisa. Ele só usa as peças que já existem.
+
+O que ele faz **sozinho**:
+- põe uma tarefa de baixo risco na fila (teste, documentação, plano, painel, conserto pequeno; até 5 arquivos; sem banco; só nas pastas `.trabalho/gerente-*`; no máximo 10 por dia por projeto; fila pausada não recebe);
+- anota uma **ordem com validade** ("por 2 horas", no máximo 12 h): ela aparece no painel ("Valendo até 15:40: ...") e, enquanto vale, as sessões do projeto são empurradas a seguir;
+- **"pare"** / "pausar": pausa o gerente e o empurrador daquele projeto; **"pode seguir"** / "retomar" religa. Essas mensagens curtas valem na hora, sem chamar o Claude (na visão geral, valem para todos os projetos);
+- responde uma pergunta simples do `local/PERGUNTAS.md` e anota no `CONTROLE.md`;
+- **prepara uma mensagem pronta** para uma pessoa (a lista fica em `local/projetos.json`, chave `pessoas`: `[{ "nome", "projeto", "papel", "assuntos": [...] }]`; fora do git). Ele só prepara o texto, com o botão **Copiar**; quem envia é você. Se não souber a quem mandar, ele pergunta.
+
+O que **pede confirmação** (aparece um cartão com a ação descrita e os botões **Confirmar** e **Cancelar**; vale 24 horas e só se decide uma vez): dinheiro, servidor e subida, senhas e chaves, dado real de cliente, apagar algo sem volta, banco/migração, mexer no painel em uso (reiniciar, portas 8766 e 8770) e qualquer tarefa que não seja de baixo risco. **Escrever "sim" no chat nunca confirma nada**: só o botão.
+
+Tudo fica registrado com o motivo em `local/chat/registro.jsonl` (e as tarefas postas, também em `local/gerente/decisoes.jsonl`).
 
 **Onde guarda:** a conversa inteira em `local/chat/<projeto>.jsonl` (visão geral: `geral.jsonl`), mais o resumo do que foi combinado (`.resumo.md`) e um registro de cada pergunta e resposta (`registro.jsonl`). Fica fora do git. Para o Claude vão só as 12 mensagens mais recentes e o resumo.
 
