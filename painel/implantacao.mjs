@@ -22,6 +22,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { git } from './leitura.mjs'
 import { relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
+import { SCRIPT_TEMA } from './marca/tema.mjs'
 
 /* Branch principal para leitura: origin/main (ou origin/master); sem remoto, a main local. */
 const cachePrincipal = new Map()
@@ -74,7 +75,11 @@ export async function paginaImplantacao(projeto, nonce) {
     + `Ao vivo (${fonte}) · montado às ${hora} · <a href="${base}" style="color:var(--ac,#1d4ed8)">o que fazer agora</a> · <a href="/" style="color:var(--ac,#1d4ed8)">todos os projetos</a></div>`
     + `<style>@media print{.ao-vivo{display:none!important}}</style>`
     + `<script nonce="${nonce}">(function(){var v=${JSON.stringify(versao)};setInterval(function(){fetch(${JSON.stringify(base + '/graficos/versao')},{cache:'no-store'}).then(function(r){return r.ok?r.text():v}).then(function(n){if(n&&n!==v)location.reload()}).catch(function(){})},30000)})()</script>`
-  return html.replace(/<script>/g, `<script nonce="${nonce}">`).replace('</body>', () => selo + '\n</body>')
+  // O tema escolhido no painel (claro, escuro ou automático) vale também aqui: o script vai no fim do
+  // <head>, depois dos estilos da página.
+  const comNonce = html.replace(/<script>/g, `<script nonce="${nonce}">`).replace('</body>', () => selo + '\n</body>')
+  const tema = `<script nonce="${nonce}">${SCRIPT_TEMA}</script>`
+  return comNonce.includes('</head>') ? comNonce.replace('</head>', () => tema + '\n</head>') : tema + comNonce
 }
 
 /* ---------------- FASES e DECISOES, lidas do texto da página (sem eval) ---------------- */

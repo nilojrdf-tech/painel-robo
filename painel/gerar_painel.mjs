@@ -36,7 +36,7 @@ import { rodar as rodarLista, git as gitLista, gh, pastaSegura, ARGS_PYTEST, ARG
 import { lerPagina, lerFasesEDecisoes, principal } from './implantacao.mjs'
 import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
 import { lerRobo } from './robo.mjs'
-import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit } from './marca/tema.mjs'
+import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit, SCRIPT_TEMA, BOTAO_TEMA } from './marca/tema.mjs'
 import { semPrefixo, simplificar, frasePronto, ehAtualizacaoAutomatica, juntarDecisoes, tarefaParada, situacaoSimples, fraseAcao } from './simples.mjs'
 import { configAtividade, lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, CSS_ATIVIDADE } from './atividade.mjs'
 
@@ -780,6 +780,7 @@ const CSS_TOPO = `
 .inicial{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;color:#fff;font-weight:700}.inicial.mini{width:24px;height:24px;font-size:12px}.inicial.grande{width:44px;height:44px;font-size:20px}
 @media not all and (prefers-color-scheme:dark){.nome-logo-claro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 @media(prefers-color-scheme:dark){.nome-logo-escuro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+.btn.tema{min-width:34px;font-size:14px;line-height:1;padding:5px 9px}
 .linha-estado{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut)}.linha-estado .btn{white-space:nowrap}
 @media(max-width:600px){.topo{grid-template-columns:1fr}.topo .marca-topo{grid-column:1;justify-self:center}.abas{grid-column:1;justify-self:center;justify-content:center}.linha-topo{flex-direction:column;align-items:flex-start}}`
 const CSS = `
@@ -980,6 +981,7 @@ function html(d, v, geradoEm, opc = {}) {
 <meta name="gerado-por" content="painel/gerar_painel.mjs — não edite: este arquivo é refeito a cada abertura">
 <style>${CSS}</style>
 <script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT_MODO_CEDO}</script>
+<script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT_TEMA}</script>
 <noscript><meta http-equiv="refresh" content="30"></noscript></head><body>
 ${opc.servidor ? barraTopo(opc.projetos, Pj, 'agora', v.roboGeral, linhaEstado) : `<div class="linha-topo"><span></span>${linhaEstado}</div>`}
 <div class="modo-linha"><span class="simp mut">Modo simples</span><span class="tec mut">Modo técnico</span><button id="modo" class="btn" type="button"><span class="simp">Detalhes técnicos</span><span class="tec">Voltar ao modo simples</span></button></div>
@@ -1057,7 +1059,7 @@ function barraTopo(projetos = [], atual, aba, robo, direita = '') {
       + (atual.painelBonito ? `<a class="btn${aba === 'graficos' ? ' atual' : ''}" href="/p/${esc(atual.apelido)}/graficos">Gráficos</a>` : '')
     : `<a class="btn${aba === 'geral' ? ' atual' : ''}" href="/">Todos os projetos</a>`
   const trabalhando = !!(robo && !robo.ausente && !robo.erro && robo.appVivo !== false && robo.status?.estado === 'rodando')
-  return `<nav class="topo">${marcaTopo({ trabalhando })}<div class="abas">${abas}${botaoRobo(robo, aba === 'robo')}</div></nav>
+  return `<nav class="topo">${marcaTopo({ trabalhando })}<div class="abas">${abas}${botaoRobo(robo, aba === 'robo')}${BOTAO_TEMA}</div></nav>
 <div class="linha-topo"><details class="seletor"><summary title="Trocar de projeto">${resumo}</summary><ul>${lista}</ul></details>${direita}</div>`
 }
 
@@ -1074,7 +1076,7 @@ function botaoRobo(r, ativo = false) {
 /* A aba mostra o robô lido dos arquivos dele (estado, fila, diário) e, quando o app do robô aceita
    aparecer dentro deste painel (config "painelOrigens" do robô), a tela do próprio app num iframe:
    o controle (ativar/pausar, revisar) fica num lugar só, o app. O painel não controla nada. */
-export async function paginaRobo({ projetos = [], origem = '' } = {}) {
+export async function paginaRobo({ projetos = [], origem = '', nonce = '' } = {}) {
   const r = lerRobo()
   const porta = Number(r.porta) || 8770
   const url = `http://127.0.0.1:${porta}/`
@@ -1089,6 +1091,7 @@ export async function paginaRobo({ projetos = [], origem = '' } = {}) {
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICONE_ABA}
 <title>Fila de tarefas</title><style>${CSS}
 iframe{display:block;width:100%;height:80vh;border:1px solid var(--bd);border-radius:12px;background:var(--card)}</style>
+<script${nonce ? ` nonce="${esc(nonce)}"` : ''}>${SCRIPT_TEMA}</script>
 <noscript><meta http-equiv="refresh" content="30"></noscript></head><body>
 ${barraTopo(projetos, null, 'robo', r)}
 <header><h1>Fila de tarefas</h1><div class="atual">Atualizado em <b>${dataHora(Date.now())}</b></div><a class="btn" href="">Atualizar</a></header>
@@ -1174,6 +1177,7 @@ ${r.branch ? `<div class="lin mut">Pasta principal na branch <code>${esc(r.branc
 .cartao{display:block;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;color:var(--tx);text-decoration:none}.cartao:hover{border-color:var(--ac)}
 .cartao .cab{display:flex;gap:12px;align-items:center;margin-bottom:8px}.cartao .cab b{font-size:16px;color:var(--marca)}.cartao .cab small{display:block;color:var(--mut);font-size:11px;overflow-wrap:anywhere}
 .cartao .lin{margin:4px 0}</style>
+<script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT_TEMA}</script>
 <noscript><meta http-equiv="refresh" content="60"></noscript></head><body>
 ${barraTopo(lista, null, 'geral', robo, `<div class="linha-estado"><span>Atualizado às ${horaMin(t0)} · <span id="recarga">atualiza a cada 30 s</span></span><a class="btn" href="">Atualizar</a></div>`)}
 ${erro ? `<div class="aviso-topo">${esc(erro)}</div>` : ''}${rec}
