@@ -112,7 +112,7 @@ Para que serve: deixar o robô trabalhar no GitHub sozinho, sem o meu computador
 - Conserto dos testes (entrega 6): o Claude Code liga `safe.bareRepository=explicit`; o remoto de teste passou a ser lido com `--git-dir`.
 - Piloto só neste repositório; outros projetos depois.
 
-### Fase 3 — Robô gerente: em andamento (prioridade depois da nuvem)
+### Fase 3 — Robô gerente: feita (18/12/2026)
 
 Para que serve: eu não ficar copiando e colando entre sessões. Uma IA dentro do painel, que conhece os projetos, organiza o trabalho do dia e só me chama para o que é de verdade meu.
 
@@ -122,7 +122,7 @@ Para que serve: eu não ficar copiando e colando entre sessões. Uma IA dentro d
 4. Só me chama para o que é meu: dinheiro, servidor, dado real de cliente, senhas, ou algo que só eu ou a minha equipe sabemos. Essas perguntas aparecem no painel em "Esperando por você", com a mensagem pronta para copiar. **Feito.**
 5. Começa com um projeto só (o piloto, escolhido fora do repositório). Nos primeiros 2 a 3 dias, só propõe e mostra quanto custou cada dia. **Feito.**
 6. Decide sozinho o baixo risco (testes, documentação, plano, painel, consertos pequenos) e responde perguntas simples — ligado no projeto-piloto em 18/12/2026, antes do fim do piloto, a pedido do dono. **Feito.** Só nos projetos em que o dono ligou isso; os outros continuam só propondo.
-7. Travas, por projeto: no máximo 10 tarefas postas sozinho por dia (passou, ele para e avisa); se a mesma tarefa falhar 2 vezes, ele para de insistir e pede ajuda; botão "Pausar gerente" no painel e na tela da fila; o painel mostra por dia quantas tarefas ele pôs, quantas perguntas respondeu, o custo e o que decidiu e por quê. Banco de dados, segurança, separação entre empresas, LGPD, backup, servidor, chaves, dinheiro e dado real de cliente nunca são decididos sozinho: esperam o clique do dono.
+7. Travas, por projeto: no máximo 10 tarefas postas sozinho por dia (passou, ele para e avisa); se a mesma tarefa falhar 2 vezes, ele para de insistir e pede ajuda; botão "Pausar gerente" no painel e na tela da fila; o painel mostra por dia quantas tarefas ele pôs, quantas perguntas respondeu, o custo e o que decidiu e por quê. Banco de dados, segurança, separação entre empresas, LGPD, backup, servidor, chaves, dinheiro e dado real de cliente nunca são decididos sozinho: esperam o clique do dono. **Feito.**
 8. Chat com o robô — etapa 1 (conversar e responder) **Feito.**; etapa 2 (agir: ordens, fila, pausar, cartões de confirmação, mensagens prontas) **Feito.**; etapa 3 (puxar conversa: avisos sozinho, bolinha de não lidos) **Feito.** Botão "Conversar com o robô" na barra de cima, em todas as páginas do painel; abre um painel lateral. O dono pergunta e o gerente responde lendo plano, CONTROLE.md, perguntas, fila e GitHub; ainda não age.
    - 18/12/2026: o botão e o painel do chat passaram a se chamar **Chat_IA**. Conserto: todos os formulários do painel (chat, cartões, "Já resolvi", gerente, ganchos) recebiam 403 porque a página mandava "no-referrer" e o navegador enviava "Origin: null"; agora a política é "same-origin" e há uma checagem única (painel/origem_post.mjs) que só aceita "Origin: null" com "Sec-Fetch-Site: same-origin". **Feito.**
    - 18/12/2026: no Chat_IA, Enter envia e Shift+Enter pula linha. Os avisos do robô saem numa mensagem só por vez, com a lista curta do que é (acabou o "e mais N coisas"); no máximo 10 mensagens por hora, o resto espera e sai junto. O gerente só põe tarefa que diga o que mudar, em quais arquivos e como testar. **Feito.**
@@ -207,7 +207,7 @@ Para que serve: o robô fica ligado 24 horas num servidor alugado (VPS), e o don
 2. Acesso fechado por VPN privada: só o computador e o celular do dono.
 3. Nenhum dado de cliente no servidor.
 4. Isolado dos outros sistemas que já rodam na VPS, num container separado.
-5. **Parada obrigatória antes de subir:** uma página só, em linguagem simples, com:
+5. **Parada obrigatória antes de subir:** uma página só, em linguagem simples (entregue ao dono em 18/12/2026; ele decidiu esperar). **Feito.** A página tem:
    - o que as regras da Anthropic dizem sobre usar a assinatura num servidor ligado 24 horas (com a fonte oficial);
    - VPS atual isolada ou VPS nova, com o custo de cada uma;
    - o passo a passo do que o dono precisa fazer.
