@@ -34,6 +34,7 @@ import { ligarGanchos, desligarGanchos, guardarMensagem } from './ganchos.mjs'
 import { gerarPainel, barraParaPortal, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { definirPausaGerente } from './gerente_auto.mjs'
+import { enviarDoDono, estadoDaConversa, conversaValida, MARCA_NONCE } from './chat.mjs'
 import { marcarResolvido, desfazerResolvido } from './avisos.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
 import { arquivoMarca } from './marca/tema.mjs'
@@ -49,7 +50,11 @@ const BASE = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
 const csp = (nonce, extra = '') => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'${extra}`
 
 function texto(res, codigo, t) { res.writeHead(codigo, { ...BASE, 'content-type': 'text/plain; charset=utf-8' }); res.end(t) }
-function pagina(res, html, cabecalho) { res.writeHead(200, { ...BASE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': cabecalho }); res.end(html) }
+// O painel do chat traz scripts com a marca MARCA_NONCE; aqui ela vira o nonce desta resposta (a CSP só deixa rodar script com ele).
+function pagina(res, html, cabecalho) {
+  const nonce = /script-src 'nonce-([^']+)'/.exec(cabecalho)?.[1]
+  res.writeHead(200, { ...BASE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': cabecalho }); res.end(nonce ? html.split(MARCA_NONCE).join(nonce) : html)
+}
 
 http.createServer(async (req, res) => {
   if (!hostOk(req.headers.host)) return texto(res, 403, 'host não permitido')
@@ -89,6 +94,24 @@ http.createServer(async (req, res) => {
     if (!r.ok) return texto(res, 400, r.texto)
     res.writeHead(303, { ...BASE, location: volta }); return res.end()
   }
+  // Quarta exceção, só em local/chat do PainelRobô: o dono manda uma mensagem ao robô (chat, etapa 1: só conversa).
+  // Mesma checagem de Origin; corpo de até 8 KB; a resposta é gerada em segundo plano e a página volta com o chat aberto.
+  if (req.method === 'POST' && rota === '/acao/chat') {
+    const origem = req.headers.origin
+    const site = req.headers['sec-fetch-site']
+    if (!(origem === ORIGEM || origem === `http://localhost:${PORTA}`) || (site && site !== 'same-origin')) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    let corpo = ''
+    for await (const c of req) { corpo += c; if (corpo.length > 8192) return texto(res, 413, 'pedido grande demais') }
+    const p = new URLSearchParams(corpo)
+    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const lista = lerProjetos().lista
+    const conversa = String(p.get('conversa') || '')
+    if (!conversaValida(conversa, lista)) return texto(res, 400, 'conversa desconhecida')
+    const r = enviarDoDono(conversa, String(p.get('texto') || ''), { lista })
+    if (!r.ok && r.motivo === 'mensagem vazia') return texto(res, 400, r.motivo)
+    // Ocupado (já está respondendo): não grava de novo; a página mostra "Pensando…".
+    res.writeHead(303, { ...BASE, location: volta + '#chat' }); return res.end()
+  }
   // Terceira exceção, também só em local/painel do PainelRobô: marcar um aviso como "já resolvi" (só esconde
   // na tela; nada muda nos arquivos dos projetos) e desfazer. Mesma checagem de Origin.
   if (req.method === 'POST' && rota === '/acao/resolvido') {
@@ -115,15 +138,23 @@ http.createServer(async (req, res) => {
   }
   if (req.method !== 'GET' || !rota) return texto(res, 404, 'não encontrado')
   const { lista } = lerProjetos()
+  // Só leitura da conversa (para a tela atualizar sem recarregar): mesma origem.
+  const mc = /^\/chat\/([a-z0-9-]{1,31})\.json$/.exec(rota)
+  if (mc) {
+    const site = req.headers['sec-fetch-site']
+    if (site && site !== 'same-origin') return texto(res, 403, 'pedido recusado')
+    if (!conversaValida(mc[1], lista)) return texto(res, 404, 'não encontrado')
+    res.writeHead(200, { ...BASE, 'content-type': 'application/json; charset=utf-8' }); return res.end(JSON.stringify(estadoDaConversa(mc[1])))
+  }
   try {
     if (rota === '/' || rota === '/painel') {
       const nonce = randomBytes(16).toString('base64')
-      return pagina(res, await paginaGeral({ nonce, arquivo: ARQ_PROJETOS }), csp(nonce, "; connect-src 'none'"))
+      return pagina(res, await paginaGeral({ nonce, arquivo: ARQ_PROJETOS }), csp(nonce, "; connect-src 'self'"))
     }
     if (rota === '/robo') {
       const nonce = randomBytes(16).toString('base64')
       const { html, porta } = await paginaRobo({ projetos: lista, origem: ORIGEM, nonce })
-      return pagina(res, html, `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src http://127.0.0.1:${porta}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`)
+      return pagina(res, html, `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src http://127.0.0.1:${porta}; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`)
     }
     if (rota.startsWith('/marca/')) {
       const a = arquivoMarca(rota.slice('/marca/'.length))
@@ -158,7 +189,7 @@ http.createServer(async (req, res) => {
     const nonce = randomBytes(16).toString('base64')
     const { html } = await gerarPainel(projeto, { nonce, servidor: true, projetos: lista })
     try { mkdirSync(join(aqui, 'saida'), { recursive: true }); writeFileSync(join(aqui, 'saida', `${projeto.apelido}.html`), html) } catch { /* cópia em disco é opcional */ }
-    return pagina(res, html, csp(nonce, "; connect-src 'none'"))
+    return pagina(res, html, csp(nonce, "; connect-src 'self'"))
   } catch (e) {
     return texto(res, 500, 'Não consegui montar a página: ' + e.message)
   }

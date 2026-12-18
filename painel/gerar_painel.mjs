@@ -1152,7 +1152,7 @@ function barraTopo(projetos = [], atual, aba, robo, direita = '', est = estadoRo
     : `<a class="btn${aba === 'geral' ? ' atual' : ''}" href="/">Todos os projetos</a>`
   const volta = aba === 'robo' ? '/robo' : aba === 'graficos' && atual ? `/p/${atual.apelido}/graficos` : atual ? `/p/${atual.apelido}` : '/'
   const formPausa = (apelido, acao, rotulo, cls) => `<form method="post" action="/acao/gerente"><input type="hidden" name="apelido" value="${esc(apelido)}"><input type="hidden" name="acao" value="${esc(acao)}"><input type="hidden" name="volta" value="${esc(volta)}"><button class="${esc(cls)}">${esc(rotulo)}</button></form>`
-  return `<nav class="topo">${barraEstadoHtml(est, { pills: `${abas}${botaoRobo(robo, aba === 'robo')}${BOTAO_TEMA}`, formPausa, hrefVer: '/#esperando' })}</nav>
+  return `<nav class="topo">${barraEstadoHtml(est, { pills: `${abas}${botaoRobo(robo, aba === 'robo')}${BOTAO_TEMA}`, formPausa, hrefVer: '/#esperando', chat: { conversa: atual ? atual.apelido : 'geral', nome: atual ? atual.nome : 'Visão geral', volta } })}</nav>
 <div class="linha-topo"><details class="seletor"><summary title="Trocar de projeto">${resumo}</summary><ul>${lista}</ul></details>${direita}</div>`
 }
 

@@ -25,6 +25,7 @@ import { lerProjetos, absolutoNoProjeto } from './projetos.mjs'
 import { lerControle } from './gerente.mjs'
 import { PASTA_GERENTE, lerTrabalhoDoDia, historicoCusto, deveRodarAgora, HORA_GERENTE } from './gerente_rodada.mjs'
 import { gerentePausado, resumoDoDia, lerDecisoes, MAX_POR_DIA } from './gerente_auto.mjs'
+import { CSS_CHAT, botaoChatHtml, painelChatHtml } from './chat.mjs'
 
 const hojeISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -203,7 +204,8 @@ export const CSS_ESTADO = `
 @media(prefers-color-scheme:dark){.estresumo .estpill{color:#97C459}}
 .estwrap form{display:inline;margin:0}
 @media (prefers-reduced-motion:reduce){.estblinkG,.estblinkA,.estring,.eststripe{animation:none}.estblinkG{background:#97C459}.estblinkA{background:#EF9F27}}
-@media(max-width:700px){.estbar{flex-wrap:wrap}.estpills{justify-content:flex-start;width:100%}}`
+@media(max-width:700px){.estbar{flex-wrap:wrap}.estpills{justify-content:flex-start;width:100%}}
+${CSS_CHAT}`
 
 const LOGO = {
   pausado: { w: 28, h: 24, olho: 6 }, ligado: { w: 40, h: 34, olho: 9 }, precisa: { w: 40, h: 34, olho: 9 }, trabalhando: { w: 56, h: 48, olho: 13 },
@@ -240,9 +242,10 @@ function resumoHtml(est, { formPausa }) {
  * HTML da barra de cima. opc:
  *   pills     HTML dos botões de navegação (links com class "btn") à direita;
  *   formPausa (apelido, acao, rotulo, classe) => HTML de um formulário que pausa/liga o gerente daquele projeto;
+ *   chat      { conversa, nome, volta }: põe o botão "Conversar com o robô" e o painel lateral (só o painel passa isto);
  *   hrefVer   para onde "Ver agora" leva; alvoVer: target do link (a tela da fila usa "_top").
  */
-export function barraEstadoHtml(est, { pills = '', formPausa = null, hrefVer = '/#esperando', alvoVer = '' } = {}) {
+export function barraEstadoHtml(est, { pills = '', formPausa = null, hrefVer = '/#esperando', alvoVer = '', chat = null } = {}) {
   const e = est.estado
   const rotulo = e === 'trabalhando' ? 'Robô trabalhando: ver o resumo do gerente' : 'Ver o resumo do gerente'
   const logo = logoHtml(e, rotulo)
@@ -259,8 +262,8 @@ export function barraEstadoHtml(est, { pills = '', formPausa = null, hrefVer = '
     if (formPausa && est.alvoPausa) extra = formPausa(est.alvoPausa.apelido, 'pausar', 'Pausar gerente', 'estpill verde')
   }
   return `<div class="estwrap"><input type="checkbox" id="est-tg" class="est-tg" aria-label="Abrir ou fechar o resumo do gerente">`
-    + `<div class="estbar est-${e}" data-estado="${e}">${e === 'trabalhando' ? '<div class="eststripe"></div>' : ''}${logo}${texto}<div class="estpills">${extra}${pills}</div></div>`
-    + `${resumoHtml(est, { formPausa })}</div>`
+    + `<div class="estbar est-${e}" data-estado="${e}">${e === 'trabalhando' ? '<div class="eststripe"></div>' : ''}${logo}${texto}<div class="estpills">${extra}${chat ? botaoChatHtml() : ''}${pills}</div></div>`
+    + `${resumoHtml(est, { formPausa })}${chat ? painelChatHtml(chat) : ''}</div>`
 }
 
 /** Barra simples (sem a pasta painel/): só o nome e o caminho de volta. Usada pela tela da fila sem o módulo. */
