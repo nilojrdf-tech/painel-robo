@@ -74,7 +74,7 @@ Já feito antes das fases (base): painel, fila de tarefas e ganchos num projeto 
 
 **Ordem de agora (pedido do dono, 18/12/2026):**
 1. Percentual nas fases do plano. **Feito.**
-2. Chat com o robô, em 3 etapas: conversar e responder; agir; puxar conversa (Fase 3).
+2. Chat com o robô, em 3 etapas: conversar e responder; agir; puxar conversa (Fase 3). **Feito.**
 3. Tela nova (Fase 6), já com o logo dos 4 estados e o chat. **Montada em /novo, em teste; a troca espera o OK do dono.**
 4. Robô na VPS (Fase 7): decidido esperar (18/12/2026). O robô continua no computador do dono.
 5. App instalável (Fase 8): feito no computador; no celular, espera a VPS.
