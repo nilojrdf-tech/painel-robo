@@ -28,6 +28,9 @@ import {
   pastasDoProjeto, nomesDoProjeto, caminhoDaPasta, dadosRevisao, devolverTarefa, enviarTarefa, prontidao, toleranciaDe, impedeLiberar, detectarMerges,
 } from "./escalonador.mjs";
 import * as memoria from "./memoria.mjs";
+// Atualização sem recarregar vem do painel/ (mesmo repositório); numa cópia só da pasta robo/ a tela fica sem atualização automática, nunca com reload.
+let scriptParcial = () => "";
+try { ({ scriptParcial } = await import("../painel/atualizar_parcial.mjs")); } catch { /* sem a pasta painel/ */ }
 
 const ROBO = path.join(path.dirname(fileURLToPath(import.meta.url)), "empurrar_claude.mjs");
 const PORTA = Number(process.env.ROBO_PORTA) || CONFIG.porta;
@@ -443,10 +446,9 @@ ${secaoMemoria(fila)}
 <section><h2>Atividade <span class="n">(tarefas executadas e atuações do vigia)</span></h2><ul>${atividade || '<li class="mut">Nada ainda.</li>'}</ul></section>
 <section><h2>Saída das execuções automáticas</h2>${log ? `<details><summary>últimas linhas de ${esc(ARQ_LOG)}</summary><pre>${esc(log)}</pre></details>` : '<p class="mut">Nenhuma execução automática ainda.</p>'}</section>
 <p class="nota" style="text-align:center">Tela da fila de tarefas (PID ${a.pid}) ligada ${desde(a.desde)} · ${a.disparos} disparo(s) desde então. Esta tela só muda uma coisa: ativa ou pausada.</p>
-<script nonce="${nonce}">(function(){if(self!==top){var v=document.getElementById('voltar');if(v)v.style.display='none';var b=document.querySelector('.estwrap');if(b)b.style.display='none'}var t0=Date.now();function f(ms){var s=Math.max(0,Math.round(ms/1000));if(s<60)return s+' s';var m=Math.floor(s/60);if(m<60)return m+' min';var h=Math.floor(m/60);if(h<48)return h+' h '+(m%60)+' min';return Math.floor(h/24)+' dias'}
+<script nonce="${nonce}">(function(){if(self!==top){var v=document.getElementById('voltar');if(v)v.style.display='none';var b=document.querySelector('.estwrap');if(b)b.style.display='none'}function f(ms){var s=Math.max(0,Math.round(ms/1000));if(s<60)return s+' s';var m=Math.floor(s/60);if(m<60)return m+' min';var h=Math.floor(m/60);if(h<48)return h+' h '+(m%60)+' min';return Math.floor(h/24)+' dias'}
 function t(){var n=Date.now();document.querySelectorAll('[data-desde]').forEach(function(e){e.textContent='há '+f(n-Number(e.getAttribute('data-desde')))});
-var r=Math.max(0,10-Math.floor((n-t0)/1000)),el=document.activeElement,d=document.getElementById('desc'),aberto=document.querySelector('details[open]')||(el&&/INPUT|TEXTAREA|SELECT/.test(el.tagName))||(d&&d.value),c=document.getElementById('recarga');
-if(c)c.textContent=aberto?'atualização pausada (você está usando a tela)':'atualiza em '+r+' s';if(r===0&&!aberto)location.reload()}t();setInterval(t,1000)})()</script>
+}t();setInterval(t,1000);window.addEventListener('painel-atualizado',t)})();${scriptParcial(10)}</script>
 </body></html>`;
 }
 
@@ -535,7 +537,7 @@ const servidor = http.createServer((req, res) => {
     try {
       const html = pagina(nonce);
       res.writeHead(200, { ...base, "content-type": "text/html; charset=utf-8",
-        "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors ${MOLDURAS || "'none'"}` });
+        "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors ${MOLDURAS || "'none'"}` });
       return res.end(html);
     } catch (e) { res.writeHead(500, { "content-type": "text/plain; charset=utf-8" }); return res.end("Erro ao montar a tela: " + e.message); }
   }

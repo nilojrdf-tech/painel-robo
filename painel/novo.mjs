@@ -14,6 +14,7 @@ import { classePct, textoPct, detalhePct, NOTA_REGRA } from './fases_percentual.
 import { ICONE_ABA, SCRIPT_TEMA, BOTAO_TEMA, ehOKit } from './marca/tema.mjs'
 import { simplificar } from './simples.mjs'
 import { VERSAO } from './versao.mjs'
+import { scriptParcial } from './atualizar_parcial.mjs'
 import { PWA_HEAD, BOTAO_AVISOS, SCRIPT_APP } from './app.mjs'
 
 export const CSS_NOVO = `/novo.css?v=${VERSAO.id}`
@@ -34,7 +35,7 @@ if(location.hash==='#chat'){location.hash='';var bc=document.querySelector('a.bt
 document.addEventListener('click',function(e){if(sel&&sel.open&&!sel.contains(e.target))sel.open=false});
 window.addEventListener('hashchange',function(){if(location.hash==='#chat'){var t=document.querySelector('#chat textarea');if(t)t.focus()}});
 document.querySelectorAll('iframe.graf-frame').forEach(function(f){function aj(){try{var d=f.contentDocument,h=Math.max(480,d.documentElement.scrollHeight);if(Math.abs(h-f.offsetHeight)>2)f.style.height=h+'px'}catch(e){}}f.addEventListener('load',function(){aj();try{new ResizeObserver(aj).observe(f.contentDocument.documentElement)}catch(e){}})});
-setTimeout(function(){var mt=document.getElementById('nv-mt');if(location.hash!=='#chat'&&!document.querySelector('.nv-sel[open]')&&!(mt&&mt.checked)&&!(document.activeElement&&document.activeElement.tagName==='TEXTAREA'))location.reload()},60000)})()`
+})();${scriptParcial(60)}`
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const plural = (n, a, b) => (n === 1 ? a : b)
@@ -192,7 +193,7 @@ ${resumoPlanosHtml(lista)}
 <section class="card sessoes" id="sessoes">${blocoSessoes(atividade, { titulo: 'h2', volta: '/novo' })}</section>
 <p class="rodape tec">Os mesmos dados da tela atual (dadosGeral): git, GitHub, plano, CONTROLE.md, fila e ganchos. Só leitura.</p>`
   return moldura({ titulo: tituloAba(est), nonce, barra: cabecalho({ lista, atual: null, aba: 'geral', est, volta: '/novo',
-    direita: `<span>atualizado às ${horaMin(g.t0)}</span><a class="btn" href="">Atualizar</a>` }), corpo })
+    direita: `<span>atualizado às ${horaMin(g.t0)} · <span id="recarga">atualiza a cada 60 s</span></span><a class="btn" href="">Atualizar</a>` }), corpo })
 }
 
 /* ================= projeto ================= */
@@ -299,7 +300,7 @@ ${trab}${gerente}${emAnd}${sess}${pronto}
 </div><aside class="nv-lado">${fasesHtml}${ro}${decidido}</aside></div>
 <p class="rodape tec">Os mesmos dados da tela atual (dadosProjeto) em ${((Date.now() - t0) / 1000).toFixed(1)} s. ${f.ultimoFim ? `Último git fetch ${ha(f.ultimoFim)}.` : ''}</p>`
   return moldura({ titulo: `${projeto.nome} — ${tituloAba(est)}`, nonce, corpo, barra: cabecalho({ lista, atual: projeto, aba: 'agora', est, volta: `/novo/p/${projeto.apelido}`,
-    direita: `<span>${d.main.atualizadaEm ? `GitHub lido ${ha(d.main.atualizadaEm)}` : `atualizado às ${horaMin(geradoEm)}`}</span><a class="btn" href="${esc(atualizarHref || `/novo/p/${projeto.apelido}?atualizar=1`)}">Atualizar</a>` }) })
+    direita: `<span>${d.main.atualizadaEm ? `GitHub lido ${ha(d.main.atualizadaEm)}` : `atualizado às ${horaMin(geradoEm)}`} · <span id="recarga">atualiza a cada 60 s</span></span><a class="btn" href="${esc(atualizarHref || `/novo/p/${projeto.apelido}?atualizar=1`)}">Atualizar</a>` }) })
 }
 
 /* ================= gráficos e fases ================= */
@@ -315,7 +316,7 @@ export async function paginaNovoGraficos(projeto, { lista = [], nonce = '' } = {
 <div class="nv-duas">${moldeGraf}<aside class="nv-lado">${fasesCard(d, projeto, { comLink: false })}</aside></div>
 <p class="rodape tec">A página de gráficos é a mesma da tela atual (/p/${esc(projeto.apelido)}/graficos), mostrada aqui dentro. Só leitura.</p>`
   return moldura({ titulo: `Gráficos e fases — ${projeto.nome} — ${tituloAba(est)}`, nonce, corpo, barra: cabecalho({ lista, atual: projeto, aba: 'graficos', est, volta: `/novo/p/${projeto.apelido}/graficos`,
-    direita: `<span>atualizado às ${horaMin(geradoEm)}</span><a class="btn" href="${esc(`/novo/p/${projeto.apelido}/graficos`)}">Atualizar</a>` }) })
+    direita: `<span>atualizado às ${horaMin(geradoEm)} · <span id="recarga">atualiza a cada 60 s</span></span><a class="btn" href="${esc(`/novo/p/${projeto.apelido}/graficos`)}">Atualizar</a>` }) })
 }
 
 /* ================= fila do robô ================= */

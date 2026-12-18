@@ -216,6 +216,8 @@ O PainelRobô pode virar um aplicativo, com ícone próprio e janela sem a barra
 
 **Sem internet ou com o painel desligado:** o app não guarda cópia de nada: com o painel desligado ele só mostra que não conseguiu abrir. Isso é de propósito, para o ícone **nunca** abrir uma versão antiga.
 
+**Atualização sem recarregar (`painel/atualizar_parcial.mjs`):** a cada 30 s (60 s na tela nova, 10 s na fila do robô) a tela busca a mesma página e troca só o que mudou. O que está aberto ou fechado, a rolagem, o foco e o Chat_IA não mudam. Com o chat aberto, texto digitado, caixa ou menu abertos, a atualização pausa e o contador diz "atualização pausada (você está usando a tela)". Se algo der errado, recarrega só quando é seguro e volta com os mesmos itens abertos e a mesma posição. Sem JavaScript, o `<noscript>` ainda recarrega.
+
 **Como conferir a versão:** no pé de qualquer página da tela nova aparece, discreto, "versão DD/MM HH:MM" (data e hora da última entrega juntada). Quando o painel é reiniciado com uma versão mais nova do que a da janela aberta, aparece no topo a faixa "Versão nova disponível" com o botão "Atualizar" (recarrega com um clique). O número da versão também vai no endereço dos arquivos de visual (`/novo.css?v=...`), por isso o navegador nunca usa um arquivo antigo.
 
 **Como reinstalar o app (se um dia precisar):** no Edge, abra `edge://apps` (no Chrome, `chrome://apps`), clique com o botão direito em "PainelRobô" e escolha "Desinstalar". Depois abra `http://127.0.0.1:8766/novo` e instale de novo (passo 2 acima). Não precisa limpar nada do navegador.

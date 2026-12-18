@@ -28,6 +28,7 @@
  * "git fetch origin --quiet", que o servidor roda a cada 5 min). Nada que vem do navegador vira
  * parâmetro de comando.
  */
+import { scriptParcial } from './atualizar_parcial.mjs'
 import { readFileSync, existsSync, statSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs'
 import { join, dirname, basename } from 'node:path'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -826,11 +827,11 @@ function secaoFilaRobo(r, titulo = 'Fila de tarefas', extra = '') {
 <p class="nota">Lida de ${esc(r.fila)} com as mesmas regras do escalonador do PainelRobô (sem rodar nada): só roda tarefa cujas dependências estão [x] e cuja área não está presa por [~] ou [!]; entre as liberadas, a de maior prioridade. Para pausar o robô entre um ciclo e outro, crie o arquivo ${esc(r.pausar)}.</p></section>`
 }
 
-const SCRIPT = `(function(){var t0=Date.now(),foi=false;function f(ms){var s=Math.max(0,Math.round(ms/1000));if(s<60)return s+' s';var m=Math.floor(s/60);if(m<60)return m+' min';var h=Math.floor(m/60);if(h<48)return h+' h '+(m%60)+' min';return Math.floor(h/24)+' dias'}
+const SCRIPT = `(function(){function f(ms){var s=Math.max(0,Math.round(ms/1000));if(s<60)return s+' s';var m=Math.floor(s/60);if(m<60)return m+' min';var h=Math.floor(m/60);if(h<48)return h+' h '+(m%60)+' min';return Math.floor(h/24)+' dias'}
 function tique(){var n=Date.now();document.querySelectorAll('[data-desde]').forEach(function(e){var d=n-Number(e.getAttribute('data-desde'));e.textContent='há '+f(d);var p=e.closest('[data-pulso]');if(p&&d>120000)p.classList.remove('vivo')});
-var r=Math.max(0,30-Math.floor((n-t0)/1000)),c=document.getElementById('recarga');if(c)c.textContent='atualiza em '+r+' s';if(r===0&&!foi){foi=true;location.reload()}}
-tique();setInterval(tique,1000);
-var b=document.getElementById('modo');if(b){var marca=function(){b.setAttribute('aria-pressed',document.documentElement.classList.contains('tecnico')?'true':'false')};marca();b.addEventListener('click',function(){var h=document.documentElement,tec=!h.classList.contains('tecnico');h.classList.toggle('tecnico',tec);try{localStorage.setItem('painel-modo',tec?'tecnico':'simples')}catch(e){}marca()})}})()`
+}
+tique();setInterval(tique,1000);window.addEventListener('painel-atualizado',tique);
+var b=document.getElementById('modo');if(b){var marca=function(){b.setAttribute('aria-pressed',document.documentElement.classList.contains('tecnico')?'true':'false')};marca();b.addEventListener('click',function(){var h=document.documentElement,tec=!h.classList.contains('tecnico');h.classList.toggle('tecnico',tec);try{localStorage.setItem('painel-modo',tec?'tecnico':'simples')}catch(e){}marca()})}})();${scriptParcial(30)}`
 /* Roda no <head>, antes de desenhar: quem escolheu o modo técnico não vê o simples piscar. */
 const SCRIPT_MODO_CEDO = `try{if(localStorage.getItem('painel-modo')==='tecnico')document.documentElement.classList.add('tecnico')}catch(e){}`
 

@@ -178,6 +178,7 @@ Para que serve: deixar o painel mais bonito e rápido, no mesmo padrão visual d
 
 1. Primeiro, uma parte que só lê os dados e entrega para a tela. **Feito.**
 2. Depois, a tela nova, no desenho já aprovado. Montada em `/novo`, ao lado da atual. **Feito.**
+   - Atualização sem recarregar a página (18/12/2026): só números e listas são trocados; seções abertas, rolagem e Chat_IA ficam; pausa quando você está usando a tela. **Feito.**
 3. Abre em menos de 2 segundos. **Feito.**
 4. Já vem com o logo dos 4 estados e o chat com o robô. **Feito.**
 5. Telas que faltavam do desenho: Atividade, Plano do dia e a fila completa (com lições), também no celular de 390 px. **Feito.**
