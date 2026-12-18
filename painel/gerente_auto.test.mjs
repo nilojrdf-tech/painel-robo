@@ -75,11 +75,11 @@ test('respostaPodeSozinha rebaixa assunto sensível e pessoa', () => {
 
 test('escolherPastaLivre: pula pasta em uso e nunca devolve a pasta principal', () => {
   const projeto = { pasta: 'D:/proj/Meu' }
-  const caminhoDe = (p) => ({ 'Meu/a': 'D:/proj/Meu/.trabalho/a', 'Meu/b': 'D:/proj/Meu/.trabalho/b', 'Meu/raiz': 'D:/proj/Meu', 'Meu/fora': 'D:/outro/x', 'Meu/solta': 'D:/proj/Meu/solta' })[p] || null
-  const fila = [{ status: ' ', projeto: 'Meu', pasta: 'a' }, { status: 'x', projeto: 'Meu', pasta: 'b' }]
-  assert.equal(escolherPastaLivre(['Meu/a', 'Meu/b'], fila, { projeto, caminhoDe }), 'Meu/b')
-  for (const st of ['~', '!']) assert.equal(escolherPastaLivre(['Meu/a'], [{ status: st, projeto: 'Meu', pasta: 'a' }], { projeto, caminhoDe }), null)
-  assert.equal(escolherPastaLivre(['Meu/raiz', 'Meu/fora', 'Meu/solta'], [], { projeto, caminhoDe }), null)
+  const caminhoDe = (p) => ({ 'Meu/gerente-a': 'D:/proj/Meu/.trabalho/a', 'Meu/gerente-b': 'D:/proj/Meu/.trabalho/b', 'Meu/raiz': 'D:/proj/Meu', 'Meu/fora': 'D:/outro/x', 'Meu/solta': 'D:/proj/Meu/solta' })[p] || null
+  const fila = [{ status: ' ', projeto: 'Meu', pasta: 'gerente-a' }, { status: 'x', projeto: 'Meu', pasta: 'b' }]
+  assert.equal(escolherPastaLivre(['Meu/gerente-a', 'Meu/gerente-b'], fila, { projeto, caminhoDe }), 'Meu/gerente-b')
+  for (const st of ['~', '!']) assert.equal(escolherPastaLivre(['Meu/gerente-a'], [{ status: st, projeto: 'Meu', pasta: 'gerente-a' }], { projeto, caminhoDe }), null)
+  assert.equal(escolherPastaLivre(['Meu/gerente-raiz', 'Meu/gerente-fora', 'Meu/gerente-solta'], [], { projeto, caminhoDe }), null)
   assert.equal(escolherPastaLivre([], [], { projeto, caminhoDe }), null)
 })
 
@@ -133,7 +133,7 @@ function ambiente({ pessoas = [], extra = {}, controle = '# C\n\n## Esperando\n-
   const pj = { nome: 'Falso', apelido: 'falso', pasta: raiz, plano: 'PLANO.md', controle: 'CONTROLE.md', gerente: true, gerenteAuto: true, gerenteBloqueia: [], ...extra }
   const fila = []
   const deps = {
-    filaAtiva: true, pastas: ['Falso/a', 'Falso/b'], caminhoDe: (p) => join(raiz, '.trabalho', p.split('/')[1]),
+    filaAtiva: true, pastas: ['Falso/gerente-a', 'Falso/gerente-b'], caminhoDe: (p) => join(raiz, '.trabalho', p.split('/')[1]),
     tarefasFila: () => fila,
     adicionar: (d) => { const id = `T${fila.length + 1}`; fila.push({ id, status: ' ', projeto: 'Falso', pasta: d.pasta.split('/')[1], descricao: d.descricao }); return id },
   }
@@ -207,9 +207,9 @@ test('aplicarAuto: a mesma tarefa que travou 2 vezes não é posta de novo e vir
 test('aplicarAuto: travou 1 vez ainda pode ser tentada em outra pasta (a ocupada fica de fora)', async () => {
   const amb = ambiente()
   await gravarDia(amb, { tarefas: [tarefaJson(1)], respostas: [], perguntas: [], riscos: [] })
-  amb.fila.push({ id: 'T1', status: '!', projeto: 'Falso', pasta: 'a', descricao: 'Tarefa 1. Motivo (plano): item um. p' })
+  amb.fila.push({ id: 'T1', status: '!', projeto: 'Falso', pasta: 'gerente-a', descricao: 'Tarefa 1. Motivo (plano): item um. p' })
   assert.equal(aplicarAuto(amb.pj, amb.deps, amb.opc).postas, 1)
-  assert.equal(amb.fila[1].pasta, 'b')
+  assert.equal(amb.fila[1].pasta, 'gerente-b')
 })
 
 test('aplicarAuto: gerente pausado não põe nada; pausar um projeto não pausa o outro', async () => {
@@ -332,4 +332,9 @@ test('resumoDoPiloto e blocoPiloto: um dia por coluna, custo, propostas e result
   assert.match(html, /Nenhuma tarefa proposta/)
   assert.doesNotMatch(html, /Muito antiga|50\.00/)
   assert.equal(readFileSync(join(amb.pasta, '2026-12-16', 'falso.json'), 'utf8'), antes)
+})
+
+test('escolherPastaLivre: nunca usa mesa de sessão ou ajudante (só pastas "gerente…")', () => {
+  assert.equal(escolherPastaLivre(['Meu/avisos', 'Meu/logo-estados'], []), null)
+  assert.equal(escolherPastaLivre(['Meu/avisos', 'Meu/gerente-1'], []), 'Meu/gerente-1')
 })

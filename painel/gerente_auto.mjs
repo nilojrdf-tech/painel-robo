@@ -139,11 +139,16 @@ export const respondidasHoje = (apelido, opc) => doDia(apelido, 'respondeu', opc
 const pastaDaTarefa = (t) => (t.projeto ? `${t.projeto}/${t.pasta}` : t.pasta)
 
 /** Pasta de trabalho do projeto que nenhuma tarefa "[ ]", "[~]" ou "[!]" usa. Nunca devolve a pasta principal do projeto:
-    só vale pasta dentro de <projeto>/.trabalho. caminhoDe(pasta) dá o caminho completo. */
+    só vale pasta dentro de <projeto>/.trabalho. caminhoDe(pasta) dá o caminho completo.
+    Só pastas reservadas ao gerente (nome começando com "gerente", ex.: .trabalho/gerente-1): as outras mesas
+    de .trabalho/ são das sessões e dos ajudantes, e o gerente nunca trabalha nelas. */
+export const PREFIXO_PASTA_GERENTE = 'gerente'
+export const ehPastaDoGerente = (p) => String(p).split('/').pop().toLowerCase().startsWith(PREFIXO_PASTA_GERENTE)
 export function escolherPastaLivre(pastas, tarefasFila, { projeto, caminhoDe } = {}) {
   const emUso = new Set(tarefasFila.filter((t) => [' ', '~', '!'].includes(t.status)).map(pastaDaTarefa))
   for (const p of pastas || []) {
     if (emUso.has(p)) continue
+    if (!ehPastaDoGerente(p)) continue
     if (projeto && caminhoDe) {
       const c = caminhoDe(p)
       if (!c) continue
@@ -275,7 +280,7 @@ export function aplicarAuto(pj, deps, { pasta = PASTA_GERENTE, agora = new Date(
     const livre = escolherPastaLivre(deps.pastas, fila, { projeto: pj, caminhoDe: deps.caminhoDe })
     if (!livre) {
       reg('não pôs', 'sem pasta de trabalho livre', t.titulo)
-      anotarPergunta(pj.apelido, { texto: 'Prepare uma pasta de trabalho para o gerente', mensagem: `Preciso de uma pasta de trabalho livre em .trabalho/ do projeto ${pj.nome} para o gerente pôr tarefas na fila.`, sugestao: 'Pedir à sessão do projeto para criar uma pasta de trabalho nova.' }, opc)
+      anotarPergunta(pj.apelido, { texto: 'Prepare uma pasta de trabalho para o gerente', mensagem: `Sessão do projeto ${pj.nome}: crie uma mesa de trabalho só para o gerente, em .trabalho/gerente-1 (git worktree a partir da main). O gerente só usa pastas com nome começando em "gerente".`, sugestao: 'Pedir à sessão do projeto para criar .trabalho/gerente-1.' }, opc)
       continue
     }
     const id = deps.adicionar({ prioridade: t.prioridade, area: areaDoEscopo(t.escopo), pasta: livre, descricao: descricaoParaFila(t), escopo: t.escopo.join(', '), maxArquivos: String(t.maxArquivos || '') })
