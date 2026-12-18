@@ -129,6 +129,18 @@ Quando uma sessão do Claude Code tenta parar, o empurrador olha a fila do proje
 
 **Como desligar:** troque para `"empurrador": false` (ou tire a linha) no projeto, ou use "Desligar" no botão dos ganchos. Se der qualquer erro, o empurrador deixa a sessão parar normalmente.
 
+## Chat com o robô
+
+Na barra de cima de todas as páginas do painel há o botão **Conversar com o robô**. Ele abre um painel à direita (sem sair da página). Na visão geral a conversa é sobre todos os projetos; na página de um projeto, sobre aquele projeto.
+
+**O que faz nesta etapa:** só conversa e responde. Ele lê o plano, o `CONTROLE.md`, as perguntas, a fila, o trabalho do dia do gerente e (se der) os PRs de hoje, e responde em português simples. Se você der uma ordem, ele diz o que faria; agir ainda não está ligado (vem nas próximas etapas).
+
+**Onde guarda:** a conversa inteira em `local/chat/<projeto>.jsonl` (visão geral: `geral.jsonl`), mais o resumo do que foi combinado (`.resumo.md`) e um registro de cada pergunta e resposta (`registro.jsonl`). Fica fora do git. Para o Claude vão só as 12 mensagens mais recentes e o resumo.
+
+**Custo:** usa a sua assinatura do Claude (como o gerente), modelo `sonnet` (troque com a variável `CHAT_MODELO`). O painel mostra o custo estimado do dia no topo da conversa. Uma pergunta por vez.
+
+**Só no seu computador:** o painel só escuta em 127.0.0.1; o envio da mensagem só vale vindo da própria página.
+
 ## Usar
 
 ### O painel
