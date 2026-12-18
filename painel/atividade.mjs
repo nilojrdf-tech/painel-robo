@@ -25,6 +25,7 @@ import { readFileSync } from 'node:fs'
 import { join, dirname, resolve, isAbsolute, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ARQ_PROJETOS, PASTA_PAINEL } from './projetos.mjs'
+import { htmlGanchos } from './ganchos.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 const ESPERA = new Set(['permission_prompt', 'elicitation_dialog', 'agent_needs_input'])
@@ -284,9 +285,9 @@ export function itensAlerta(r, { comProjeto = true } = {}) {
 }
 
 /* (d), (e) e (f): o bloco "Sessões do Claude". */
-export function blocoSessoes(r, { comProjeto = true, titulo = 'h3' } = {}) {
+export function blocoSessoes(r, { comProjeto = true, titulo = 'h3', volta = '/' } = {}) {
   const T = (t, n = '') => `<${titulo}>${t}${n ? ` <span class="n">${n}</span>` : ''}</${titulo}>`
-  if (!r || r.ausente || r.erro) return `${T('Sessões do Claude')}<p class="vazio">${semDados(r || {})}</p>`
+  if (!r || r.ausente || r.erro) return `${T('Sessões do Claude')}<p class="vazio">${semDados(r || {})}</p>${htmlGanchos(volta)}`
   const proj = (x) => (comProjeto && x.projeto ? `<b>${esc(x.projeto)}</b> · ` : '')
   const ESTADO = { 'trabalhando': 'ok', 'esperando você': 'blq', 'sem resposta / interrompido': 'pen', 'parada': 'pen', 'encerrada': 'pen' }
   const arvore = r.trabalhando.length ? `<ul class="arvore">${r.trabalhando.map((s) => `<li><div class="lin">${proj(s)}sessão <code>${curto(s.id)}</code> <span class="chip ${ESTADO[s.estado] || 'pen'}">${esc(s.estado)}</span>${s.controle ? ' <span class="chip ac">controle</span>' : ''} <span class="mut">· começou há ${duracao(s.decorridoMs)} · <code>${esc(s.pasta)}</code></span></div>
@@ -298,7 +299,7 @@ export function blocoSessoes(r, { comProjeto = true, titulo = 'h3' } = {}) {
   const term = `<details class="terminados"><summary>Terminados hoje: ${t.quantidade} subagente${t.quantidade === 1 ? '' : 's'} · ${duracao(t.totalMs)} no total · ${t.sessoesEncerradas} sess${t.sessoesEncerradas === 1 ? 'ão encerrada' : 'ões encerradas'}</summary>
     ${t.itens.length ? `<ul>${t.itens.map((x) => `<li>${proj(x)}${esc(x.desc)} <span class="mut">· ${esc(x.tipo || '?')} · ${duracao(x.duracaoMs)} · terminou às ${hora(x.fim)}</span></li>`).join('')}</ul>` : '<p class="vazio">Nenhum subagente terminou hoje.</p>'}</details>`
   const sobre = r.sobreposicoesHoje.length ? `<details><summary>Hoje houve ${r.sobreposicoesHoje.length} sobreposição(ões) de sessões na mesma pasta</summary><ul>${r.sobreposicoesHoje.map((o) => `<li>${proj(o)}${curto(o.quem[0])} e ${curto(o.quem[1])} das ${hora(o.de)} às ${hora(o.ate)} · <code>${esc(o.pasta)}</code></li>`).join('')}</ul></details>` : ''
-  return `${T('Sessões do Claude', `(${r.trabalhando.length} ativa${r.trabalhando.length === 1 ? '' : 's'}, lidas dos ganchos)`)}${arvore}${fant}${term}${sobre}`
+  return `${T('Sessões do Claude', `(${r.trabalhando.length} ativa${r.trabalhando.length === 1 ? '' : 's'}, lidas dos ganchos)`)}${arvore}${fant}${term}${sobre}${htmlGanchos(volta)}`
 }
 
 export const CSS_ATIVIDADE = `
