@@ -20,7 +20,7 @@ import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   CONFIG, RAIZ_ROBO, FILA_PADRAO, PASTA_ESTADO, PASTA_DIARIO, ARQ_AUTOMATICO, ARQ_LOG, ARQ_PAUSAR,
   lerFila, avaliar, lerStatusRobo, processoVivo, roboAtivo, definirAtivo, lerVigia, lerLog, lerJSON,
@@ -118,6 +118,31 @@ try {
   });
 } catch {}
 setInterval(() => checar("intervalo"), CONFIG.intervaloSegundos * 1000);
+
+/* Gerente de projeto (painel/gerente_rodada.mjs): rodada automática uma vez por dia útil, a partir das 8h
+   (GERENTE_HORA), nos projetos com "gerente": true. Um projeto por vez, num processo à parte; respeita a
+   pausa (PAUSAR) e o modo somente tela. Sem a pasta painel/ ao lado (ex.: testes), fica desligado. */
+let gerenteRodando = false;
+const ARQ_GERENTE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "painel", "gerente_rodada.mjs");
+async function agendaGerente() {
+  if (gerenteRodando || CONFIG.somenteTela || CONFIG.gerente === false || !roboAtivo() || !fs.existsSync(ARQ_GERENTE)) return;
+  try {
+    const g = await import(pathToFileURL(ARQ_GERENTE).href);
+    const { lerProjetos } = await import(pathToFileURL(path.join(path.dirname(ARQ_GERENTE), "projetos.mjs")).href);
+    const agora = new Date();
+    const p = lerProjetos().lista.find((x) => x.gerente && g.deveRodarAgora(agora, g.jaRodouAutomaticaHoje(x.apelido, { agora })));
+    if (!p) return;
+    gerenteRodando = true;
+    fs.mkdirSync(g.PASTA_GERENTE, { recursive: true });
+    const log = fs.openSync(path.join(g.PASTA_GERENTE, "rodadas.log"), "a");
+    fs.writeSync(log, `\n== ${agora.toLocaleString("pt-BR")} rodada automática: ${p.apelido}\n`);
+    const filho = spawn(process.execPath, [ARQ_GERENTE, p.apelido, "--automatica"], { cwd: path.dirname(path.dirname(ARQ_GERENTE)), windowsHide: true, stdio: ["ignore", log, log] });
+    const fim = () => { gerenteRodando = false; try { fs.closeSync(log); } catch {} };
+    filho.on("close", fim); filho.on("error", fim);
+  } catch (e) { gerenteRodando = false; console.error("gerente:", e.message); }
+}
+setInterval(agendaGerente, 60 * 1000);
+setTimeout(agendaGerente, 20 * 1000);
 
 /* ======================= tela ======================= */
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

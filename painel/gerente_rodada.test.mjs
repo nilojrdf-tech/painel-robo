@@ -84,3 +84,30 @@ test('projeto sem fases no plano não chama o Claude', async () => {
   assert.equal(chamou, false)
   assert.match(r.aviso, /plano sem fases/)
 })
+
+import { deveRodarAgora, historicoCusto, jaRodouAutomaticaHoje } from './gerente_rodada.mjs'
+
+test('agenda: só em dia útil, a partir das 8h e até 4 horas depois, uma vez', () => {
+  const d = (s) => new Date(s)
+  assert.equal(deveRodarAgora(d('2026-12-18T08:00:00'), false, 8), true)   // sexta
+  assert.equal(deveRodarAgora(d('2026-12-18T07:59:00'), false, 8), false)
+  assert.equal(deveRodarAgora(d('2026-12-18T11:59:00'), false, 8), true)
+  assert.equal(deveRodarAgora(d('2026-12-18T12:00:00'), false, 8), false)
+  assert.equal(deveRodarAgora(d('2026-12-18T09:00:00'), true, 8), false)   // já rodou
+  assert.equal(deveRodarAgora(d('2026-12-19T09:00:00'), false, 8), false)  // sábado
+  assert.equal(deveRodarAgora(d('2026-12-20T09:00:00'), false, 8), false)  // domingo
+})
+
+test('custo do dia soma as rodadas e o histórico mostra cada dia', async () => {
+  const { raiz, projeto } = projetoFalso()
+  const pasta = join(raiz, 'saida')
+  const ok = (c) => async () => ({ ok: true, custoUSD: c, texto: '{"tarefas":[],"respostas":[],"perguntas":[],"riscos":[]}' })
+  await rodadaProjeto(projeto, { pasta, executar: ok(0.3), agora: new Date('2026-12-17T08:00:00') })
+  await rodadaProjeto(projeto, { pasta, executar: ok(0.25), agora: new Date('2026-12-18T08:00:00'), origem: 'automatica' })
+  const r = await rodadaProjeto(projeto, { pasta, executar: ok(0.5), agora: new Date('2026-12-18T10:00:00') })
+  assert.equal(r.custoDiaUSD, 0.75)
+  assert.equal(r.rodadas, 2)
+  assert.equal(jaRodouAutomaticaHoje('teste', { pasta, agora: new Date('2026-12-18T11:00:00') }), true)
+  assert.equal(jaRodouAutomaticaHoje('teste', { pasta, agora: new Date('2026-12-17T11:00:00') }), false)
+  assert.deepEqual(historicoCusto('teste', { pasta }), [{ dia: '2026-12-18', custoUSD: 0.75, rodadas: 2 }, { dia: '2026-12-17', custoUSD: 0.3, rodadas: 1 }])
+})
