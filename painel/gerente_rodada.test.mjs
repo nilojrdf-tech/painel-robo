@@ -229,3 +229,45 @@ test('pedido leva a lista de arquivos e o limite de leituras', () => {
   assert.match(p, /ARQUIVOS DO PROJETO:\nsrc\/login\.mjs\nREADME\.md/)
   assert.match(p, /NO MÁXIMO 4 arquivos/)
 })
+
+import { deveRodarDeNovo } from './gerente_rodada.mjs'
+import { trabalhoPendente } from './pergunta_feita.mjs'
+
+test('agenda de 2 h: dia útil sim; fim de semana, antes de 2 h, fora do horário e sem rodada anterior não', () => {
+  const seg = (h, m = 0) => new Date(2026, 11, 14, h, m) // segunda
+  const ult = seg(10).toISOString()
+  assert.equal(deveRodarDeNovo(seg(12), ult, { horas: 2, de: 8, ate: 19 }), true)
+  assert.equal(deveRodarDeNovo(seg(11, 59), ult, { horas: 2, de: 8, ate: 19 }), false)
+  assert.equal(deveRodarDeNovo(new Date(2026, 11, 19, 14), new Date(2026, 11, 19, 8).toISOString(), { de: 8, ate: 19 }), false)
+  assert.equal(deveRodarDeNovo(seg(19, 30), seg(15).toISOString(), { de: 8, ate: 19 }), false)
+  assert.equal(deveRodarDeNovo(seg(14), null, { de: 8, ate: 19 }), false)
+})
+
+test('pedido leva as entregas juntadas e a instrução de conferir', () => {
+  const resumo = resumoGerente({ plano: PLANO, controle: CONTROLE })
+  const p = montarPedido({ nome: 'Proj' }, resumo, '', [], [{ titulo: 'Tela de login nova' }])
+  assert.match(p, /ENTREGAS JUNTADAS NOS ÚLTIMOS 3 DIAS/)
+  assert.match(p, /- Tela de login nova/)
+  assert.match(p, /confira no código e no plano/)
+})
+
+test('trabalhoPendente: some o coberto por entrega posterior; sensível e com estado ficam', () => {
+  const quando = new Date(2026, 11, 14, 10).toISOString()
+  const depois = Date.parse(quando) + 3600000
+  const r = { ok: true, quando, perguntas: [{ texto: 'Posso fazer relatório mensal exportação planilhas?' }, { texto: 'Apagar banco relatório mensal exportação planilhas servidor?' }, { texto: 'Outra coisa totalmente diferente sobre cores' }],
+    tarefas: [{ titulo: 'Exportação planilhas relatório mensal', item: 'x' }, { titulo: 'Exportação planilhas relatório mensal', item: 'x', estado: 'na fila' }, { titulo: 'Algo sem relação nenhuma', item: 'y' }] }
+  const entregas = [{ titulo: 'Relatório mensal com exportação para planilhas', quando: depois }]
+  const o = trabalhoPendente(r, { pasta: 'x' }, { entregas })
+  assert.equal(o.tarefas.length, 2)
+  assert.ok(o.tarefas.some((t) => t.estado === 'na fila'))
+  assert.equal(o.perguntas.length, 2)
+  assert.equal(o.resolvidas, 2)
+  const antes = trabalhoPendente(r, { pasta: 'x' }, { entregas: [{ ...entregas[0], quando: Date.parse(quando) - 1000 }] })
+  assert.equal(antes.resolvidas, 0)
+  assert.equal(r.tarefas.length, 3)
+})
+
+test('teto diário de rodadas é 10', async () => {
+  const { MAX_RODADAS_DIA } = await import('./gerente_rodada.mjs')
+  assert.equal(MAX_RODADAS_DIA, 10)
+})

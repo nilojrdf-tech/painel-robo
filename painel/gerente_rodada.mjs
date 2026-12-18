@@ -53,7 +53,8 @@ export function arquivosDoProjeto(pasta, max = 150) {
   } catch { return [] }
 }
 
-export function montarPedido(projeto, resumo, perguntasTexto, arquivos = []) {
+export function montarPedido(projeto, resumo, perguntasTexto, arquivos = [], entregas = []) {
+  const juntadas = entregas.slice(0, 30).map((e) => `- ${e.titulo}`).join('\n') || '- (nada encontrado)'
   const pend = resumo.pendentes.slice(0, 40).map((p) => `- (Fase ${p.fase}) ${p.texto}`).join('\n') || '- (nada pendente encontrado)'
   return `Você é o gerente de projeto do PainelRobô para o projeto "${projeto.nome}". Hoje: ${hojeISO()}.
 Objetivo: a pessoa não ficar levando mensagens de uma sessão para outra. Você SÓ PROPÕE: não altere nada.
@@ -68,6 +69,10 @@ ${pend}
 
 JÁ DECIDIDO (respeite):
 ${resumo.decidido.map((x) => `- ${x}`).join('\n') || '- (nada)'}
+
+ENTREGAS JUNTADAS NOS ÚLTIMOS 3 DIAS (não proponha o que já foi feito):
+${juntadas}
+Antes de propor qualquer item, confira no código e no plano se ele já está feito; se estiver, não proponha nem pergunte.
 
 TRABALHANDO AGORA (não repita):
 ${resumo.trabalhando.map((x) => `- ${x}`).join('\n') || '- (nada)'}
@@ -199,7 +204,7 @@ async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta 
   let r
   if (resumo.aviso) r = { ...base, ok: false, aviso: resumo.aviso }
   else {
-    const e = await executar(montarPedido(projeto, resumo, fontes.perguntas, arquivosDoProjeto(projeto.pasta)), projeto.pasta, { modelo: process.env.GERENTE_MODELO || escolha.modelo, esforco: escolha.esforco, nivel: escolha.nivel, minutos: escolha.minutos, turnos: escolha.turnos, tarefa: anterior ? 'gerente_repeticao' : 'gerente_planejamento' })
+    const e = await executar(montarPedido(projeto, resumo, fontes.perguntas, arquivosDoProjeto(projeto.pasta), (await import('./pergunta_feita.mjs')).entregasDoProjeto(projeto.pasta, Date.now() - 3 * 86400000)), projeto.pasta, { modelo: process.env.GERENTE_MODELO || escolha.modelo, esforco: escolha.esforco, nivel: escolha.nivel, minutos: escolha.minutos, turnos: escolha.turnos, tarefa: anterior ? 'gerente_repeticao' : 'gerente_planejamento' })
     const obj = e.ok ? extrairJSON(e.texto) : null
     r = obj ? { ...base, ok: true, ...conferirResposta(obj, resumo) }
       : { ...base, ok: false, aviso: e.ok ? 'a resposta não veio no formato combinado' : `o Claude falhou: ${e.erro}` }
@@ -263,6 +268,18 @@ export function deveRodarAgora(agora, jaRodouHoje, hora = HORA_GERENTE) {
   const h = agora.getHours()
   return h >= hora && h < hora + 4 && !jaRodouHoje
 }
+/** De novo a cada `horas` (2) em dia útil, entre a hora combinada e `ate` (19h), contando da última rodada (`quando`). */
+export function deveRodarDeNovo(agora, ultimaRodada, { horas = 2, de = HORA_GERENTE, ate = 19 } = {}) {
+  const dia = agora.getDay()
+  if (dia === 0 || dia === 6) return false
+  const h = agora.getHours()
+  if (h < de || h >= ate) return false
+  if (ultimaRodada == null || ultimaRodada === '') return false
+  const t = ultimaRodada instanceof Date ? ultimaRodada.getTime() : typeof ultimaRodada === 'number' ? ultimaRodada : Date.parse(ultimaRodada)
+  if (!Number.isFinite(t)) return false
+  return agora.getTime() - t >= horas * 3600000
+}
+export const MAX_RODADAS_DIA = 10
 export const jaRodouAutomaticaHoje = (apelido, opc = {}) => !!lerTrabalhoDoDia(apelido, opc)?.automaticaHoje
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {

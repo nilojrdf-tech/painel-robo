@@ -13,6 +13,7 @@ import {
   achaSensivel } from './gerente_auto.mjs'
 import { rodadaProjeto, lerTrabalhoDoDia } from './gerente_rodada.mjs'
 import { portaLivre } from './porta_livre.mjs'
+import { pastaParaTarefa as _pastaParaTarefa, escolherPastaLivre as _escolherLivre } from './gerente_auto.mjs'
 
 const base = { titulo: 'Escrever testes da tela', item: 'testes da tela', porque: 'cobrir a tela', escopo: ['painel/'], maxArquivos: 3, tipo: 'teste', mexeNoBanco: false, prioridade: 'MEDIA', mudar: 'trocar o texto do botão na tela', teste: 'npm test' }
 const com = (o) => ({ ...base, ...o })
@@ -136,7 +137,7 @@ function ambiente({ pessoas = [], extra = {}, controle = '# C\n\n## Esperando\n-
   const deps = {
     filaAtiva: true, pastas: ['Falso/gerente-a', 'Falso/gerente-b'], caminhoDe: (p) => join(raiz, '.trabalho', p.split('/')[1]),
     tarefasFila: () => fila,
-    adicionar: (d) => { const id = `T${fila.length + 1}`; fila.push({ id, status: ' ', projeto: 'Falso', pasta: d.pasta.split('/')[1], descricao: d.descricao }); return id },
+    adicionar: (d) => { const id = `T${fila.length + 1}`; fila.push({ id, status: ' ', projeto: 'Falso', pasta: d.pasta.split('/')[1], descricao: d.descricao, depende: d.depende || [] }); return id },
   }
   return { raiz, pasta, pj, fila, deps, opc: { pasta, pessoas } }
 }
@@ -150,14 +151,15 @@ test('aplicarAuto: põe na fila em pasta livre e marca sozinho; respeita pastas 
   const amb = ambiente()
   await gravarDia(amb, { tarefas: [tarefaJson(1), tarefaJson(2), tarefaJson(3)], respostas: [], perguntas: [], riscos: [] })
   const r = aplicarAuto(amb.pj, amb.deps, amb.opc)
-  assert.equal(r.postas, 2)                     // só 2 pastas livres
+  assert.equal(r.postas, 3)                     // só 2 pastas livres: a 3ª entra esperando a que ocupa a pasta
   const dia = lerTrabalhoDoDia('falso', { pasta: amb.pasta })
   assert.equal(dia.tarefas[0].estado, 'na fila'); assert.equal(dia.tarefas[0].sozinho, true)
-  assert.equal(dia.tarefas[2].estado, undefined)
-  assert.ok(dia.perguntas.some((p) => /Prepare uma pasta de trabalho/.test(p.texto)))
+  assert.equal(dia.tarefas[2].estado, 'na fila')
+  assert.deepEqual(amb.fila[2].depende, ['T1'])
+  assert.ok(!dia.perguntas.some((p) => /Prepare uma pasta de trabalho/.test(p.texto)))
   const dec = lerDecisoes({ pasta: amb.pasta })
-  assert.equal(dec.filter((d) => d.decisao === 'pôs na fila').length, 2)
-  assert.ok(dec.some((d) => d.decisao === 'não pôs' && /sem pasta de trabalho livre/.test(d.motivo)))
+  assert.equal(dec.filter((d) => d.decisao === 'pôs na fila').length, 3)
+  assert.ok(!dec.some((d) => d.decisao === 'não pôs' && /sem pasta de trabalho livre/.test(d.motivo)))
   // de novo: não duplica nem repete o registro
   aplicarAuto(amb.pj, amb.deps, amb.opc)
   assert.equal(lerDecisoes({ pasta: amb.pasta }).length, dec.length)
@@ -352,4 +354,22 @@ test('"banco" só trava quando é dinheiro; banco de dados não é assunto sens�
   // mexer de verdade no banco de dados continua travado por outras regras
   assert.equal(podeSozinho(com({ titulo: 'teste do banco de dados', mexeNoBanco: true })).ok, false)
   assert.equal(podeSozinho(com({ titulo: 'alterar o schema' })).ok, false)
+})
+
+test('pasta do gerente: travada já na main libera; sem pasta livre a tarefa espera em vez de ser recusada', () => {
+  const pastas = ['Proj/gerente-1', 'Proj/outra']
+  const fila = [{ id: 'T1', status: '!', projeto: 'Proj', pasta: 'gerente-1' }]
+  const caminhoDe = (p) => '/x/' + p
+  // travada com trabalho fora da main: segura a pasta
+  assert.equal(_escolherLivre(pastas, fila, { caminhoDe, jaNaMain: () => false }), null)
+  // travada, mas a pasta já está toda na main: liberada sozinha
+  assert.equal(_escolherLivre(pastas, fila, { caminhoDe, jaNaMain: () => true }), 'Proj/gerente-1')
+  // pendente segura sempre
+  const fila2 = [{ id: 'T2', status: ' ', projeto: 'Proj', pasta: 'gerente-1' }, { id: 'T3', status: ' ', projeto: 'Proj', pasta: 'gerente-1' }]
+  assert.equal(_escolherLivre(pastas, fila2, { caminhoDe, jaNaMain: () => true }), null)
+  // sem pasta livre: entra na fila esperando a última que ocupa a pasta
+  assert.deepEqual(_pastaParaTarefa(pastas, fila2, { caminhoDe, jaNaMain: () => true }), { pasta: 'Proj/gerente-1', depende: ['T3'] })
+  assert.deepEqual(_pastaParaTarefa(pastas, [], { caminhoDe }), { pasta: 'Proj/gerente-1', depende: [] })
+  // projeto sem pasta do gerente: continua sem ter onde pôr
+  assert.equal(_pastaParaTarefa(['Proj/outra'], fila2, { caminhoDe }), null)
 })
