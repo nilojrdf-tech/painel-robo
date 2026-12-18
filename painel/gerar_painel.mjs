@@ -36,8 +36,8 @@ import { rodar as rodarLista, git as gitLista, gh, pastaSegura, ARGS_PYTEST, ARG
 import { lerPagina, lerFasesEDecisoes, principal } from './implantacao.mjs'
 import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mjs'
 import { lerRobo } from './robo.mjs'
-import { lerTrabalhoDoDia, historicoCusto, HORA_GERENTE } from './gerente_rodada.mjs'
-import { comAuto } from './gerente_auto.mjs'
+import { lerTrabalhoDoDia, HORA_GERENTE } from './gerente_rodada.mjs'
+import { comAuto, blocoPiloto } from './gerente_auto.mjs'
 import { avaliarAviso, tarefaDeOutroDia, chaveAviso, lerResolvidos } from './avisos.mjs'
 import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit, SCRIPT_TEMA, BOTAO_TEMA } from './marca/tema.mjs'
 import { semPrefixo, simplificar, frasePronto, ehAtualizacaoAutomatica, juntarDecisoes, tarefaParada, situacaoSimples, fraseAcao } from './simples.mjs'
@@ -192,10 +192,8 @@ function blocoGerente(Pj) {
   if (!Pj.gerente) return ''
   const r = lerTrabalhoDoDia(Pj.apelido)
   const custo = (x) => x?.custoUSD ? ` · custo desta rodada: US$ ${x.custoUSD.toFixed(2)}` : ''
-  const hist = historicoCusto(Pj.apelido)
-  const dm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
-  const custos = hist.length ? `<p class="nota"><b>Custo por dia:</b> ${hist.map((h) => `${dm(h.dia)}: US$ ${h.custoUSD.toFixed(2)}${h.rodadas > 1 ? ` (${h.rodadas} rodadas)` : ''}`).join(' · ')}. Roda sozinho às ${HORA_GERENTE}h em dia útil.</p>`
-    : `<p class="nota">Roda sozinho às ${HORA_GERENTE}h em dia útil.</p>`
+  // Dias do piloto: custo e resultado de cada dia lado a lado (para decidir se o piloto continua).
+  const custos = `${blocoPiloto(Pj, { dias: 7 })}<p class="nota">Roda sozinho às ${HORA_GERENTE}h em dia útil.</p>`
   if (!r) return '<section id="gerente"><h2>Trabalho do dia (gerente)</h2><p class="nota">O gerente ainda não rodou hoje.</p>' + custos + '</section>'
   if (!r.ok) return `<section id="gerente"><h2>Trabalho do dia (gerente)</h2><p class="nota aviso">Sem trabalho do dia: ${esc(r.aviso)}</p><p class="nota">Rodou às ${horaMin(Date.parse(r.quando))}${custo(r)}.</p>${custos}</section>`
   const tarefas = r.tarefas.map((x) => `<li><b>${esc(x.titulo)}</b> <span class="chip">${esc(x.prioridade)}</span>${x.fase ? ` <small>Fase ${esc(x.fase)}</small>` : ''}<br><small>Por quê: ${esc(x.porque || x.item)}</small><small class="tec"> · onde: ${esc(x.escopo.join(', '))} · até ${esc(x.maxArquivos)} arquivos</small></li>`).join('')
