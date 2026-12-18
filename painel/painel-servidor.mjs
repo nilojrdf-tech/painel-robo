@@ -11,7 +11,7 @@
  *   "/p/<apelido>/graficos"         a página de GRÁFICOS do projeto (campo "graficos"; "painelBonito" e
  *                                   "/implantacao" são nomes antigos que continuam valendo); pergunta
  *                                   a cada 30 s em ".../implantacao/versao" se mudou e só então recarrega.
- *   "/novo", "/novo/p/<apelido>", "/novo/robo"  a tela nova (em teste), ao lado da atual; "/novo.css" é o estilo dela.
+ *   "/novo", "/novo/p/<apelido>", "/novo/atividade", "/novo/robo"  a tela nova (em teste), ao lado da atual; "/novo.css" é o estilo dela.
  *   "/robo"                         a aba do robô: estado e fila lidos dos arquivos do robô, e a tela do
  *                                   app do robô num iframe quando o robô aceita esta origem.
  *   "/logo/<arquivo>"               os logos citados no projetos.json (só esses).
@@ -41,7 +41,7 @@ import { decidirCartao } from './chat_acoes.mjs'
 import { marcarResolvido, desfazerResolvido } from './avisos.mjs'
 import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './projetos.mjs'
 import { arquivoMarca } from './marca/tema.mjs'
-import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo } from './novo.mjs'
+import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo, paginaNovoAtividade } from './novo.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 // Porta: PAINEL_PORTA; senão "painel.porta" do projetos.json; senão 8766.
@@ -189,14 +189,19 @@ http.createServer(async (req, res) => {
       const nonce = randomBytes(16).toString('base64')
       return pagina(res, await paginaNovoGeral({ nonce }), cspNovo(nonce, "; connect-src 'self'"))
     }
+    if (rota === '/novo/atividade' || rota === '/novo/atividade/') {
+      const nonce = randomBytes(16).toString('base64')
+      return pagina(res, await paginaNovoAtividade({ lista, nonce }), cspNovo(nonce, "; connect-src 'self'"))
+    }
     if (rota === '/novo/robo') {
       const nonce = randomBytes(16).toString('base64')
       return pagina(res, await paginaNovoRobo({ lista, nonce }), cspNovo(nonce, "; connect-src 'self'"))
     }
-    const mn = /^\/novo\/p\/([a-z0-9-]+)\/?$/.exec(rota)
+    const mn = /^\/novo\/p\/([a-z0-9-]+)(?:\/(atividade))?\/?$/.exec(rota)
     if (mn) {
       const pj = lista.find((p) => p.apelido === mn[1])
       if (!pj) return texto(res, 404, 'não encontrado')
+      if (mn[2]) { const nonce = randomBytes(16).toString('base64'); return pagina(res, await paginaNovoAtividade({ projeto: pj, lista, nonce }), cspNovo(nonce, "; connect-src 'self'")) }
       if (atualizar) { invalidarPagina(pj); res.writeHead(302, { ...BASE, location: `/novo/p/${pj.apelido}` }); return res.end() }
       const nonce = randomBytes(16).toString('base64')
       return pagina(res, await paginaNovoProjeto(pj, { nonce }), cspNovo(nonce, "; connect-src 'self'"))

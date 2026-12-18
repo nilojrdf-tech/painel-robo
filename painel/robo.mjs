@@ -126,3 +126,21 @@ export function lerRobo() {
       diarios: ultimosDiarios(ARQ), vigia: vigiaDesde(ARQ, Date.now() - 86_400_000), pausar: ARQ.pausar }
   } catch (e) { return { erro: e.message, pasta: dados, codigo } }
 }
+
+/* Lições da memória do robô (só leitura): aprovadas (DESCOBERTAS.md) e em quarentena (estado/descobertas_pendentes.json).
+   A aprovação continua só na tela do robô (porta do robô, com token). */
+export function lerLicoes() {
+  const { dados } = pastasRobo()
+  const c = lerJSON(join(dados, 'config.json')) || {}
+  const nome = typeof c.arquivoDescobertas === 'string' && /^[\w.-]+$/.test(c.arquivoDescobertas) ? c.arquivoDescobertas : 'DESCOBERTAS.md'
+  let aprovadas = []
+  try {
+    aprovadas = readFileSync(join(dados, nome), 'utf8').split(/\r?\n/).map((linha) => {
+      const m = linha.match(/^- (?:\[([\w-]+)\] )?(.+?)(?:\s{2,}\(([^)]*)\))?\s*$/)
+      return m ? { area: m[1] || 'global', texto: m[2].trim(), origem: m[3] || '' } : null
+    }).filter(Boolean)
+  } catch { /* sem arquivo: nenhuma lição */ }
+  const l = lerJSON(join(dados, 'estado', 'descobertas_pendentes.json'))
+  const pendentes = (Array.isArray(l) ? l : []).filter((p) => p && typeof p.texto === 'string').map((p) => ({ area: String(p.area || 'global'), texto: p.texto, tarefa: String(p.tarefa || ''), quando: p.quando }))
+  return { aprovadas, pendentes }
+}
