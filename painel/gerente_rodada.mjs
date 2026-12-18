@@ -12,7 +12,7 @@
  * Variáveis: PAINEL_GERENTE_DADOS (pasta dos resultados), GERENTE_MODELO (padrão "opus"), CLAUDE_CMD.
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join, isAbsolute, resolve } from 'node:path'
 import { readdirSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -147,7 +147,16 @@ export function executarClaude(pedido, cwd, { modelo = process.env.GERENTE_MODEL
 }
 
 /** Uma rodada para um projeto. executar é injetável (os testes usam um Claude falso). */
-export async function rodadaProjeto(projeto, { executar = executarClaude, pasta = PASTA_GERENTE, agora = new Date(), origem = 'manual' } = {}) {
+export async function rodadaProjeto(projeto, opc = {}) {
+  // Marcador "rodando agora" (local/gerente/RODANDO-<apelido>, com o PID): a barra de estado do painel e da tela
+  // da fila lê daqui. Apagado no fim; se este processo morrer, o PID morto faz o marcador valer nada.
+  const pasta = opc.pasta || PASTA_GERENTE
+  const marca = join(pasta, `RODANDO-${projeto.apelido}`)
+  try { mkdirSync(pasta, { recursive: true }); writeFileSync(marca, JSON.stringify({ pid: process.pid, desde: Date.now(), texto: 'montando o plano do dia' })) } catch { /* marcador é só informação */ }
+  try { return await rodadaProjetoInterna(projeto, opc) } finally { try { rmSync(marca, { force: true }) } catch { /* ok */ } }
+}
+
+async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta = PASTA_GERENTE, agora = new Date(), origem = 'manual' } = {}) {
   const t0 = Date.now()
   const fontes = lerFontes(projeto)
   const resumo = resumoGerente({ plano: fontes.plano, controle: fontes.controle })

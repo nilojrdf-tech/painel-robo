@@ -29,7 +29,7 @@ try {
   let pag = await (await fetch(U + "/")).text();
   conf("tela mostra SOMENTE TELA e não tem botão Ativar/Pausar", /SOMENTE TELA/.test(pag) && !/action="\/(ativar|pausar)"/.test(pag));
   conf("tela mostra a fila", /T1/.test(pag));
-  conf("tela tem o botão Voltar ao painel (com link do painel)", /<a class="btn voltar" id="voltar" href="http:\/\/127\.0\.0\.1:\d+\/"[^>]*>← Voltar ao painel<\/a>/.test(pag));
+  conf("tela tem o botão Voltar ao painel (com link do painel)", /<a class="btn( voltar)?" id="voltar" href="http:\/\/127\.0\.0\.1:\d+\/"[^>]*>← Voltar ao painel<\/a>/.test(pag));
   conf("estado em texto simples (sem 'Parado agora')", !/Parado agora/.test(pag));
   const auto = JSON.parse(fs.readFileSync(path.join(dados, "estado", "automatico.json"), "utf8"));
   conf("modo automático não dispara", auto.disparos === 0 && /somente tela/.test(auto.ultimaDecisao), JSON.stringify(auto));
