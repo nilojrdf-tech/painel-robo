@@ -38,6 +38,7 @@ import { lerProjetos, relativoAoProjeto, absolutoNoProjeto } from './projetos.mj
 import { lerRobo } from './robo.mjs'
 import { lerTrabalhoDoDia, historicoCusto, HORA_GERENTE } from './gerente_rodada.mjs'
 import { comAuto } from './gerente_auto.mjs'
+import { avaliarAviso, tarefaDeOutroDia, chaveAviso, lerResolvidos } from './avisos.mjs'
 import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit, SCRIPT_TEMA, BOTAO_TEMA } from './marca/tema.mjs'
 import { semPrefixo, simplificar, frasePronto, ehAtualizacaoAutomatica, juntarDecisoes, tarefaParada, situacaoSimples, fraseAcao } from './simples.mjs'
 import { configAtividade, lerAtividade, filtrar, doProjeto, itensAprovacao, itensAlerta, blocoSessoes, CSS_ATIVIDADE } from './atividade.mjs'
@@ -265,7 +266,8 @@ async function lerControle() {
   if (!P().controle) return { vazio: true, itens: [], decidido: vazioDecidido(), trabalhando: [] }
   let texto = null, fonte = null
   const abs = absolutoNoProjeto(P(), P().controle)
-  if (existsSync(abs)) { texto = readFileSync(abs, 'utf8').replace(/\r\n/g, '\n'); fonte = abs }
+  let mtime = null
+  if (existsSync(abs)) { texto = readFileSync(abs, 'utf8').replace(/\r\n/g, '\n'); fonte = abs; try { mtime = statSync(abs).mtimeMs } catch { /* sem data de modificação */ } }
   const rel = relativoAoProjeto(P(), P().controle)
   if (!texto && rel && P().ref) { const r = await git(['show', `${REF()}:${rel}`]); if (r.ok) { texto = r.saida; fonte = `${REF()}:${rel}` } }
   if (!texto) return { erro: `${P().controle} ainda não existe`, itens: [], decidido: vazioDecidido(), trabalhando: [] }
@@ -283,7 +285,7 @@ async function lerControle() {
     const titulo = /^\*\*(.+?)\*\*\s*[—:-]?\s*(.*)$/.exec(t)
     itens.push({ titulo: titulo ? titulo[1] : t, texto: titulo ? titulo[2] : '', resposta: resp ? resp[1].trim() : null })
   }
-  return { fonte, itens, decidido, trabalhando }
+  return { fonte, itens, decidido, trabalhando, mtime }
 }
 
 /* "## Trabalhando agora": linhas "- Pasta | o que faz | HH:MM" (hora de início, de hoje).
@@ -514,13 +516,13 @@ function lerDecidido(texto) {
 const nomePasta = (p) => basename(p)
 const diasDesde = (ms) => Math.floor((Date.now() - ms) / 86_400_000)
 
-function montar({ wt, prs, main, plano, controle, implantacao, robo }) {
+function montar({ wt, prs, main, plano, controle, implantacao, robo, inicioPainel = Date.now() - process.uptime() * 1000 }) {
   const lista = wt.lista.filter((w) => !w.sumiu)
   // Pasta particular: os PRs são do repositório público; branch local com o mesmo nome não é a mesma coisa.
   const sepa = particular()
   const prPorBranch = new Map(sepa ? [] : (prs.abertos || []).map((p) => [p.branch, p]))
   const juntadoPorBranch = new Map(sepa ? [] : (prs.juntados || []).map((p) => [p.branch, p]))
-  const esperando = [], alertas = [], andamento = [], jaDecidido = [], emTeste = []
+  const esperando = [], alertas = [], andamento = [], jaDecidido = [], emTeste = [], resolvidosHoje = []
   const dec = controle.decidido || vazioDecidido()
   // Pastas com trabalho em curso: as de "## Trabalhando agora" e a do robô rodando.
   const emCurso = new Set((controle.trabalhando || []).map((t) => t.pasta.toLowerCase()))
@@ -531,8 +533,17 @@ function montar({ wt, prs, main, plano, controle, implantacao, robo }) {
   // nova), juntas: a mesma decisão nas duas fontes aparece uma vez só, com o texto mais completo.
   const daPagina = [...(implantacao?.decisoes || [])].sort((a, b) => a.desde - b.desde)
     .map((x) => ({ titulo: x.titulo, texto: x.texto, parada: diasDesde(x.desde), trava: x.trava, desde: x.desde }))
-  for (const d of juntarDecisoes(controle.itens, daPagina))
-    esperando.push({ tipo: 'decisão', titulo: d.titulo, texto: d.texto, ...(d.parada != null ? { parada: d.parada, trava: d.trava || [] } : {}), resposta: d.resposta || 'sua decisão' })
+  // Avisos que já não valem somem da tela (nada é apagado nos arquivos): entrega já juntada, painel reiniciado
+  // depois do aviso, ou marcado "Já resolvi" (local/painel/resolvidos.json). Aviso velho ganha "ainda vale?".
+  const marcas = lerResolvidos()
+  const ctxAviso = { agora: Date.now(), juntados: sepa || prs.erro || prs.semGithub ? null : new Set((prs.juntados || []).map((p) => p.numero)), inicioPainel, mtime: controle.mtime }
+  for (const d of juntarDecisoes(controle.itens, daPagina)) {
+    const chave = chaveAviso(P().apelido, d.titulo, d.texto || '')
+    if (marcas[chave]) { resolvidosHoje.push({ chave, titulo: d.titulo, quando: marcas[chave].quando }); continue }
+    const av = avaliarAviso(d, ctxAviso)
+    if (av.esconder) continue
+    esperando.push({ tipo: 'decisão', chave, velha: av.velha, titulo: d.titulo, texto: d.texto, ...(d.parada != null ? { parada: d.parada, trava: d.trava || [] } : {}), resposta: d.resposta || 'sua decisão' })
+  }
   for (const w of sepa ? [] : lista) {   // pasta particular nunca é enviada: sem pedido de push
     if (!w.branch || w.emMerge || w.emRebase || w.conflitos.length || w.jaNaMain) continue
     if (w.naoEnviados > 0 && !w.alterados.length) {
@@ -637,7 +648,7 @@ function montar({ wt, prs, main, plano, controle, implantacao, robo }) {
   const limite = Date.now() - DIAS_PRONTO * 86_400_000
   const prontoPRs = (prs.juntados || []).filter((p) => p.quando >= limite).sort((a, b) => b.quando - a.quando)
 
-  return { esperando, emTeste, jaDecidido, alertas: alertas.sort((a, b) => b.grave - a.grave), emTrabalho, andamento, prontoPRs, prPorBranch, robo }
+  return { esperando, resolvidosHoje, emTeste, jaDecidido, alertas: alertas.sort((a, b) => b.grave - a.grave), emTrabalho, andamento, prontoPRs, prPorBranch, robo }
 }
 
 /* ---------------- HTML ---------------- */
@@ -668,8 +679,27 @@ function estadoTarefas(d) {
     const semNovidade = !!(p?.quando && Date.now() - p.quando > MIN_SEM_NOVIDADE * 60_000)
     const parado = tarefaParada({ oque: t.oque, progressoTexto: p && !p.invalido ? p.texto : '', progressoQuando: p?.quando, minSemNovidade: MIN_SEM_NOVIDADE })
     const ultima = Math.max(p?.quando || 0, s?.quando || 0, s?.ultimoCommit || 0) || t.inicio
-    return { t, s, p, parado, semNovidade: semNovidade && !parado, paradoDesde: ultima ? horaMin(ultima) : '?' }
+    return { t, s, p, parado, antiga: tarefaDeOutroDia(t), semNovidade: semNovidade && !parado, paradoDesde: ultima ? horaMin(ultima) : '?' }
   })
+}
+/* Tarefas do CONTROLE.md de um dia que já passou: não contam como "trabalhando agora"; ficam numa linha recolhida. */
+function talvezTerminadas(todas, simples = false) {
+  const x = todas.filter((a) => a.antiga)
+  if (!x.length) return ''
+  const itens = x.map(({ t }) => `<li class="terminada"><b>${esc(simples ? simplificar(t.pasta) : t.pasta)}</b> <span class="mut">— ${esc(simples ? simplificar(t.oque) : t.oque)}</span> <span class="chip pen">terminada?</span>${t.hora ? ` <span class="mut">começou às ${esc(t.hora)} de outro dia</span>` : ''}</li>`).join('')
+  return `<details class="terminadas"><summary>Talvez já terminadas (${x.length})</summary><ul>${itens}</ul></details>`
+}
+/* "Já resolvi": esconde o aviso na tela (grava só em local/painel do PainelRobô). */
+function botaoResolvi(e) {
+  const P_ = P()
+  return `<form method="post" action="/acao/resolvido" class="resolvi"><input type="hidden" name="acao" value="marcar"><input type="hidden" name="apelido" value="${esc(P_.apelido)}"><input type="hidden" name="titulo" value="${esc(e.titulo)}"><input type="hidden" name="texto" value="${esc(e.texto || '')}"><input type="hidden" name="volta" value="/p/${esc(P_.apelido)}"><button type="submit" title="Esconde este aviso da tela. Não muda nenhum arquivo do projeto.">Já resolvi</button></form>`
+}
+const marcaVelha = (e) => e.velha ? ' <span class="velhoq" title="Aviso com mais de 3 dias">ainda vale?</span>' : ''
+function blocoResolvidos(v) {
+  if (!v.resolvidosHoje?.length) return ''
+  const P_ = P()
+  const itens = v.resolvidosHoje.map((r) => `<li><span class="mut">${esc(r.titulo)}</span> <form method="post" action="/acao/resolvido" class="resolvi"><input type="hidden" name="acao" value="desfazer"><input type="hidden" name="chave" value="${esc(r.chave)}"><input type="hidden" name="volta" value="/p/${esc(P_.apelido)}"><button type="submit">Desfazer</button></form></li>`).join('')
+  return `<details class="resolvidos tec"><summary>Resolvidos (${v.resolvidosHoje.length})</summary><ul>${itens}</ul></details>`
 }
 function blocoTrabalhando(d, v) {
   const { sinais, testes, bancos, ci } = d.vivo
@@ -680,7 +710,8 @@ function blocoTrabalhando(d, v) {
   // 1. tarefas abertas pela sessão de controle
   // Cada tarefa mostra a barra de progresso que o próprio subagente grava (ver lerProgresso);
   // sem arquivo válido, a barra animada de "está rodando, sem progresso informado".
-  const lista = estadoTarefas(d)
+  const todas = estadoTarefas(d)
+  const lista = todas.filter((x) => !x.antiga)
   const tarefas = lista.map(({ t, s, p, parado, semNovidade, paradoDesde }) => {
     const progHtml = p && !p.invalido
       ? `<div class="barra prog"><span style="width:${Math.round((p.n / p.total) * 100)}%"></span></div>
@@ -692,7 +723,7 @@ function blocoTrabalhando(d, v) {
   }).join('')
   const nTarefas = lista.filter((x) => !x.parado).length, nParadas = lista.length - nTarefas
   const resumo = `<p class="resumo"><b>${nTarefas}</b> subagente${nTarefas === 1 ? '' : 's'} trabalhando${nParadas ? ` · <b>${nParadas}</b> parado${nParadas === 1 ? '' : 's'}` : ''} · <b>${testes.erro ? '?' : testes.lista.length}</b> teste${testes.lista.length === 1 ? '' : 's'} rodando neste computador · <b>${ci.erro ? '?' : ci.lista.length}</b> no GitHub</p>`
-  const tarefasHtml = tarefas ? `<ul>${tarefas}</ul>` : `<p class="vazio">Nada rodando agora.${d.controle.erro ? '' : ' (seção “## Trabalhando agora” do CONTROLE.md vazia ou ausente)'}</p>`
+  const tarefasHtml = (tarefas ? `<ul>${tarefas}</ul>` : `<p class="vazio">Nada rodando agora.${d.controle.erro || todas.length ? '' : ' (seção “## Trabalhando agora” do CONTROLE.md vazia ou ausente)'}</p>`) + talvezTerminadas(todas)
 
   // 2. sinal de vida de todas as pastas
   const linhasVida = [...sinais].sort((a, b) => (b.quando || 0) - (a.quando || 0)).map((s) => `<tr><td><b>${esc(s.nome)}</b><small>${esc(s.branch || '')}</small></td><td>${vivoTxt(s)}${s.noTeto ? ' <small>(olhei só 3000 arquivos)</small>' : ''}</td></tr>`).join('')
@@ -866,6 +897,9 @@ h3{font-size:13px;margin:12px 0 4px;color:var(--tx)}h3 .n{font-size:11px;color:v
 .barra.prog{height:10px}.barra.prog span{background:var(--ok)}
 li.tarefa.parado{background:var(--andbg);border-radius:8px;padding:7px 10px}.semnov{color:var(--and);font-weight:650;font-size:12px}
 .idade{font-weight:650;color:var(--and)}.idade.velha{color:var(--blq)}
+.velhoq{font-size:11px;color:var(--mut);border:1px dashed var(--mut);border-radius:99px;padding:0 6px;white-space:nowrap}
+form.resolvi{display:inline;margin:0}form.resolvi button{font:inherit;font-size:11px;color:var(--mut);background:none;border:0;padding:2px 4px;cursor:pointer;text-decoration:underline;opacity:.75}form.resolvi button:hover{opacity:1}
+li.terminada{opacity:.6}details.terminadas,details.resolvidos{margin-top:8px;font-size:13px;color:var(--mut)}
 header .btn{white-space:nowrap}
 .rolar{overflow-x:auto}.esp>div{min-width:0;overflow-wrap:anywhere}td code,td small{overflow-wrap:anywhere}
 #fila-robo{border:1px solid var(--bd)}tr.proxima td{background:var(--okbg)}
@@ -897,7 +931,8 @@ const htmlSimples = (h) => String(h).replace(/, lidas dos ganchos/g, '').replace
 
 function trabalhandoSimples(d) {
   const { testes, bancos, ci } = d.vivo
-  const lista = estadoTarefas(d)
+  const todas = estadoTarefas(d)
+  const lista = todas.filter((x) => !x.antiga)
   const nAtivas = lista.filter((x) => !x.parado).length, nParadas = lista.length - nAtivas
   const itens = lista.map(({ t, p, parado, paradoDesde }) => {
     const prog = p && !p.invalido
@@ -912,7 +947,7 @@ function trabalhandoSimples(d) {
   const resumo = `<p class="resumo"><b>${nAtivas}</b> ajudante${nAtivas === 1 ? '' : 's'} do Claude trabalhando${nParadas ? ` · <b>${nParadas}</b> parado${nParadas === 1 ? '' : 's'}` : ''} · testes automáticos: <b>${nTestes}</b> rodando</p>`
   return `<section id="agora-s" class="simp"><h2>Trabalhando agora</h2>${acao('Nada para você fazer aqui.')}${resumo}
 ${htmlSimples(blocoSessoes(d.atividade, { comProjeto: false }))}
-<h3>Tarefas</h3>${itens ? `<ul>${itens}</ul>` : '<p class="vazio">Nenhuma tarefa aberta agora.</p>'}
+<h3>Tarefas</h3>${itens ? `<ul>${itens}</ul>` : '<p class="vazio">Nenhuma tarefa aberta agora.</p>'}${talvezTerminadas(todas, true)}
 <p class="lin mut">Testes automáticos: ${nTestes ? `${nTestes} rodando agora (neste computador ou no GitHub).` : 'nenhum rodando agora.'} Banco de teste: ${nBancos ? `${nBancos} ligado(s).` : 'nenhum ligado.'}</p></section>`
 }
 
@@ -931,9 +966,9 @@ function esperandoSimples(v, aprov, nEsperando, numero, link) {
   const resposta = (e) => e.tipo === 'push' ? 'OK para enviar, ou “ainda não”' : e.tipo === 'merge' ? 'OK para juntar, ou “ainda não”' : simplificar(e.resposta)
   const itens = aprov.map(htmlSimples).join('') + v.esperando.map((e) => `
     <li class="esp"><span class="chip ${e.classe || (e.tipo === 'decisão' ? 'and' : 'ac')}">${rot[e.tipo]}</span>
-      <div><b>${esc(titulo(e))}</b>${texto(e) ? ` — ${esc(texto(e))}` : ''}${link(e.url, 'ver')}
+      <div><b>${esc(titulo(e))}</b>${marcaVelha(e)}${texto(e) ? ` — ${esc(texto(e))}` : ''}${link(e.url, 'ver')}
       ${e.parada != null ? `<div class="resp"><span class="idade${e.parada >= 7 ? ' velha' : ''}">esperando há ${e.parada} dia${e.parada === 1 ? '' : 's'}</span>${e.trava.length ? ` · segura: ${sEsc(e.trava.join(', '))}` : ''}</div>` : ''}
-      ${e.resposta && e.resposta !== 'sua decisão' ? `<div class="resp">O que responder: <b>${esc(resposta(e))}</b></div>` : ''}</div></li>`).join('')
+      ${e.resposta && e.resposta !== 'sua decisão' ? `<div class="resp">O que responder: <b>${esc(resposta(e))}</b></div>` : ''}${e.chave ? botaoResolvi(e) : ''}</div></li>`).join('')
   const emTeste = v.emTeste.length ? `<h3>Ainda em teste — não precisa fazer nada</h3><ul>${v.emTeste.map((x) => `<li class="esp"><span class="chip pen">em teste</span><div>${esc(frasePronto(x.assunto) || 'Trabalho em andamento')}. <span class="mut">Trabalho salvo só neste computador; vai virar pedido de envio quando os testes terminarem.</span></div></li>`).join('')}</ul>` : ''
   return `<section id="esperando-s" class="simp"><h2>${numero}. Esperando por você <span class="n">(${nEsperando})</span></h2>${acao(fraseAcao(nEsperando))}
 <ul>${itens || '<li class="vazio">Nada esperando por você agora.</li>'}</ul>${emTeste}</section>`
@@ -978,9 +1013,9 @@ function html(d, v, geradoEm, opc = {}) {
   const nEsperando = aprov.length + v.esperando.length
   const esperando = aprov.join('') + (v.esperando.length ? v.esperando.map((e) => `
     <li class="esp"><span class="chip ${e.classe || (e.tipo === 'decisão' ? 'and' : 'ac')}">${tipoRot[e.tipo]}</span>
-      <div><b>${esc(e.titulo)}</b>${e.texto ? ` — ${esc(e.texto)}` : ''}${link(e.url)}
+      <div><b>${esc(e.titulo)}</b>${marcaVelha(e)}${e.texto ? ` — ${esc(e.texto)}` : ''}${link(e.url)}
       ${e.parada != null ? `<div class="resp"><span class="idade${e.parada >= 7 ? ' velha' : ''}">parada há ${e.parada} dia${e.parada === 1 ? '' : 's'}</span> · ${e.trava.length ? `trava: ${esc(e.trava.join(', '))}` : 'não trava nenhuma fase'}</div>` : ''}
-      <div class="resp">Resposta esperada: <b>${esc(e.resposta)}</b></div></div></li>`).join('')
+      <div class="resp">Resposta esperada: <b>${esc(e.resposta)}</b></div>${e.chave ? botaoResolvi(e) : ''}</div></li>`).join('')
     : aprov.length ? '' : '<li class="vazio">Nada esperando por você agora.</li>')
   const imp = d.implantacao
   const controleNota = (d.controle.vazio
@@ -1041,7 +1076,7 @@ ${trabalhandoSimples(d)}
 ${trabalhando}
 
 ${esperandoSimples(v, aprov, nEsperando, 1, link)}
-<section id="esperando" class="tec"><h2>1. Esperando por você <span class="n">(${nEsperando})</span></h2><ul>${esperando}</ul>${emTesteTec}${controleNota}${decididoNota}</section>
+<section id="esperando" class="tec"><h2>1. Esperando por você <span class="n">(${nEsperando})</span></h2><ul>${esperando}</ul>${blocoResolvidos(v)}${emTesteTec}${controleNota}${decididoNota}</section>
 
 ${alertasSimples(v, alertasSessoes, nAlertas, link)}
 <section id="alertas" class="tec"><h2>2. Alertas <span class="n">(${nAlertas})</span></h2><ul>${alertas}${emTrabalho}</ul></section>
