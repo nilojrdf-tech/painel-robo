@@ -32,6 +32,7 @@ import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ligarGanchos, desligarGanchos, guardarMensagem } from './ganchos.mjs'
+import { atualizarAndamento } from '../ferramentas/andamento_auto.mjs'
 import { dadosGeral, gerarPainel, barraParaPortal, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { definirPausaGerente } from './gerente_auto.mjs'
@@ -356,6 +357,10 @@ servidor.listen(PORTA, '127.0.0.1', () => {
   const aquecerGeral = () => { dadosGeral().catch(() => {}) }
   setTimeout(aquecerGeral, 1_000)
   setInterval(aquecerGeral, 45_000).unref()
+// Andamento (painel lateral e barra do painel): a fila do robô e as tarefas à mão viram o painel.json sozinhas, a cada 30 s.
+const andamentoAuto = () => { try { atualizarAndamento() } catch {} }
+andamentoAuto()
+setInterval(andamentoAuto, 30_000).unref()
   setInterval(rodada, FETCH_MS)
   // Avisos do robô no chat: confere a cada minuto, com ou sem página aberta (ver painel/chat_avisos.mjs).
   const avisos = async () => { try { await varrerTudo() } catch { /* o próximo minuto tenta de novo */ } }
