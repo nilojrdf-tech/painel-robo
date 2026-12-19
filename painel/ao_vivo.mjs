@@ -1,6 +1,6 @@
 /* "Trabalhando agora" de verdade: pastas de trabalho com arquivo mudando ou commit recente, sessões do Claude
    ativas (ganchos) e, no estado do robô, a fila rodando. Só leitura (git worktree list / log / status). */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, execFile } from 'node:child_process'
 import { statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
@@ -38,13 +38,40 @@ export function lerPastasGit(pastaProjeto) {
 }
 
 const cache = new Map()
-/* Com cache curto (o painel pergunta a cada página). */
+const gitAsync = (pasta, args) => new Promise((ok, falha) => execFile('git', ['-C', pasta, ...args], { encoding: 'utf8', timeout: 6000, windowsHide: true, env: AMBIENTE_GIT }, (e, saida) => (e ? falha(e) : ok(saida))))
+
+/* O mesmo que lerPastasGit, mas SEM travar o servidor: os comandos git rodam em segundo plano e em paralelo. */
+export async function lerPastasGitAsync(pastaProjeto) {
+  let lista = ''
+  try { lista = await gitAsync(pastaProjeto, ['worktree', 'list', '--porcelain']) } catch { return [] }
+  const blocos = lista.split(/\r?\n\r?\n/).map((b) => ({ b, caminho: /^worktree (.+)$/m.exec(b)?.[1] })).filter((x) => x.caminho && !/^prunable/m.test(x.b))
+  return Promise.all(blocos.map(async ({ b, caminho }) => {
+    const branch = /^branch refs\/heads\/(.+)$/m.exec(b)?.[1] || ''
+    const w = { nome: basename(caminho), caminho, branch, commitQuando: 0, commitAssunto: '', mudouQuando: 0 }
+    try { const [t, ...s2] = (await gitAsync(caminho, ['log', '-1', '--format=%ct%x09%s'])).trim().split('\t'); w.commitQuando = Number(t) * 1000 || 0; w.commitAssunto = s2.join('\t') } catch { /* sem commit */ }
+    if (w.commitQuando && w.branch && !/^(main|master)$/.test(w.branch)) { try { await gitAsync(caminho, ['merge-base', '--is-ancestor', 'HEAD', 'main']); w.commitQuando = 0 } catch { /* fora da main */ } }
+    try {
+      for (const l of (await gitAsync(caminho, ['status', '--porcelain'])).split(/\r?\n/)) {
+        if (!l.trim()) continue
+        const rel = l.slice(3).split(' -> ').pop().replace(/^"(.*)"$/, '$1').replace(/\/+$/, '')
+        try { w.mudouQuando = Math.max(w.mudouQuando, statSync(join(caminho, rel)).mtimeMs) } catch { /* sumiu */ }
+      }
+    } catch { /* sem status */ }
+    return w
+  }))
+}
+
+/* Com cache curto (o painel pergunta a cada página). Devolve NA HORA o que já foi lido (mesmo velho) e renova em segundo plano:
+   a página nunca espera o git. Na primeira vez (nada lido ainda) devolve [] e a próxima página já tem. */
 export function pastasGitComCache(pastaProjeto, { ms = 20_000, agora = Date.now() } = {}) {
   const c = cache.get(pastaProjeto)
   if (c && agora - c.t < ms) return c.v
-  const v = lerPastasGit(pastaProjeto)
-  cache.set(pastaProjeto, { t: agora, v })
-  return v
+  if (!c?.lendo) {
+    const antigo = c || { t: 0, v: [] }
+    cache.set(pastaProjeto, { ...antigo, lendo: true })
+    lerPastasGitAsync(pastaProjeto).then((v) => cache.set(pastaProjeto, { t: Date.now(), v }), () => cache.set(pastaProjeto, { ...antigo, lendo: false }))
+  }
+  return c ? c.v : []
 }
 
 /* Linhas ativas (sem duplicar: mesma pasta = uma linha só). pastas: de lerPastasGit; sessoes: de atividade.trabalhando
