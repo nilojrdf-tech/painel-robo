@@ -240,6 +240,35 @@ Travas obrigatórias:
 - Projetos: clones de leitura dos repositórios; a fila trabalha em `.trabalho/` dentro da pasta do usuário.
 - Credencial: token da assinatura (`CLAUDE_CODE_OAUTH_TOKEN`, gerado por `claude setup-token`), num arquivo de segredos na pasta do usuário do robô, só legível por ele. Erro de autenticação ou de limite de uso grava um arquivo de "parado" e para a fila, o gerente e o chat até o dono retomar.
 
+#### Lista de conferência da VPS (critério de aceite, escrito antes de instalar)
+Junta os itens 3 e 4 acima. Pronta para o fim de semana: só leitura até o OK do dono; nada é feito no servidor antes. Cada linha tem de dar "sim" para a Fase 7 ser dada como pronta.
+
+Antes (só leitura, mostrado ao dono):
+- [ ] Anotado o que já roda na VPS (serviços, containers, portas abertas, servidor web, bancos), memória e disco livres. Essa lista é a "foto de antes".
+- [ ] Há folga para o teto do robô (1,5 GB de memória, 1 CPU) sem faltar para os outros sistemas.
+
+Isolamento (nada do que já existe é tocado):
+- [ ] Usuário `painelrobo` próprio: sem root, sem sudo, fora do grupo do Docker.
+- [ ] Tudo dentro da pasta desse usuário (Node, Claude Code, clones, `.trabalho/`, segredos, logs). Nenhuma pasta em comum com outros usuários ou sistemas.
+- [ ] Nenhum pacote do sistema instalado, atualizado ou removido (sem apt, sem dnf).
+- [ ] Servidor web, firewall, bancos e containers que já existem: sem nenhuma alteração (configuração, portas, regras, reinício).
+- [ ] Roda como serviço do próprio usuário (systemd --user, com linger), com teto de 1,5 GB de memória e 1 CPU.
+- [ ] Painel escuta só no endereço do Tailscale; nenhuma porta nova aberta para a internet.
+- [ ] Arquivo de segredos legível só pelo `painelrobo`; token nunca no repositório nem no chat.
+
+Nenhum dado de cliente:
+- [ ] Só entram os repositórios públicos/do projeto por clone de leitura; nenhum arquivo, banco, backup ou `.env` de cliente é copiado.
+- [ ] Busca no servidor por nomes de arquivo, bancos e dumps de cliente não acha nada na pasta do `painelrobo`.
+- [ ] O verificador do repositório passa nos clones (nada pessoal no git).
+
+Depois (comparar com a "foto de antes"):
+- [ ] A lista de serviços, containers, portas, servidor web e firewall é idêntica à de antes, só com o serviço novo do robô a mais.
+- [ ] Os outros sistemas continuam respondendo como antes.
+- [ ] Teste do plano B: painel e robô do computador do dono seguem funcionando.
+- [ ] Teste de parada: com token recusado, o robô para e avisa, e não tenta de novo sozinho.
+
+Se qualquer linha der "não": parar, desfazer só o que o `painelrobo` criou (apagar a pasta e o serviço dele) e avisar o dono.
+
 ### Fase 8 — App instalável: computador feito; celular depois da VPS
 
 Para que serve: abrir o PainelRobô como um aplicativo, com ícone próprio, no computador e no celular.
