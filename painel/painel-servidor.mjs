@@ -36,7 +36,7 @@ import { atualizarAndamento } from '../ferramentas/andamento_auto.mjs'
 import { dadosGeral, gerarPainel, barraParaPortal, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { definirPausaGerente } from './gerente_auto.mjs'
-import { definirPausaFila } from './estado_robo.mjs'
+import { definirPausaFila, atualizarDecisoesDaPagina } from './estado_robo.mjs'
 import { enviarDoDono, estadoDaConversa, conversaValida, marcarLido, MARCA_NONCE } from './chat.mjs'
 import { varrerTudo } from './chat_avisos.mjs'
 import { decidirCartao } from './chat_acoes.mjs'
@@ -386,6 +386,10 @@ servidor.listen(PORTA, '127.0.0.1', () => {
   const aquecerGeral = () => { dadosGeral().catch(() => {}) }
   setTimeout(aquecerGeral, 1_000)
   setInterval(aquecerGeral, 45_000).unref()
+// Decisões que só existem na página de gráficos entram na contagem do "esperando você": relidas a cada 60 s.
+const decisoesPagina = () => { atualizarDecisoesDaPagina().catch(() => {}) }
+setTimeout(decisoesPagina, 2_000)
+setInterval(decisoesPagina, 60_000).unref()
 // Andamento (painel lateral e barra do painel): a fila do robô e as tarefas à mão viram o painel.json sozinhas, a cada 30 s.
 const andamentoAuto = () => { try { atualizarAndamento() } catch {} }
 andamentoAuto()

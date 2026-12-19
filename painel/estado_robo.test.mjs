@@ -116,3 +116,14 @@ test('a barra é a mesma no painel (gráficos) e na tela da fila', async () => {
 })
 
 test('limpeza', () => rmSync(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
+
+test('decisão que existe só na página de gráficos entra na contagem; a repetida do CONTROLE.md não conta duas vezes', async () => {
+  const { _definirDecisoesDaPagina } = await import('./estado_robo.mjs')
+  mkdirSync(proj, { recursive: true })
+  limpar()
+  const base = est().esperando
+  _definirDecisoesDaPagina('teste', [{ titulo: 'Escolher o banco de dados definitivo', texto: 'só na página' }])
+  assert.equal(est().esperando, base + 1)
+  _definirDecisoesDaPagina('teste', [])
+  assert.equal(est().esperando, base)
+})
