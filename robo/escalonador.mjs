@@ -348,7 +348,9 @@ export function enviarTarefa(caminho, id) {
   const branch = git(dir, "branch", "--show-current").out;
   if (!branch) throw new Error(`${t.pasta} não está numa branch`);
   if (["main", "master"].includes(branch)) throw new Error(`${t.pasta} está na ${branch}: não envio direto para a ${branch}`);
-  if (git(dir, "status", "--porcelain").out) throw new Error(`${t.pasta} tem mudanças sem commit; envie só depois de resolver`);
+  const estado = statusDaPasta(dir);
+  if (!estado.ok) throw new Error(`não consegui conferir ${t.pasta} (o git status falhou ou demorou): nada foi enviado`);
+  if (estado.sujo) throw new Error(`${t.pasta} tem mudanças sem commit; envie só depois de resolver`);
   if (!/^[\w./-]+$/.test(branch) || branch.startsWith("-")) throw new Error(`nome de branch inesperado: ${branch}`);
   // Envia SEMPRE para origin/<mesma branch>, com refspec explícito: o upstream configurado pode ser outro
   // (ex.: origin/main), e um "git push" simples seguiria ele. Nunca forçado.
@@ -368,7 +370,20 @@ export function enviarTarefa(caminho, id) {
 
 export function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8", timeout: 20000 });
-  return { ok: r.status === 0, out: (r.stdout || "").trim() };
+  return { ok: r.status === 0, out: (r.stdout || "").trim(), bruto: r.stdout || "" };
+}
+
+/**
+ * O que está solto na pasta, pelo "git status". Lê a saída SEM aparar: a 1ª coluna pode ser um espaço
+ * (" M arquivo") e aparar comia a 1ª letra do primeiro caminho. core.quotepath=false: nome com acento vem
+ * como é, e não escapado entre aspas. ok=false (erro ou demora do git) significa "não sei": quem chama tem
+ * de tratar como impedimento, nunca como pasta limpa.
+ */
+export function statusDaPasta(dir) {
+  const r = git(dir, "-c", "core.quotepath=false", "status", "--porcelain");
+  const linhas = r.bruto.split("\n").filter(Boolean);
+  const arquivos = linhas.map((l) => l.slice(3).split(" -> ").pop().replace(/^"|"$/g, ""));
+  return { ok: r.ok, sujo: linhas.length > 0, arquivos, linhas };
 }
 
 /**
@@ -438,7 +453,9 @@ function impedimentoBasico(t) {
   const branch = git(dir, "branch", "--show-current").out;
   if (!branch) return `pasta ${t.pasta} não está numa branch`;
   if (["main", "master"].includes(branch)) return `pasta ${t.pasta} está na ${branch}: o robô não commita na main`;
-  if (git(dir, "status", "--porcelain").out) return `pasta ${t.pasta} tem mudanças sem commit`;
+  const estado = statusDaPasta(dir);
+  if (!estado.ok) return `não consegui conferir a pasta ${t.pasta} (o git status falhou ou demorou)`;
+  if (estado.sujo) return `pasta ${t.pasta} tem mudanças sem commit`;
   return null;
 }
 

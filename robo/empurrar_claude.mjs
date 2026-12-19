@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   FILA_PADRAO, PASTA_ESTADO, ARQ_STATUS, ARQ_PAUSAR, PASTA_DIARIO, pastaProgressoDe, RAIZ_ROBO, PASTA_DADOS,
-  CONFIG, lerFila, marcar, avaliar, caminhoPasta, git, lerVigia, lerStatusRobo, processoVivo, toleranciaDe,
+  CONFIG, lerFila, marcar, avaliar, caminhoPasta, git, statusDaPasta, lerVigia, lerStatusRobo, processoVivo, toleranciaDe,
 } from "./escalonador.mjs";
 import { dentroDoEscopo } from "./escopo.mjs";
 import { escolherFila, argsClaude, registrarGasto } from "./modelos.mjs";
@@ -198,9 +198,9 @@ function arquivosDaTarefa(dir, base) {
     const arvore = (r.stdout || "").trim().split("\n")[0];
     if ((r.status === 0 || r.status === 1) && /^[0-9a-f]{40,64}$/.test(arvore)) { de = arvore; descontou = outroLado.slice(0, 7); }
   }
-  const comitados = git(dir, "diff", "--name-only", de, "HEAD").out.split("\n").filter(Boolean);
-  const soltos = git(dir, "status", "--porcelain").out.split("\n").filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, "").split(" -> ").pop());
-  return { arquivos: [...new Set([...comitados, ...soltos])], descontou };
+  // core.quotepath=false: sem isso, nome com acento vinha escapado entre aspas e parecia fora do escopo.
+  const comitados = git(dir, "-c", "core.quotepath=false", "diff", "--name-only", de, "HEAD").out.split("\n").filter(Boolean).map((f) => f.replace(/^"|"$/g, ""));
+  return { arquivos: [...new Set([...comitados, ...statusDaPasta(dir).arquivos])], descontou };
 }
 
 // ---------- loop ----------
@@ -276,7 +276,8 @@ for (let ciclo = 1; ciclo <= MAX_CICLOS; ciclo++) {
   const ok = /RESULTADO:\s*OK\b/.test(saida);
   const headDepois = git(dir, "rev-parse", "HEAD").out;
   const houveCommit = headDepois !== headAntes;
-  const sujo = git(dir, "status", "--porcelain").out;
+  const estadoPasta = statusDaPasta(dir);
+  const sujo = estadoPasta.sujo;
 
   // Relatório de Exceção (PRINCE2): estouro de tolerância. Conta antes das outras falhas.
   const { arquivos: tocados, descontou } = houveCommit || sujo ? arquivosDaTarefa(dir, headAntes) : { arquivos: [], descontou: null };
@@ -296,6 +297,7 @@ for (let ciclo = 1; ciclo <= MAX_CICLOS; ciclo++) {
   else if (bloqueio) falha = `bloqueada pelo Claude: ${bloqueio[1].trim()}`;
   else if (!ok) falha = "o Claude não confirmou RESULTADO: OK";
   else if (!houveCommit && !t.diagnostico) falha = "sem commit novo";
+  else if (!estadoPasta.ok) falha = `não consegui conferir a pasta ${t.pasta} depois da tarefa (o git status falhou ou demorou)`;
   else if (sujo) falha = `sobraram mudanças sem commit em ${t.pasta}`;
 
   const novoStatus = falha ? "!" : t.diagnostico || t.entregaDireta ? "x" : "~";
@@ -325,7 +327,7 @@ for (let ciclo = 1; ciclo <= MAX_CICLOS; ciclo++) {
     arquivosTarefa: tocados.slice(0, 200),
     descontouMerge: descontou,
     vigiaBarrou: vigia.filter((v) => v.resultado === "barrou").length,
-    sujeira: sujo ? sujo.split("\n").slice(0, 20) : [],
+    sujeira: estadoPasta.linhas.slice(0, 20),
     respostaFinal: saida.trim().split("\n").slice(-25),
   });
 

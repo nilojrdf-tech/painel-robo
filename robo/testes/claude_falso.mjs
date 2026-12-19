@@ -20,6 +20,8 @@ if (modo === "merge") {
   const r = g("merge", "--no-edit", "origin/main"); if (r.status) { console.log(r.stdout + r.stderr); process.exit(1); }
   escrever("src/a.txt", "merge+ajuste " + Date.now()); g("add", "-A"); g("commit", "-qm", "ajuste depois do merge");
 }
+if (modo === "solto") escrever("src/a.txt", "mexido e largado sem commit " + Date.now() + "\n"); // arquivo rastreado, sem git add
+if (modo === "acento") { escrever("src/relatório.txt", "nome com acento " + Date.now() + "\n"); g("add", "-A"); g("commit", "-qm", "arquivo com acento no nome"); }
 if (modo === "aprende") { escrever("src/a.txt", "ap " + Date.now()); g("add", "-A"); g("commit", "-qm", "aprende");
   console.log("APRENDIZADO: os testes do backend rodam de dentro de backend/ com o Python da venv");
   // Token FALSO, montado na hora para não parecer um segredo de verdade no código.

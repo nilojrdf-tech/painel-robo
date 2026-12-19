@@ -78,4 +78,20 @@ const [e1, e2] = esc2.lerFila(FILA2).tarefas;
 conf("E. pasta comum dentro do repositório do projeto é impedimento", /não é a raiz de um checkout/.test(esc2.impedimentoDaPasta(e1) || ""), String(esc2.impedimentoDaPasta(e1)));
 conf("E. worktree de verdade continua pronta", esc2.impedimentoDaPasta(e2) === null, String(esc2.impedimentoDaPasta(e2)));
 
+// G. Lista de arquivos da tarefa: a 1ª letra do primeiro caminho do "git status" não some, nome com acento
+//    não vem escapado, e "git status" que falha é impedimento (não "pasta limpa").
+r = rodar("- [ ] G1 | ALTA | Area: a | Depende: nenhuma | Pasta: Proj | Escopo: src/** | Mexer num arquivo e esquecer o commit", "solto");
+conf("G. arquivo solto (' M src/a.txt') é lido inteiro: sem falsa exceção de escopo", r.d && !r.d.excecao && r.d.arquivosTarefa.join() === "src/a.txt" && /- \[!\] G1/.test(r.fila) && /MOTIVO: sem commit novo/.test(r.fila),
+  JSON.stringify({ fila: r.fila, ex: r.d?.excecao, arq: r.d?.arquivosTarefa }));
+g(proj, "checkout", "-q", "--", ".");
+r = rodar("- [ ] G2 | ALTA | Area: a | Depende: nenhuma | Pasta: Proj | Escopo: src/** | Criar um arquivo com acento no nome", "acento");
+conf("G. arquivo com acento no nome fica dentro do Escopo", /- \[~\] G2/.test(r.fila) && r.d && !r.d.excecao && r.d.arquivosTarefa.join() === "src/relatório.txt", JSON.stringify({ fila: r.fila, ex: r.d?.excecao, arq: r.d?.arquivosTarefa }));
+const esc = await import(pathToFileURL(path.join(robo, "escalonador.mjs")).href);
+const ruim = clonar("Ruim"); g(ruim, "switch", "-q", "-c", "tarefa");
+fs.writeFileSync(FILA, "- [ ] G3 | ALTA | Area: a | Depende: nenhuma | Pasta: Ruim | tarefa numa pasta em que o git status falha\n");
+const g3 = esc.lerFila(FILA).tarefas[0];
+conf("G. pasta sadia e limpa continua pronta", esc.impedimentoDaPasta(g3) === null, String(esc.impedimentoDaPasta(g3)));
+fs.writeFileSync(path.join(ruim, ".git", "index"), "isto não é um índice do git"); // o git status passa a falhar
+conf("G. git status que falha é impedimento (falha fechada)", /git status falhou/.test(esc.impedimentoDaPasta(g3) || ""), String(esc.impedimentoDaPasta(g3)));
+
 fs.rmSync(tmp, { recursive: true, force: true });
