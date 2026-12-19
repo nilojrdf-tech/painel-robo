@@ -63,10 +63,19 @@ test('sessão encerrada não fica em "trabalhando" mesmo com ajudante sem fim', 
 })
 
 test('lerPastasGitAsync lê as mesmas pastas que a versão que trava, e a de cache não espera o git', async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { execFileSync } = await import('node:child_process')
   const { lerPastasGit, lerPastasGitAsync, pastasGitComCache } = await import('./ao_vivo.mjs')
-  const raiz = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
-  const a = lerPastasGit(raiz).map((w) => `${w.nome}|${w.branch}`).sort()
-  const b = (await lerPastasGitAsync(raiz)).map((w) => `${w.nome}|${w.branch}`).sort()
-  assert.deepEqual(b, a)
-  const t0 = Date.now(); pastasGitComCache(raiz + '\\x-cache-teste'); assert.ok(Date.now() - t0 < 50, 'devolve na hora')
+  const raiz = mkdtempSync(join(tmpdir(), 'pastasgit-'))   // repositório de mentira, parado: o teste não depende do estado do projeto real
+  try {
+    const g = (...a) => execFileSync('git', ['-C', raiz, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'ignore' })
+    g('init', '-q'); writeFileSync(join(raiz, 'a.txt'), 'x'); g('add', '.'); g('commit', '-q', '-m', 'um')
+    const a = lerPastasGit(raiz).map((w) => `${w.nome}|${w.branch}|${w.commitAssunto}`).sort()
+    const b = (await lerPastasGitAsync(raiz)).map((w) => `${w.nome}|${w.branch}|${w.commitAssunto}`).sort()
+    assert.equal(a.length, 1)
+    assert.deepEqual(b, a)
+    const t0 = Date.now(); pastasGitComCache(join(raiz, 'x-cache-teste')); assert.ok(Date.now() - t0 < 50, 'devolve na hora')
+  } finally { rmSync(raiz, { recursive: true, force: true }) }
 })
