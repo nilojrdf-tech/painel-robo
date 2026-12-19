@@ -301,11 +301,14 @@ Para que serve: o painel não pode confiar só no que as sessões escrevem. Ele 
 6. "Trabalhando agora" confere o git: linha já na main vai para "Pronto"; sem atividade há mais de 1 h vira "parado?" (entrega 57). **Feito.**
 7. Ronda a cada 30 minutos, todos os dias, sem IA quando nada mudou, passando para 1 hora perto do limite de uso (PR 65). Pronta em branch, **ainda não juntada**: falta juntar com a main (conflito só na lista de testes) e rodar todos os testes.
    - Partes que ainda não existem: tentar de novo uma vez a tarefa travada; empurrar sessão parada há mais de 30 min ou PR pronto sem juntar; responder perguntas simples na ronda sem IA; aviso curto no Chat_IA só quando depender do dono; fila com menos de 2 itens chama a rodada com IA.
-8. Tarefa só com arquivo que existe (T13 na fila do robô). **Aberto.**
+8. Tarefa só com arquivo que existe: o chat e a ronda do gerente conferem o escopo antes de pôr na fila (PRs 80 e 85). **Feito.**
 9. "Trabalhando agora" pela atividade real: pastas de trabalho, sessões e fila (PR 64). Pronta em branch, **ainda não juntada**.
 10. CI do último commit da main no painel (entrega 60). **Feito.**
 11. Vigia do painel: confere 9 defeitos a cada 1 hora e lista em "Alertas do painel" (entrega 62). **Feito** (primeira versão: só avisa e registra o que é seguro).
 12. Guia para outra pessoa começar do zero (docs/COMECAR.md, entrega 63). **Feito.**
+13. Andamento com barras vivas, caminho crítico (PERT/CPM) e hora final: bloco no painel web (primeiro de toda página de projeto, lido de `local/progresso/painel.json` de cada projeto) e painel lateral do Claude (`ferramentas/painel-lateral`). Só leitura (PRs 77 a 84). **Feito.**
+14. Andamento que se atualiza sozinho: `ferramentas/andamento_auto.mjs` lê a fila do robô e o estado dele a cada 30 s; tarefa travada vira "precisa de você" com o motivo (PR 81). **Feito.**
+15. Pastas de trabalho já juntadas saem da tabela "Em andamento" e viram "N pastas para limpar" (PR 83). **Feito.**
 
 **Saída:** o painel mostra a realidade (o que roda, o que parou, o que já foi resolvido) sem depender de alguém lembrar de apagar uma linha.
 
