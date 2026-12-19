@@ -48,6 +48,9 @@ export const FAMILIAS = {
 }
 const ESCOPO_BANCO = /migrations?|migracoes|migracao|alembic|\.sql\b|schema|(^|[\\/])db([\\/]|$)|banco|database|prisma|seeds?([\\/]|$)|(^|[\\/])models?([\\/]|$)|sqlite|\.db$/
 
+/** O escopo aponta para banco, migração ou modelos? (mesma regra do podeSozinho; o empurrador também usa) */
+export const escopoDeBanco = (escopo) => [].concat(escopo || []).filter(Boolean).some((e) => ESCOPO_BANCO.test(semAcento(String(e))))
+
 const contem = (texto, palavra) => {
   const p = semAcento(palavra).trim()
   return !!p && semAcento(texto).includes(p)
@@ -125,9 +128,12 @@ export function lerDecisoes({ pasta = PASTA_GERENTE } = {}) {
   return readFileSync(a, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
 }
 
+/** Como o item (título) fica guardado no registro: uma linha só, até 120 letras. */
+export const itemDecisao = (item) => String(item || '').replace(/\s+/g, ' ').slice(0, 120)
+
 /** Uma linha por decisão. unica: não repete a mesma decisão (projeto, decisão, motivo, item) no mesmo dia. */
 export function registrarDecisao({ projeto, decisao, motivo, item }, { pasta = PASTA_GERENTE, agora = new Date(), unica = false } = {}) {
-  const reg = { quando: agora.toISOString(), projeto, decisao, motivo: String(motivo || '').slice(0, 300), item: String(item || '').replace(/\s+/g, ' ').slice(0, 120) }
+  const reg = { quando: agora.toISOString(), projeto, decisao, motivo: String(motivo || '').slice(0, 300), item: itemDecisao(item) }
   if (unica && lerDecisoes({ pasta }).some((d) => d.projeto === projeto && d.decisao === decisao && d.motivo === reg.motivo && d.item === reg.item && hojeISO(new Date(d.quando)) === hojeISO(agora))) return false
   mkdirSync(pasta, { recursive: true })
   appendFileSync(arquivoDecisoes(pasta), JSON.stringify(reg) + '\n')
@@ -138,6 +144,9 @@ const doDia = (apelido, decisao, { pasta = PASTA_GERENTE, agora = new Date() } =
   lerDecisoes({ pasta }).filter((d) => d.projeto === apelido && d.decisao === decisao && hojeISO(new Date(d.quando)) === hojeISO(agora))
 export const postasHoje = (apelido, opc) => doDia(apelido, 'pôs na fila', opc).length + doDia(apelido, 'pôs na fila (chat)', opc).length
 export const respondidasHoje = (apelido, opc) => doDia(apelido, 'respondeu', opc).length
+/** Títulos (como no registro) das propostas que o gerente segurou hoje ("só propôs"): ninguém as faz sem o dono,
+    nem a fila nem uma sessão empurrada pelo gancho de parada (ganchos/empurrador.mjs). */
+export const seguradasHoje = (apelido, opc) => new Set(doDia(apelido, 'só propôs', opc).map((d) => d.item))
 
 /* ---------------- pasta livre ---------------- */
 

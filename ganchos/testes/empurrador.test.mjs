@@ -11,6 +11,7 @@ const DADOS = path.join(T, 'dados');
 const ARQ = path.join(T, 'projetos.json');
 process.env.PAINEL_PROJETOS = ARQ;
 process.env.EMPURRADOR_DADOS = DADOS;
+process.env.PAINEL_GERENTE_DADOS = path.join(T, 'gerente');
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'empurrador.mjs');
 const E = await import('../empurrador.mjs');
 
@@ -270,6 +271,57 @@ test('item sensível com entrega parecida não pula por coincidência', () => {
   const item = 'Conferir o plano de login e permissões com o que já está pronto no código';
   montar({ itens: [item] });
   entregasEnv([{ quando: Date.now() - 1000, titulo: 'Plano de login e permissões conferido com o que já está pronto no código' }]);
-  assert.equal(E.decidir(ent()).empurrar, true);
+  // login e permissões é assunto sensível (mesma regra do gerente): não empurra, e a entrega parecida não marca concluído.
+  assert.equal(E.decidir(ent()).empurrar, false);
+  assert.equal(reg().at(-1).motivo, 'o que resta depende do dono');
   assert.equal(concl().a, undefined);
+  assert.equal(E.motivoFeito({ texto: item, completo: item }, { apelido: 'a', pasta: DADOS, agora: Date.now(), entregas: JSON.parse(process.env.EMPURRADOR_ENTREGAS) }), '');
+});
+
+// ---- auditoria: o empurrador segue a MESMA regra de assunto sensível do gerente ----
+test('mesma regra do gerente: migração, backup, login, schema e RLS dependem do dono', () => {
+  const sensiveis = ['Criar migração da tabela de permissões', 'Rodar a migration 012 no banco de dados', 'Ajustar regra de RLS entre empresas (multi-tenant)',
+    'Restaurar o backup de ontem', 'Mudar o login para aceitar e-mail', 'Alterar o schema do Supabase', 'Fix password reset e-mail template'];
+  for (const s of sensiveis) assert.equal(E.dependeDoDono(s), true, s);
+  assert.equal(E.dependeDoDono('Escrever a ajuda da tela'), false);
+  montar({ itens: [...sensiveis, 'Escrever a ajuda da tela'] });
+  assert.match(E.decidir(ent()).reason, /Escrever a ajuda da tela/);
+  montar({ itens: sensiveis });
+  assert.equal(E.decidir(ent()).empurrar, false);
+  assert.equal(reg().at(-1).motivo, 'o que resta depende do dono');
+});
+
+test('proposta do gerente que mexe no banco ou aponta para banco/migração não é empurrada', () => {
+  const l = { pessoas: [], palavras: [] };
+  const fontes = (t) => ({ tarefasDia: [t, { titulo: 'Arrumar o rodapé', item: 'x' }], plano: plano([]) });
+  assert.equal(E.escolherItem(fontes({ titulo: 'Arrumar a listagem', item: 'x', mexeNoBanco: true }), l).item, 'Arrumar o rodapé');
+  assert.equal(E.escolherItem(fontes({ titulo: 'Arrumar a listagem', item: 'x', escopo: ['app/migrations/'] }), l).item, 'Arrumar o rodapé');
+  assert.equal(E.escolherItem(fontes({ titulo: 'Arrumar a listagem', item: 'x', mudar: 'trocar a senha padrão' }), l).item, 'Arrumar o rodapé');
+  assert.equal(E.escolherItem(fontes({ titulo: 'Arrumar a listagem', item: 'x', mexeNoBanco: false, escopo: ['painel/'] }), l).item, 'Arrumar a listagem');
+});
+
+test('proposta que o gerente registrou hoje como "só propôs" não é empurrada', async () => {
+  const { registrarDecisao } = await import('../../painel/gerente_auto.mjs');
+  montar({ itens: [] });
+  const j = JSON.parse(fs.readFileSync(ARQ, 'utf8'));
+  j.projetos[0].gerente = true;
+  fs.writeFileSync(ARQ, JSON.stringify(j));
+  const d = new Date(), hoje = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const dir = path.join(T, 'gerente', hoje);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'a.json'), JSON.stringify({ ok: true, tarefas: [{ titulo: 'Arrumar  a listagem', item: 'x' }, { titulo: 'Arrumar o rodapé', item: 'y' }] }));
+  // sem decisão registrada: a primeira proposta é empurrada
+  assert.match(E.decidir(ent()).reason, /Arrumar a listagem/);
+  // o gerente segurou a primeira ("só propôs"): pula para a seguinte
+  registrarDecisao({ projeto: 'a', decisao: 'só propôs', motivo: 'tipo “outro” não é de baixo risco', item: 'Arrumar  a listagem' });
+  fs.rmSync(DADOS, { recursive: true, force: true });
+  assert.match(E.decidir(ent()).reason, /Arrumar o rodapé/);
+  // segurou as duas: o que resta depende do dono
+  registrarDecisao({ projeto: 'a', decisao: 'só propôs', motivo: 'x', item: 'Arrumar o rodapé' });
+  fs.rmSync(DADOS, { recursive: true, force: true });
+  assert.equal(E.decidir(ent()).empurrar, false);
+  assert.equal(reg().at(-1).motivo, 'o que resta depende do dono');
+  // decisão de outro projeto não vale para este
+  assert.equal(E.escolherItem({ tarefasDia: [{ titulo: 'Arrumar o rodapé', item: 'y' }], plano: plano([]) }, { pessoas: [], palavras: [] }, null, new Set()).item, 'Arrumar o rodapé');
+  fs.rmSync(path.join(T, 'gerente'), { recursive: true, force: true });
 });

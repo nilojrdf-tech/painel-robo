@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { lerProjetos, ARQ_PROJETOS } from '../painel/projetos.mjs';
 import { resumoGerente, lerPlano } from '../painel/gerente.mjs';
 import { entregaQueCobre, entregasDoProjeto } from '../painel/pergunta_feita.mjs';
-import { achaSensivel } from '../painel/gerente_auto.mjs';
+import { achaSensivel, escopoDeBanco, seguradasHoje, itemDecisao } from '../painel/gerente_auto.mjs';
 import { tarefasDoProjeto } from '../painel/chat.mjs';
 import { lerFontes, lerTrabalhoDoDia } from '../painel/gerente_rodada.mjs';
 import { ordensValidas, lerOrdens } from '../painel/ordens.mjs';
@@ -24,7 +24,8 @@ const LER_FIM = 200 * 1024;
 const sem = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// O que depende do dono (texto sem acento, minúsculo).
+// O que depende do dono (texto sem acento, minúsculo). Além desta lista, vale a MESMA regra de assunto sensível
+// do gerente (achaSensivel, em painel/gerente_auto.mjs): o que o gerente não faz sozinho, o empurrador não manda fazer.
 const SENSIVEL = [
   /\b(dinheiro|pagament|pagar|compra|comprar|assinatura|cobranca|cartao)/,
   /\b(servidor|producao|deploy|subida|easypanel|vps)/,
@@ -46,6 +47,7 @@ export function lerListas(arq = ARQ_PROJETOS) {
 export function dependeDoDono(texto, listas = { pessoas: [], palavras: [] }) {
   const t = sem(texto);
   if (SENSIVEL.some((r) => r.test(t))) return true;
+  if (achaSensivel(texto)) return true;
   if (listas.palavras.some((p) => t.includes(p))) return true;
   return listas.pessoas.some((p) => new RegExp(`(^|[^a-z0-9])${esc(p)}($|[^a-z0-9])`).test(t));
 }
@@ -71,20 +73,24 @@ export function acharProjeto(cwd, lista) {
   return melhor;
 }
 
-/** Próximo item que não depende do dono. { item } | { motivo: 'fila vazia' | 'so dono' }. */
-export function escolherItem({ tarefasDia = [], plano = '', controle = '' }, listas, pular = null) {
+/** Próximo item que não depende do dono. { item } | { motivo: 'fila vazia' | 'so dono' }.
+    seguradas: títulos (itemDecisao) das propostas que o gerente registrou hoje como "só propôs"; essas esperam o dono. */
+export function escolherItem({ tarefasDia = [], plano = '', controle = '' }, listas, pular = null, seguradas = null) {
   const r = resumoGerente({ plano, controle });
   const emAndamento = r.trabalhando.map((t) => sem(t));
   const jaFazendo = (txt) => { const k = sem(txt).slice(0, 40); return !!k && emAndamento.some((t) => t.includes(k)); };
   const candidatos = [];
   for (const t of tarefasDia) {
-    if (t && !t.estado && (t.titulo || t.item)) candidatos.push({ texto: String(t.titulo || t.item), completo: `${t.titulo || ''} ${t.item || ''}` });
+    if (!t || t.estado || !(t.titulo || t.item)) continue;
+    // Proposta do gerente: depende do dono se ele a segurou hoje, se mexe no banco ou se o escopo aponta para banco.
+    const dono = !!seguradas?.has(itemDecisao(t.titulo)) || t.mexeNoBanco === true || escopoDeBanco(t.escopo);
+    candidatos.push({ texto: String(t.titulo || t.item), completo: `${t.titulo || ''} ${t.item || ''} ${t.mudar || ''} ${[].concat(t.escopo || []).join(' ')}`, dono });
   }
   for (const p of r.pendentes) if (!p.depende) candidatos.push({ texto: p.texto, completo: p.texto });
   if (!candidatos.length) return { motivo: 'fila vazia' };
   let feitos = 0;
   for (const c of candidatos) {
-    if (dependeDoDono(c.completo, listas) || jaFazendo(c.texto)) continue;
+    if (c.dono || dependeDoDono(c.completo, listas) || jaFazendo(c.texto)) continue;
     if (pular && pular(c)) { feitos++; continue; }
     return { item: c.texto.replace(/\s+/g, ' ').trim() };
   }
@@ -203,7 +209,8 @@ export function decidir(entrada, { agora = Date.now(), pasta = PASTA_DADOS(), ar
       if (m) marcarConcluido(projeto.apelido, c.texto, m, { pasta, agora });
       return !!m;
     };
-    const r = escolherItem({ tarefasDia: dia?.tarefas || [], plano: fontes.plano, controle: fontes.controle }, lerListas(arqProjetos), pular);
+    let seguradas = null; try { if (dia) seguradas = seguradasHoje(projeto.apelido, { agora: new Date(agora) }); } catch { /* sem registro */ }
+    const r = escolherItem({ tarefasDia: dia?.tarefas || [], plano: fontes.plano, controle: fontes.controle }, lerListas(arqProjetos), pular, seguradas);
     if (!r.item) { zerar(); return fim(false, r.motivo === 'so dono' ? 'o que resta depende do dono' : 'a fila acabou'); }
     item = r.item;
     if (!arqEstado) return fim(false, 'sem identificador de sessão');
