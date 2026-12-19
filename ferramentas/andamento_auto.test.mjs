@@ -43,3 +43,15 @@ test('tarefa travada [!] aparece como "precisa de você" com o motivo', () => {
   assert.equal(f.tarefas[0].situacao, 'dono')
   assert.match(f.tarefas[0].estado, /rode git add/)
 })
+
+test('geral conta o que já terminou: tarefa pronta que sai da lista não derruba o número', async () => {
+  const { concluidasDe, geralDe, montarFonte } = await import('./andamento_auto.mjs')
+  const fila = [{ id: 't1', estado: 'x', depende: [], nome: 'T1', motivo: '' }, { id: 't2', estado: 'x', depende: [], nome: 'T2', motivo: '' }, { id: 't3', estado: ' ', depende: [], nome: 'T3', motivo: '', pasta: 'a' }]
+  const manual = { concluidas_base: 1, tarefas: [{ id: 'a', nome: 'A', situacao: 'pronto', percentual: 100 }, { id: 'b', nome: 'B', situacao: 'fila', percentual: 0 }] }
+  assert.equal(concluidasDe({ manual, fila }), 1 + 2 + 1)
+  const fonte = montarFonte({ manual, fila, status: null })
+  assert.equal(fonte.tarefas.some((t) => t.id === 'a'), false)   // pronta: fora da lista
+  assert.equal(geralDe(4, fonte.tarefas), Math.round(400 / 6))    // 4 prontas + t3 + b a 0%
+  assert.equal(geralDe(0, []), 0)
+  assert.equal(geralDe(0, [{ percentual: 40 }, { percentual: 20 }]), 30)
+})

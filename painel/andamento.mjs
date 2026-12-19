@@ -44,7 +44,9 @@ export function lerAndamento({ arquivo = arquivoAndamento(), agora = Date.now() 
   }
   const ref = Date.parse(j?.referencia)
   const marcos = Number.isFinite(ref) && Array.isArray(j?.marcos) ? j.marcos.filter((m) => m && Number.isFinite(Number(m.minutos))).slice(0, 6).map((m) => ({ nome: txt(m.nome, 120), quando: ref + Number(m.minutos) * 60000, aviso: txt(m.aviso, 120) })) : []
-  const r = { existe: true, mtime, atualizado: txt(j?.atualizado, 40), tarefas, marcos }
+  // 'geral' e 'concluidas' vêm do gerador: o que já terminou conta 100%, senão o geral despenca quando a tarefa pronta sai da lista.
+  const geral = Number.isFinite(Number(j?.geral)) && j.geral !== null ? Math.max(0, Math.min(100, Math.round(Number(j.geral)))) : null
+  const r = { existe: true, mtime, atualizado: txt(j?.atualizado, 40), tarefas, marcos, geral }
   ultimoBom.set(arquivo, r)
   return r
 }
@@ -77,7 +79,8 @@ const curto = (n) => (n.length > NOME_MAX ? n.slice(0, NOME_MAX - 1).trimEnd() +
 function corpoGrupo(dados, { apelido = '', esperando = null, titulo = '' } = {}) {
   const todas = (dados?.tarefas || []).filter((t) => !apelido || t.projeto === apelido)
   if (!todas.length) return ''
-  const media = Math.round(todas.reduce((s, t) => s + t.pct, 0) / todas.length)
+  const mediaVisivel = Math.round(todas.reduce((s, t) => s + t.pct, 0) / todas.length)
+  const media = !apelido && Number.isFinite(dados?.geral) ? dados.geral : mediaVisivel
   const donos = todas.filter((t) => t.situacao === 'dono')
   const andando = todas.filter((t) => t.situacao === 'trabalhando')
   const fila = todas.filter((t) => t.situacao === 'fila')

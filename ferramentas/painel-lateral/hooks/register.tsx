@@ -67,9 +67,10 @@ export const register: Register = on => {
       return <Text dimColor>Aguardando o arquivo de andamento...</Text>
     }
     const viva = tic % 2 === 0
-    const total = Math.round(
-      d.tarefas.reduce((s, t) => s + t.percentual, 0) / d.tarefas.length,
-    )
+    // O geral vem do gerador (conta o que já terminou); se faltar, média das tarefas visíveis.
+    const total = typeof d.geral === 'number'
+      ? Math.round(d.geral)
+      : Math.round(d.tarefas.reduce((s, t) => s + t.percentual, 0) / d.tarefas.length)
     const sit = (t: any) =>
       t.percentual >= 100
         ? 'pronto'
