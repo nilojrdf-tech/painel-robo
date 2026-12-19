@@ -81,3 +81,24 @@ test('já tinha o registrar e falta o empurrador: liga acrescenta só o que falt
   assert.ok(!JSON.stringify(f).includes('empurrador.mjs') && !JSON.stringify(f).includes('registrar.mjs'))
   assert.equal(f.hooks.Stop[0].hooks[0].command, 'echo meu')
 })
+
+// Auditoria do back end (18/12/2026): ligado só em parte → ligar → desligar. A cópia de antes já tinha ganchos do PainelRobô;
+// devolvê-la inteira deixaria os ganchos antigos ligados com a mensagem "voltou como era".
+test('ligado só em parte: depois de ligar e desligar não sobra nenhum gancho do PainelRobô', () => {
+  writeFileSync(S, ORIGINAL)
+  g.ligarGanchos()
+  const j = JSON.parse(readFileSync(S, 'utf8'))
+  j.hooks.Stop = j.hooks.Stop.map((x) => ({ ...x, hooks: x.hooks.filter((h) => !h.command.includes('empurrador.mjs')) })).filter((x) => x.hooks.length)
+  writeFileSync(S, JSON.stringify(j))
+  try { unlinkSync(join(process.env.PAINEL_GANCHOS_DADOS, 'estado.json')) } catch { /* como numa versão antiga, sem estado */ }
+  assert.equal(g.estadoGanchos().parcial, true)
+  g.ligarGanchos()
+  assert.equal(g.estadoGanchos().ligados, true)
+  g.desligarGanchos()
+  const fim = readFileSync(S, 'utf8')
+  assert.doesNotMatch(fim, /registrar\.mjs|empurrador\.mjs/)
+  assert.match(fim, /echo meu/)
+  const e = g.estadoGanchos()
+  assert.equal(e.ligados, false)
+  assert.equal(e.parcial, false)
+})

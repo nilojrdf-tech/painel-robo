@@ -20,6 +20,7 @@ import { resumoGerente } from './gerente.mjs'
 import { entregasDoProjeto } from './entregas.mjs'
 import { lerProjetos, PASTA_PAINEL, absolutoNoProjeto } from './projetos.mjs'
 import { escolher, argsClaude, registrarGasto } from '../robo/modelos.mjs'
+import { lerEscopo } from '../robo/escopo.mjs'
 import { deveRodarDeNovo, MAX_RODADAS_DIA, impressaoDigital, nadaNovo, lerDigital, gravarDigital, registrarLog, ehErroDeLimite, gastoPassouDe80, marcarIntervalo60 } from './gerente_agenda.mjs'
 
 // A agenda mora em gerente_agenda.mjs (sem importar este arquivo, que roda pela linha de comando).
@@ -109,6 +110,9 @@ function extrairJSON(texto) {
 }
 
 const escopoValido = (e) => typeof e === 'string' && e.trim() && !isAbsolute(e) && !/(^|[\\/])\.\.([\\/]|$)/.test(e) && !/^[a-z]:/i.test(e)
+/** A fila aceita este escopo? (mesma regra de robo/escopo.mjs: sem espaço nem acento, até 12 padrões.) Recusar aqui
+    evita propor uma tarefa que a fila recusaria na hora de entrar. */
+const escopoDaFilaOk = (escopo) => { try { return lerEscopo(escopo.join(', ')).length > 0 } catch { return false } }
 const norm = (s) => String(s || '').toLowerCase().replace(/[*`_]/g, '').replace(/\s+/g, ' ').trim()
 const PROIBIDO_SIMPLES = /dinheiro|pagamento|compra|assinatura|servidor|produ[çc][ãa]o|deploy|publicar|cliente|senha|segredo|chave|token|\.env|apagar|excluir|deletar/i
 
@@ -129,6 +133,7 @@ export function conferirResposta(obj, resumo) {
     if (emAndamento.some((a) => a.includes(norm(titulo)))) { descartes.push(`"${titulo}": já está em andamento`); continue }
     const escopo = (Array.isArray(t.escopo) ? t.escopo : [t.escopo]).filter(Boolean)
     if (!escopo.length || !escopo.every(escopoValido)) { descartes.push(`"${titulo}": escopo inválido`); continue }
+    if (!escopoDaFilaOk(escopo)) { descartes.push(`"${titulo}": escopo que a fila não aceita (use caminhos sem espaço e sem acento, no máximo 12)`); continue }
     // Toda tarefa diz o que mudar, em quais arquivos (escopo) e como testar; sem isso quem pega a tarefa trava.
     const mudar = String(t.mudar || '').trim(), teste = String(t.teste || '').trim()
     if (mudar.length < 15) { descartes.push(`"${titulo}": não diz o que mudar`); continue }
@@ -163,8 +168,10 @@ export function executarClaude(pedido, cwd, { modelo, esforco, minutos = 5, turn
   if (esforco) sel.esforco = esforco
   if (nivel) sel.nivel = nivel
   return new Promise((res) => {
-    const filho = spawn(`${cmd} -p --output-format json${argsClaude(sel)} --max-turns ${turnos} --permission-mode default --allowedTools "Read Grep Glob" --disallowedTools "Bash Edit Write NotebookEdit WebFetch WebSearch"`,
-      { cwd, shell: true, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    const filho = spawn(`${cmd} -p --output-format json${argsClaude(sel)} --max-turns ${turnos} --permission-mode default --allowedTools "Read Grep Glob" --disallowedTools "Bash PowerShell Edit Write NotebookEdit WebFetch WebSearch"`,
+      // PAINELROBO_SEM_EMPURRAO: esta chamada é do próprio PainelRobô (gerente ou chat); o gancho de parada
+      // (ganchos/empurrador.mjs) vê a variável e não manda a sessão "continuar com o próximo item".
+      { cwd, shell: true, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PAINELROBO_SEM_EMPURRAO: '1' } })
     let out = '', err = '', estourou = false
     filho.stdout.setEncoding('utf8').on('data', (d) => { if (out.length < 16e6) out += d })
     filho.stderr.setEncoding('utf8').on('data', (d) => { if (err.length < 1e6) err += d })
@@ -187,6 +194,9 @@ export function executarClaude(pedido, cwd, { modelo, esforco, minutos = 5, turn
         tokens: (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0),
         erro: j.is_error ? String(j.result || j.subtype || 'erro').slice(0, 300) : '' })
     })
+    // Se o Claude não abrir ou sair antes de ler o pedido, a escrita falha (EPIPE): sem isto o erro derrubava a rodada
+    // inteira antes de gravar o resultado. O "close" logo abaixo já devolve a falha.
+    filho.stdin.on('error', () => {})
     filho.stdin.end(pedido)
   })
 }

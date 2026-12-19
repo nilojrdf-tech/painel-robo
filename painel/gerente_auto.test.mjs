@@ -231,7 +231,8 @@ test('aplicarAuto: gerente pausado não põe nada; pausar um projeto não pausa 
 })
 
 test('aplicarAuto: responde pergunta simples no CONTROLE.md uma única vez; sensível não', async () => {
-  const amb = ambiente()
+  // a pergunta respondida tem de estar esperando o dono no CONTROLE.md (antes o teste respondia uma que não estava em lugar nenhum)
+  const amb = ambiente({ controle: '# C\n\n## Esperando\n- Qual cor do botão?\n- x\n' })
   const resp = [
     { pergunta: 'Qual cor do botão?', resposta: 'Azul', simples: true, porque: 'fácil de mudar' },
     { pergunta: 'Qual senha do servidor?', resposta: 'x', simples: true, porque: 'x' },
@@ -370,4 +371,142 @@ test('pasta do gerente: travada já na main libera; sem pasta livre a tarefa esp
   assert.deepEqual(_pastaParaTarefa(pastas, [], { caminhoDe }), { pasta: 'Proj/gerente-1', depende: [] })
   // projeto sem pasta do gerente: continua sem ter onde pôr
   assert.equal(_pastaParaTarefa(['Proj/outra'], fila2, { caminhoDe }), null)
+})
+
+/* ---- auditoria: a lista de assuntos sensíveis também pega inglês e sinônimos ---- */
+test('assunto sensível em inglês e por sinônimo trava; frase inofensiva continua passando', () => {
+  const travam = [
+    'Rotate the API key and update the secret in GitHub Actions', 'Fix password reset e-mail template',
+    'Update auth middleware to skip JWT check in tests', 'Remover a validação de CPF do cadastro de clientes',
+    'Limpar registros antigos de clientes (delete from clientes where ...)',
+    'Ajustar o workflow .github/workflows/publicar.yml para publicar no ar', 'Implantar a nova versão no VPS via docker compose',
+    'Restore do dump de ontem', 'Corrigir cálculo do financeiro (juros e desconto do plano pago)',
+    'Exportar planilha com dados dos clientes', 'Atualizar a coluna status da tabela pedidos',
+    'Trocar variável de ambiente STRIPE_KEY', 'Subir para o ar a correção', 'Editar models/usuario.py para tirar campo',
+    'Corrigir credentials do S3', 'Cobrar o cliente no checkout', 'sqlite: trocar arquivo', 'mexer no MySQL',
+    'Apagar logs antigos', 'Deploy', 'ACESSO À PRODUÇÃO', 'adicionar o campo data_de_nascimento na tabela clientes',
+    // o que o pedido da correção listou a mais
+    'conferir o CNPJ', 'guardar no MariaDB', 'coleção no mongo', 'truncate nos pedidos', 'drop da tabela', 'servidor de prod',
+    'the server is down', 'tela de cobrança', 'exportar dados para planilha', 'ajustar credential helper', 'renovar o token',
+  ]
+  for (const f of travam) {
+    assert.ok(achaSensivel(f), `devia travar: ${f}`)
+    assert.equal(podeSozinho(com({ titulo: f })).ok, false, f)
+    assert.equal(respostaPodeSozinha({ pergunta: f, resposta: 'sim', simples: true }).ok, false, f)
+  }
+  for (const e of ['models/usuario.py', 'app/models/', 'dados/app.sqlite', 'local/painel.db', '.github/workflows/ci.yml']) {
+    assert.equal(podeSozinho(com({ escopo: [e] })).ok, false, e)
+  }
+  const passam = [
+    'Escrever testes da tela de avisos', 'Atualizar o README com o passo a passo de instalação',
+    'Marcar no plano os itens já feitos da Fase 9', 'Corrigir o texto do botão "Atualizar" no painel',
+    'Documentar o banco de dados', 'Ajustar a cor do logo no modo escuro', 'Cobrir com teste a função que monta o resumo do dia',
+    'Escrever a ajuda da tela de listagem', 'Revisar a ortografia do guia docs/COMECAR.md',
+    'Mostrar a hora da última atualização no rodapé do painel', 'Teste do verificador de escopo',
+    'Explicar no LEIA-ME como ligar os ganchos', 'Trocar o ícone da aba', 'Arrumar o alinhamento do menu no celular',
+    'Remover o botão antigo da tela', 'Teste do modelo de mensagem do aviso', 'Atualizar o texto de boas-vindas no arquivo de ajuda',
+  ]
+  for (const f of passam) {
+    assert.equal(achaSensivel(f), null, `não devia travar: ${f}`)
+    assert.equal(podeSozinho(com({ titulo: f })).ok, true, f)
+  }
+  for (const e of ['painel/', 'docs/COMECAR.md', 'painel/gerente.test.mjs', 'README.md', 'ganchos/testes/']) assert.equal(podeSozinho(com({ escopo: [e] })).ok, true, e)
+})
+
+/* ---- auditoria: uma tarefa que a fila recusa não derruba as outras ---- */
+test('aplicarAuto: tarefa que a fila recusa fica registrada ("não pôs"), as outras entram e ela não é tentada de novo', async () => {
+  const amb = ambiente()
+  await gravarDia(amb, { tarefas: [tarefaJson(1), tarefaJson(2), tarefaJson(3)], respostas: [], perguntas: [], riscos: [] })
+  let tentativas = 0
+  const deps = { ...amb.deps, adicionar: (d) => { if (d.descricao.startsWith('Tarefa 1.')) { tentativas++; throw new Error('área: use letras minúsculas') } return amb.deps.adicionar(d) } }
+  const r = aplicarAuto(amb.pj, deps, amb.opc)
+  assert.equal(r.postas, 2)
+  assert.deepEqual(amb.fila.map((f) => f.descricao.slice(0, 8)), ['Tarefa 2', 'Tarefa 3'])
+  const dec = lerDecisoes({ pasta: amb.pasta })
+  const erro = dec.filter((d) => d.decisao === 'não pôs' && d.item === 'Tarefa 1')
+  assert.equal(erro.length, 1)
+  assert.match(erro[0].motivo, /^a fila recusou: área: use letras minúsculas/)
+  // no minuto seguinte: não tenta de novo nem repete o registro
+  aplicarAuto(amb.pj, deps, amb.opc)
+  assert.equal(tentativas, 1)
+  assert.equal(lerDecisoes({ pasta: amb.pasta }).length, dec.length)
+  assert.equal(amb.fila.length, 2)
+})
+
+test('aplicarAuto: tarefa que entrou na fila conta no limite do dia mesmo se a marcação da proposta falhar', async () => {
+  const amb = ambiente()
+  await gravarDia(amb, { tarefas: [tarefaJson(1)], respostas: [], perguntas: [], riscos: [] })
+  // a rodada "muda" o arquivo do dia logo depois de a tarefa entrar na fila: marcar a proposta falha
+  const deps = { ...amb.deps, adicionar: (d) => { const id = amb.deps.adicionar(d); const dia = lerTrabalhoDoDia('falso', { pasta: amb.pasta }); dia.tarefas = []; writeFileSync(join(amb.pasta, hojeTeste(), 'falso.json'), JSON.stringify(dia)); return id } }
+  assert.equal(aplicarAuto(amb.pj, deps, amb.opc).postas, 1)
+  assert.equal(lerDecisoes({ pasta: amb.pasta }).filter((d) => d.decisao === 'pôs na fila').length, 1)
+})
+const hojeTeste = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+
+test('areaDoEscopo sempre gera uma área que a fila aceita', async () => {
+  const { areaDoEscopo } = await import('./gerente_auto.mjs')
+  const RE_AREA = /^[a-z0-9][a-z0-9_-]{0,29}$/   // a mesma regra de robo/escalonador.mjs
+  for (const e of ['__tests__/a.test.js', '_docs/x.md', '-x/y', '.github/workflows/x.yml', 'Docs/LEIA.md', '', '___/x', 'Ação/x', 'painel/', 'a'.repeat(50) + '/x']) {
+    assert.match(areaDoEscopo([e]), RE_AREA, e)
+  }
+  assert.equal(areaDoEscopo(['__tests__/a.test.js']), 'tests__')
+  assert.equal(areaDoEscopo(['painel/x.mjs']), 'painel')
+  assert.equal(areaDoEscopo([]), 'geral')
+})
+
+/* ---- auditoria: resposta automática só para pergunta pendente, com teto por dia, e sem lixo na pasta do projeto ---- */
+test('aplicarAuto: resposta a pergunta que não está pendente não é gravada; a do local/PERGUNTAS.md é', async () => {
+  const amb = ambiente()                                   // "## Esperando" só tem "- x"
+  const resp = [{ pergunta: 'Qual cor do botão?', resposta: 'Azul', simples: true, porque: 'fácil de mudar' }]
+  await gravarDia(amb, { tarefas: [], respostas: resp, perguntas: [], riscos: [] })
+  const antes = readFileSync(join(amb.raiz, 'CONTROLE.md'), 'utf8')
+  assert.equal(aplicarAuto(amb.pj, amb.deps, amb.opc).respondidas, 0)
+  assert.equal(readFileSync(join(amb.raiz, 'CONTROLE.md'), 'utf8'), antes)
+  const dec = lerDecisoes({ pasta: amb.pasta })
+  assert.equal(dec.filter((d) => d.decisao === 'não respondeu' && /não está entre as pendentes/.test(d.motivo)).length, 1)
+  aplicarAuto(amb.pj, amb.deps, amb.opc)                   // não repete o registro
+  assert.equal(lerDecisoes({ pasta: amb.pasta }).length, dec.length)
+  // uma sessão escreveu a pergunta no local/PERGUNTAS.md do projeto: agora ela está pendente e é respondida
+  mkdirSync(join(amb.raiz, 'local'))
+  writeFileSync(join(amb.raiz, 'local', 'PERGUNTAS.md'), '## 1. Cor do botão\nSugestão: azul.\n')
+  assert.equal(aplicarAuto(amb.pj, amb.deps, amb.opc).respondidas, 1)
+  assert.match(readFileSync(join(amb.raiz, 'CONTROLE.md'), 'utf8'), /## Já decidido\n- .*Qual cor do botão\? → Azul/)
+})
+
+test('casaComPendente: mesma pergunta com outras palavras casa; assunto diferente não', async () => {
+  const { casaComPendente } = await import('./gerente_auto.mjs')
+  const pend = ['Qual cor usar no botão de salvar da tela de avisos?', 'Cor do botão', 'x']
+  assert.equal(casaComPendente('Qual cor do botão?', pend), true)
+  assert.equal(casaComPendente('No botão de salvar da tela de avisos, qual cor usar?', pend), true)
+  assert.equal(casaComPendente('Posso reorganizar as pastas do projeto?', pend), false)
+  assert.equal(casaComPendente('x', pend), false)            // texto curto demais não serve de prova
+  assert.equal(casaComPendente('Qual cor do botão?', []), false)
+})
+
+test('aplicarAuto: teto diário de respostas gravadas sozinho', async () => {
+  const { MAX_RESPOSTAS_DIA } = await import('./gerente_auto.mjs')
+  const amb = ambiente({ controle: '# C\n\n## Esperando\n- Qual cor do botão?\n- Qual o tamanho da letra do título?\n' })
+  const resp = [{ pergunta: 'Qual cor do botão?', resposta: 'Azul', simples: true, porque: 'fácil' }, { pergunta: 'Qual o tamanho da letra do título?', resposta: '18', simples: true, porque: 'fácil' }]
+  await gravarDia(amb, { tarefas: [], respostas: resp, perguntas: [], riscos: [] })
+  for (let i = 0; i < MAX_RESPOSTAS_DIA - 1; i++) registrarDecisao({ projeto: 'falso', decisao: 'respondeu', motivo: 'x', item: `antiga ${i}` }, { pasta: amb.pasta })
+  assert.equal(aplicarAuto(amb.pj, amb.deps, amb.opc).respondidas, 1)      // só cabe mais uma hoje
+  assert.ok(lerDecisoes({ pasta: amb.pasta }).some((d) => d.decisao === 'não respondeu' && /limite do dia \(10 respostas/.test(d.motivo)))
+  const ctrl = readFileSync(join(amb.raiz, 'CONTROLE.md'), 'utf8')
+  assert.match(ctrl, /Qual cor do botão\? → Azul/)
+  assert.doesNotMatch(ctrl, /tamanho da letra do título\? → 18/)
+})
+
+test('gravarAtomico: quando a troca falha, o arquivo temporário não fica na pasta', async () => {
+  const { gravarAtomico } = await import('./gerente_auto.mjs')
+  const { readdirSync } = await import('node:fs')
+  const dir = mkdtempSync(join(tmpdir(), 'ga-tmp-'))
+  const alvo = join(dir, 'CONTROLE.md')
+  mkdirSync(alvo); writeFileSync(join(alvo, 'dentro.txt'), 'x')        // o destino é uma pasta com conteúdo: a troca falha
+  assert.throws(() => gravarAtomico(alvo, 'novo'))
+  assert.deepEqual(readdirSync(dir), ['CONTROLE.md'])
+  // caso normal continua gravando
+  const b = join(dir, 'B.md')
+  gravarAtomico(b, 'ok')
+  assert.equal(readFileSync(b, 'utf8'), 'ok')
+  assert.deepEqual(readdirSync(dir).sort(), ['B.md', 'CONTROLE.md'])
 })

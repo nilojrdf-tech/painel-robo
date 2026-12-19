@@ -22,6 +22,17 @@ export function deveRodarDeNovo(agora, ultima, { minutos = INTERVALO_MIN } = {})
   return agora.getTime() - t >= minutos * 60000
 }
 
+// Depois de lançar a rodada de um projeto, espera no mínimo este tempo antes de lançar a dele de novo, mesmo que o
+// arquivo do dia não mude (rodada que morre sem gravar era relançada a cada minuto, sem teto, e tirava a vez dos outros).
+export const ESPERA_RELANCAR_MIN = 10
+// Rodada que não termina (processo pendurado): depois deste tempo a fila mata o processo e libera o gerente.
+export const MAX_RODADA_MIN = 15
+/** Pode lançar a rodada deste projeto agora? `lancados` é um Map apelido → hora (ms) do último lançamento, em memória. */
+export function podeLancar(lancados, apelido, agora = new Date(), { minutos = ESPERA_RELANCAR_MIN } = {}) {
+  const t = lancados?.get?.(apelido)
+  return !(Number.isFinite(t) && agora.getTime() - t < minutos * 60000)
+}
+
 /** Última vez que o gerente olhou o projeto: a maior entre a rodada (quando) e a conferência sem IA (conferidoEm). */
 export function ultimaConferencia(r) {
   const ts = [r?.quando, r?.conferidoEm].map((x) => (x ? Date.parse(x) : NaN)).filter(Number.isFinite)

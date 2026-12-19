@@ -146,6 +146,7 @@ function filaDoProjetoVazia(pj) {
   const rodando = st?.estado === "rodando" && dele.some((t) => t.id === st.tarefa);
   return !rodando && !dele.some((t) => t.status === " ");
 }
+const gerenteLancados = new Map(); // apelido → hora (ms) do último lançamento da rodada (ver podeLancar em gerente_agenda.mjs)
 async function agendaGerente() {
   if (gerenteRodando || CONFIG.somenteTela || CONFIG.gerente === false || !roboAtivo() || !fs.existsSync(ARQ_GERENTE)) return;
   try {
@@ -170,6 +171,7 @@ async function agendaGerente() {
     const iv = ag.intervaloAtual(g.PASTA_GERENTE, agora).minutos;
     const resto = (x) => {
       try {
+        if (!ag.podeLancar(gerenteLancados, x.apelido, agora)) return false; // acabou de ser lançada: dá a vez aos outros
         const r = g.lerTrabalhoDoDia(x.apelido, { agora });
         if (!r) return true; // ainda sem rodada hoje
         if ((r.rodadas || 0) >= (g.MAX_RODADAS_DIA || ag.MAX_RODADAS_DIA)) return false;
@@ -183,11 +185,15 @@ async function agendaGerente() {
     if (!p) return;
     const filaTexto = (() => { const nomes = nomesDoProjeto(p); const st = lerStatusRobo(); return ag.filaParaDigital(lerFila(FILA_PADRAO).tarefas.filter((t) => nomes.includes(t.projeto)), st?.estado === "rodando" ? st.tarefa : ""); })();
     gerenteRodando = true;
+    gerenteLancados.set(p.apelido, agora.getTime());
     fs.mkdirSync(g.PASTA_GERENTE, { recursive: true });
     const log = fs.openSync(path.join(g.PASTA_GERENTE, "rodadas.log"), "a");
     fs.writeSync(log, `\n== ${agora.toLocaleString("pt-BR")} rodada automática: ${p.apelido}\n`);
     const filho = spawn(process.execPath, [ARQ_GERENTE, p.apelido, "--automatica"], { cwd: path.dirname(path.dirname(ARQ_GERENTE)), windowsHide: true, stdio: ["ignore", log, log], env: { ...process.env, GERENTE_FILA: filaTexto } });
-    const fim = () => { gerenteRodando = false; try { fs.closeSync(log); } catch {} };
+    // Rodada pendurada (o processo não termina): mata depois de MAX_RODADA_MIN e libera o gerente, em vez de travar até reiniciar.
+    const relogio = setTimeout(() => { try { fs.writeSync(log, `rodada passou de ${ag.MAX_RODADA_MIN} min: encerrada pela fila\n`); } catch {} try { filho.kill(); } catch {} fim(); }, ag.MAX_RODADA_MIN * 60000);
+    let acabou = false;
+    const fim = () => { if (acabou) return; acabou = true; clearTimeout(relogio); gerenteRodando = false; try { fs.closeSync(log); } catch {} };
     filho.on("close", fim); filho.on("error", fim);
   } catch (e) { gerenteRodando = false; console.error("gerente:", e.message); }
 }
