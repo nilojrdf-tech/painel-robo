@@ -63,3 +63,24 @@ test('corte do logo: subtítulo pequeno embaixo sai; acento e logo sem subtítul
   assert.equal(fracaoDasLinhas(linhas(100, [[5, 70], [71, 95]])), 1)          // vão de acento não separa
   assert.equal(fracaoDasLinhas(linhas(100, [[5, 30], [40, 50]])), 1)          // faixa de cima: não é subtítulo
 })
+
+// Auditoria do back end (18/12/2026): "registro" e "mensagens" são arquivos internos do chat (local/chat/<nome>.jsonl).
+test('apelidos que o painel usa para si não entram no seletor', async () => {
+  const { spawnSync } = await import('node:child_process')
+  const outra = mkdtempSync(join(tmpdir(), 'projetos-reservados-'))
+  const mk = (n) => { const p = join(outra, n); mkdirSync(p); return p }
+  writeFileSync(join(outra, 'projetos.json'), JSON.stringify({ projetos: [
+    { nome: 'Geral', apelido: 'geral', pasta: mk('a') }, { nome: 'Registro', apelido: 'registro', pasta: mk('b') },
+    { nome: 'Mensagens', apelido: 'mensagens', pasta: mk('c') }, { nome: 'Bom', apelido: 'bom', pasta: mk('d') },
+  ] }))
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const { lerProjetos } = await import(${JSON.stringify(new URL('./projetos.mjs', import.meta.url).href)}); const x = lerProjetos(); console.log(JSON.stringify({ ok: x.lista.map((p) => p.apelido), fora: x.recusados.length }))`], { env: { ...process.env, PAINEL_PROJETOS: join(outra, 'projetos.json') }, encoding: 'utf8' })
+  assert.deepEqual(JSON.parse(r.stdout), { ok: ['bom'], fora: 3 })
+})
+
+test('o tamanho do logo é lido uma vez e de novo só quando o arquivo muda', async () => {
+  const { logoTemNome } = await import('./projetos.mjs')
+  assert.equal(logoTemNome('logos/largo.svg'), true)
+  assert.equal(logoTemNome('logos/largo.svg'), true)
+  writeFileSync(join(raiz, 'logos', 'largo.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><!-- agora quadrado --></svg>')
+  assert.equal(logoTemNome('logos/largo.svg'), false)
+})

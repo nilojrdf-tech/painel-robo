@@ -70,7 +70,8 @@ function pagina(res, html, cabecalho) {
   res.writeHead(200, { ...BASE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': cabecalho }); res.end(nonce ? html.split(MARCA_NONCE).join(nonce) : html)
 }
 
-http.createServer(async (req, res) => {
+// Atende um pedido. Qualquer erro aqui dentro é apanhado por quem chama (logo abaixo): o painel nunca cai por causa de um pedido.
+async function atender(req, res) {
   if (!hostOk(req.headers.host)) return texto(res, 403, 'host não permitido')
   let rota, atualizar = false, lido = false, embutido = false, comV = false
   try { const u = new URL(req.url, 'http://x'); rota = decodeURIComponent(u.pathname); atualizar = u.searchParams.get('atualizar') === '1'; lido = u.searchParams.get('lido') === '1'; embutido = u.searchParams.get('embutido') === '1'; comV = u.searchParams.get('v') === VERSAO.id } catch { rota = null }
@@ -218,14 +219,16 @@ http.createServer(async (req, res) => {
     if (rota === '/favicon.ico') {
       const abs = arquivoIcone('icone-192.png')
       if (!abs) return texto(res, 404, 'não encontrado')
+      const dados = readFileSync(abs)
       res.writeHead(200, { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-type': 'image/png' })
-      return res.end(readFileSync(abs))
+      return res.end(dados)
     }
     if (rota.startsWith('/app/icones/')) {
       const abs = arquivoIcone(rota.slice('/app/icones/'.length))
       if (!abs) return texto(res, 404, 'não encontrado')
+      const dados = readFileSync(abs)
       res.writeHead(200, { 'cache-control': cacheV(comV), 'x-content-type-options': 'nosniff', 'content-type': 'image/png' })
-      return res.end(readFileSync(abs))
+      return res.end(dados)
     }
     // Só leitura: avisos do robô depois de ?desde=<ms>; a tela mostra como aviso do navegador (título, projeto, quando).
     if (rota === '/avisos.json') {
@@ -277,16 +280,18 @@ http.createServer(async (req, res) => {
     if (rota.startsWith('/marca/')) {
       const a = arquivoMarca(rota.slice('/marca/'.length))
       if (!a) return texto(res, 404, 'não encontrado')
+      const dados = readFileSync(a.abs)
       res.writeHead(200, { 'cache-control': cacheV(comV), 'x-content-type-options': 'nosniff', 'content-type': a.tipo,
         'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" })
-      return res.end(readFileSync(a.abs))
+      return res.end(dados)
     }
     if (rota.startsWith('/logo/')) {
       const l = arquivoLogo(rota.slice('/logo/'.length))
       if (!l) return texto(res, 404, 'não encontrado')
+      const dados = readFileSync(l.abs)
       res.writeHead(200, { 'cache-control': 'max-age=300', 'x-content-type-options': 'nosniff', 'content-type': l.tipo,
         'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:" })
-      return res.end(readFileSync(l.abs))
+      return res.end(dados)
     }
     if (rota === '/implantacao' || rota === '/graficos') {
       const p = lista.find((x) => x.painelBonito)
@@ -311,9 +316,21 @@ http.createServer(async (req, res) => {
     try { mkdirSync(join(aqui, 'saida'), { recursive: true }); writeFileSync(join(aqui, 'saida', `${projeto.apelido}.html`), html) } catch { /* cópia em disco é opcional */ }
     return pagina(res, html, csp(nonce, "; connect-src 'self'"))
   } catch (e) {
+    if (res.headersSent) return res.destroy()
     return texto(res, 500, 'Não consegui montar a página: ' + e.message)
   }
-}).listen(PORTA, '127.0.0.1', () => {
+}
+
+const servidor = http.createServer((req, res) => {
+  // Cliente que fecha a conexão no meio do envio, erro de disco ao gravar, cabeçalho já enviado: responde 500 se ainda dá; senão fecha.
+  atender(req, res).catch((e) => {
+    try { if (res.headersSent) res.destroy(); else texto(res, 500, 'Erro no painel: ' + (e?.message || e)) } catch { /* a conexão já caiu */ }
+  })
+})
+servidor.on('clientError', (e, soquete) => { try { soquete.destroy() } catch { /* já fechado */ } })
+// Rede de segurança: erro numa tarefa de fundo (busca, avisos, vigia) fica anotado e o painel continua no ar.
+process.on('unhandledRejection', (e) => { console.error('[painel] erro não tratado:', e?.message || e) })
+servidor.listen(PORTA, '127.0.0.1', () => {
   console.log(`PainelRobô em ${ORIGEM}/  (Ctrl+C para desligar)`)
   // git fetch a cada 5 min em cada projeto do projetos.json (lido de novo a cada rodada), um por vez.
   // Projetos com "buscarNovidades": false (pasta particular) ficam de fora. Depois de cada fetch, o
