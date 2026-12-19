@@ -36,6 +36,7 @@ import { atualizarAndamento } from '../ferramentas/andamento_auto.mjs'
 import { dadosGeral, gerarPainel, barraParaPortal, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { definirPausaGerente } from './gerente_auto.mjs'
+import { definirPausaFila } from './estado_robo.mjs'
 import { enviarDoDono, estadoDaConversa, conversaValida, marcarLido, MARCA_NONCE } from './chat.mjs'
 import { varrerTudo } from './chat_avisos.mjs'
 import { decidirCartao } from './chat_acoes.mjs'
@@ -122,6 +123,18 @@ async function atender(req, res) {
     try { r = acao === 'pausar' || acao === 'ligar' ? definirPausaGerente(String(p.get('apelido') || ''), acao === 'pausar', lerProjetos().lista) : { ok: false, texto: 'ação desconhecida' } }
     catch (e) { r = { ok: false, texto: e.message } }
     if (!r.ok) return texto(res, 400, r.texto)
+    res.writeHead(303, { ...BASE, location: volta }); return res.end()
+  }
+  // Pausar/ligar a FILA do robô (cria ou apaga o PAUSAR na pasta de dados dele). Mesma checagem de Origin.
+  if (req.method === 'POST' && rota === '/acao/fila') {
+    if (!postDoPainel(req.headers, PORTA, EXTRAS)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    let corpo = ''
+    for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
+    const p = new URLSearchParams(corpo)
+    const acao = p.get('acao')
+    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    if (acao !== 'pausar' && acao !== 'ligar') return texto(res, 400, 'ação desconhecida')
+    try { definirPausaFila(acao === 'pausar') } catch (e) { return texto(res, 500, 'não consegui: ' + e.message) }
     res.writeHead(303, { ...BASE, location: volta }); return res.end()
   }
   // Quarta exceção, só em local/chat do PainelRobô: o dono manda uma mensagem ao robô (chat, etapa 1: só conversa).

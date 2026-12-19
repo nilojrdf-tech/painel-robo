@@ -100,7 +100,7 @@ test('dados de arquivos são escapados (nada de HTML solto)', async () => {
 
 test('nenhum POST novo: só GET nas rotas novas e só formulários que já existiam', async () => {
   for (const c of ['/novo', '/novo/p/ficticio-um', '/novo/robo', '/novo.css']) assert.equal((await pedir(c, { metodo: 'POST' })).status, 404)
-  const antigos = new Set(['/acao/chat', '/acao/gerente', '/acao/ganchos', '/acao/resolvido'])
+  const antigos = new Set(['/acao/chat', '/acao/gerente', '/acao/fila', '/acao/ganchos', '/acao/resolvido'])
   for (const c of ['/novo', '/novo/p/logo-cia', '/novo/robo']) {
     const r = await pedir(c)
     for (const m of r.corpo.matchAll(/<form[^>]*action="([^"]+)"/g)) assert.ok(antigos.has(m[1]), `formulário novo: ${m[1]}`)

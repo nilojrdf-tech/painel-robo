@@ -20,7 +20,7 @@
  * A barra copia o modelo aprovado (logo por estado, medidas, cores, tempos e textos); só o tema escuro
  * troca fundo, borda e texto. Clicar no logo abre o resumo do gerente (sem script: caixa de seleção + rótulo).
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, unlinkSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { pastasRobo } from './robo.mjs'
 import { lerProjetos, absolutoNoProjeto } from './projetos.mjs'
@@ -314,7 +314,15 @@ function logoHtml(estado, rotulo) {
 const hm = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 
 /** O resumo do gerente que abre ao clicar no logo. */
-function resumoHtml(est, { formPausa }) {
+/** Pausa ou liga a FILA do robô (cria ou apaga o arquivo PAUSAR na pasta de dados dele). Só isso: não toca em mais nada. */
+export function definirPausaFila(pausar, { dados = pastasRobo().dados } = {}) {
+  const arq = join(dados, 'PAUSAR')
+  if (pausar) { mkdirSync(dados, { recursive: true }); writeFileSync(arq, `pausado pelo painel em ${new Date().toLocaleString('pt-BR')}\n`) }
+  else if (existsSync(arq)) unlinkSync(arq)
+  return { ok: true, texto: pausar ? 'Fila pausada.' : 'Fila ligada.' }
+}
+
+function resumoHtml(est, { formPausa, formFila }) {
   const proj = est.projetos.map((p) => `<div class="gerprj"><span><b>${esc(p.nome)}</b> · ${p.pausado ? 'pausado' : p.rodando ? 'rodando agora' : p.auto ? 'ligado (decide sozinho o baixo risco)' : 'ligado (só propõe)'}<br><span class="mut">hoje: ${p.postasHoje} de ${p.limite} tarefas postas · ${p.respondidas} pergunta(s) respondida(s)</span></span>${formPausa ? formPausa(p.apelido, p.pausado ? 'ligar' : 'pausar', p.pausado ? 'Ligar gerente' : 'Pausar gerente', 'estpill') : ''}</div>`).join('')
   const custo = est.projetos.reduce((s, p) => s + (Number(p.custoUSD) || 0), 0)
   const dec = est.decisoes.length ? `<ul>${est.decisoes.map((d) => `<li>${esc(hm(d.quando))} · <b>${esc(d.decisao)}</b>: ${esc(d.item)} <span class="mut">— ${esc(d.motivo)}</span></li>`).join('')}</ul>` : '<p class="mut">Nenhuma decisão registrada hoje.</p>'
@@ -323,6 +331,7 @@ function resumoHtml(est, { formPausa }) {
 <h4>Agora</h4><p>${agora}</p>
 <h4>O que decidiu hoje e por quê</h4>${dec}
 <h4>Custo do dia</h4><p>US$ ${custo.toFixed(2)} (estimado)${est.total ? ` · ${esc(textoEsperando(est.esperando, est.total))}` : ''}</p>
+<h4>Fila de tarefas</h4><div class="gerprj"><span><b>${est.filaPausada ? 'pausada' : est.filaRodando ? 'rodando agora' : 'ligada'}</b>${est.filaPausada ? ' · não começa tarefa nova' : ''}</span>${formFila ? formFila(est.filaPausada ? 'ligar' : 'pausar', est.filaPausada ? 'Ligar a fila' : 'Pausar a fila', est.filaPausada ? 'estpill verde' : 'estpill') : ''}</div>
 <h4>Gerente por projeto</h4>${proj || '<p class="mut">Nenhum projeto com gerente.</p>'}
 </div>`
 }
@@ -334,7 +343,7 @@ function resumoHtml(est, { formPausa }) {
  *   chat      { conversa, nome, volta }: põe o botão "Chat_IA" e o painel lateral (só o painel passa isto);
  *   hrefVer   para onde "Ver agora" leva; alvoVer: target do link (a tela da fila usa "_top").
  */
-export function barraEstadoHtml(est, { pills = '', formPausa = null, hrefVer = '/#esperando', alvoVer = '', chat = null, menuMovel = false } = {}) {
+export function barraEstadoHtml(est, { pills = '', formPausa = null, formFila = null, hrefVer = '/#esperando', alvoVer = '', chat = null, menuMovel = false } = {}) {
   const e = est.estado
   const rotulo = e === 'trabalhando' ? 'Robô trabalhando: ver o resumo do gerente' : 'Ver o resumo do gerente'
   const logo = logoHtml(e, rotulo)
@@ -352,7 +361,7 @@ export function barraEstadoHtml(est, { pills = '', formPausa = null, hrefVer = '
   }
   return `<div class="estwrap"><input type="checkbox" id="est-tg" class="est-tg" aria-label="Abrir ou fechar o resumo do gerente">`
     + `<div class="estbar est-${e}" data-estado="${e}">${e === 'trabalhando' ? '<div class="eststripe-box"><div class="eststripe"></div></div>' : ''}${logo}${texto}${menuMovel && e !== 'trabalhando' && est.total > 0 ? `<a class="estcont nv-cm" href="${esc(hrefVer)}" title="${esc(textoEsperando(est.esperando, est.total))}" aria-label="${esc(textoEsperando(est.esperando, est.total))}">${est.esperando}</a>` : ''}<div class="estpills">${extra}${menuMovel ? '<input type="checkbox" id="nv-mt" class="nv-mt" aria-label="Abrir o menu (páginas, projetos, tema, conversa)">' : ''}${menuMovel ? '<div class="estmenu">' : ''}${chat ? botaoChatHtml({ conversa: chat.conversa }) : ''}${pills}${menuMovel ? '</div>' : ''}</div></div>`
-    + `${resumoHtml(est, { formPausa })}${chat ? painelChatHtml(chat) : ''}</div>`
+    + `${resumoHtml(est, { formPausa, formFila })}${chat ? painelChatHtml(chat) : ''}</div>`
 }
 
 /** Barra simples (sem a pasta painel/): só o nome e o caminho de volta. Usada pela tela da fila sem o módulo. */
