@@ -178,9 +178,14 @@ function registro(linha, pasta) {
   } catch { /* nunca falha */ }
 }
 
+/** Sessão que o próprio PainelRobô abriu: o gerente e o chat (PAINELROBO_SEM_EMPURRAO=1, em painel/gerente_rodada.mjs)
+    e o trabalhador da fila (AUTOPILOTO=1, em robo/empurrar_claude.mjs). Essas têm uma tarefa só: nunca são empurradas. */
+export const sessaoDoPainel = (amb = process.env) => amb?.PAINELROBO_SEM_EMPURRAO === '1' || amb?.AUTOPILOTO === '1';
+
 /** Decide. Devolve { empurrar: boolean, reason?: string }. Grava registro e estado. */
-export function decidir(entrada, { agora = Date.now(), pasta = PASTA_DADOS(), arqProjetos = ARQ_PROJETOS } = {}) {
+export function decidir(entrada, { agora = Date.now(), pasta = PASTA_DADOS(), arqProjetos = ARQ_PROJETOS, ambiente = process.env } = {}) {
   let projeto = null, sessao = '', item = '';
+  if (sessaoDoPainel(ambiente)) return { empurrar: false };
   const fim = (empurrar, motivo, extra = {}) => {
     if (projeto) registro({ quando: new Date(agora).toISOString(), projeto: projeto.apelido, sessao: sessao.slice(0, 8), decisao: empurrar ? 'empurrou' : 'deixou', motivo, item: item.slice(0, 120) }, pasta);
     return { empurrar, ...extra };

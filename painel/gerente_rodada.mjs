@@ -157,7 +157,9 @@ export function executarClaude(pedido, cwd, { modelo, esforco, minutos = 5, turn
   if (nivel) sel.nivel = nivel
   return new Promise((res) => {
     const filho = spawn(`${cmd} -p --output-format json${argsClaude(sel)} --max-turns ${turnos} --permission-mode default --allowedTools "Read Grep Glob" --disallowedTools "Bash Edit Write NotebookEdit WebFetch WebSearch"`,
-      { cwd, shell: true, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+      // PAINELROBO_SEM_EMPURRAO: esta chamada é do próprio PainelRobô (gerente ou chat); o gancho de parada
+      // (ganchos/empurrador.mjs) vê a variável e não manda a sessão "continuar com o próximo item".
+      { cwd, shell: true, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PAINELROBO_SEM_EMPURRAO: '1' } })
     let out = '', err = '', estourou = false
     filho.stdout.setEncoding('utf8').on('data', (d) => { if (out.length < 16e6) out += d })
     filho.stderr.setEncoding('utf8').on('data', (d) => { if (err.length < 1e6) err += d })

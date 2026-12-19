@@ -281,3 +281,23 @@ test('rodada pela linha de comando termina (sem ciclo de importação que deixa 
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('./gerente_rodada.mjs', import.meta.url)), 'nao-existe'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, PAINEL_PROJETOS: vazio, PAINEL_GERENTE_DADOS: join(raiz, 'ger-cli') } })
   assert.doesNotMatch(`${r.stdout}${r.stderr}`, /unsettled top-level await/)
 })
+
+/* ---- auditoria: a chamada do gerente/chat avisa o gancho de parada para não empurrar ---- */
+function claudeFalso(raiz) {
+  // Faz o papel do "claude": devolve, no formato do --output-format json, as variáveis e os argumentos que recebeu.
+  const arq = join(raiz, 'claude-falso.mjs')
+  writeFileSync(arq, `process.stdin.resume(); process.stdin.on('data', () => {}); process.stdin.on('end', () => {
+  process.stdout.write(JSON.stringify({ result: JSON.stringify({ sem: process.env.PAINELROBO_SEM_EMPURRAO || '', args: process.argv.slice(2) }), total_cost_usd: 0 })) })\n`)
+  return `"${process.execPath}" "${arq}"`
+}
+test('executarClaude: a chamada leva PAINELROBO_SEM_EMPURRAO=1 (o gancho de parada não empurra o gerente nem o chat)', async () => {
+  const { executarClaude } = await import('./gerente_rodada.mjs')
+  const { raiz } = projetoFalso()
+  const antes = process.env.CLAUDE_CMD
+  process.env.CLAUDE_CMD = claudeFalso(raiz)
+  try {
+    const r = await executarClaude('oi', raiz, { registrar: false, minutos: 1 })
+    assert.equal(r.ok, true, r.erro)
+    assert.equal(JSON.parse(r.texto).sem, '1')
+  } finally { if (antes === undefined) delete process.env.CLAUDE_CMD; else process.env.CLAUDE_CMD = antes }
+})

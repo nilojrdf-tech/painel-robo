@@ -12,6 +12,8 @@ const ARQ = path.join(T, 'projetos.json');
 process.env.PAINEL_PROJETOS = ARQ;
 process.env.EMPURRADOR_DADOS = DADOS;
 process.env.PAINEL_GERENTE_DADOS = path.join(T, 'gerente');
+// Os testes podem rodar dentro de uma sessão do próprio PainelRobô (fila ou gerente): sem estas variáveis, para valer o caso comum.
+delete process.env.AUTOPILOTO; delete process.env.PAINELROBO_SEM_EMPURRAO;
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'empurrador.mjs');
 const E = await import('../empurrador.mjs');
 
@@ -150,6 +152,20 @@ test('processo: stdin inválido ou vazio sai 0 sem imprimir', () => {
     assert.equal(r.status, 0);
     assert.equal(r.stdout, '');
   }
+});
+
+test('sessão do próprio PainelRobô (gerente, chat ou fila) nunca é empurrada e não entra no registro', () => {
+  montar();
+  for (const amb of [{ PAINELROBO_SEM_EMPURRAO: '1' }, { AUTOPILOTO: '1' }]) {
+    assert.equal(E.decidir(ent(), { ambiente: amb }).empurrar, false, JSON.stringify(amb));
+    const r = spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify(ent({ session_id: 'proc-painel' })), encoding: 'utf8', env: { ...process.env, ...amb } });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '', JSON.stringify(amb));
+  }
+  assert.equal(reg().length, 0);
+  // valor diferente de "1" não desliga; sem a variável, a mesma entrada é empurrada
+  assert.equal(E.decidir(ent(), { ambiente: { PAINELROBO_SEM_EMPURRAO: '0' } }).empurrar, true);
+  assert.equal(E.decidir(ent(), { ambiente: {} }).empurrar, true);
 });
 
 test('processo: projeto desligado sai 0 sem imprimir', () => {
