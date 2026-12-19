@@ -81,6 +81,14 @@ body.nv{margin:0;background:var(--s1);color:var(--ink);font:400 16px/24px Inter,
 .espera .li{display:flex;flex-wrap:wrap;align-items:center;gap:12px;background:var(--s2);border-radius:6px;padding:12px}
 .espera .li .tx{flex:1;min-width:240px;overflow-wrap:anywhere}
 .espera .li .sub{display:block;font-size:14px;color:var(--mut)}
+/* "Já resolvi" e "Desfazer": botão pequeno no fim da linha (no celular vai para baixo do texto, com área de toque de 44px) */
+.espera form.resolvi{flex:none;margin:0;align-self:center}
+.espera form.resolvi button{font:inherit;font-size:14px;min-height:36px;padding:6px 12px;border-radius:8px;border:1px solid var(--ln);background:transparent;color:inherit;cursor:pointer;white-space:nowrap}
+.espera form.resolvi button:hover,.espera form.resolvi button:focus-visible{background:rgba(127,127,127,.16)}
+.espera details.resolvidos{margin-top:10px;font-size:14px}
+.espera details.resolvidos>summary{cursor:pointer;color:var(--mut);min-height:32px}
+.espera details.resolvidos .tx.mut{color:var(--mut)}
+@media(max-width:600px){.espera form.resolvi{width:100%}.espera form.resolvi button{min-height:44px;width:100%}}
 .alerta{background:var(--als);border-radius:10px;padding:12px 16px;display:flex;flex-direction:column;gap:8px}
 .alerta .li{display:flex;flex-wrap:wrap;gap:12px;align-items:center;color:var(--al);font-weight:600}
 .alerta .li .quando{font-weight:400}

@@ -128,6 +128,8 @@ export function htmlGanchos(volta = '/') {
   if (e.erro) return `<div class="ganchos">${msg}<p class="nota aviso">Não consegui ler a configuração do Claude Code: ${escH(e.erro)}</p></div>`
   if (e.ligados) return `<div class="ganchos">${msg}<p class="nota">Ganchos ligados.</p>
 <details><summary>Desligar</summary><p class="nota">Desligado, o painel deixa de ver as sessões do Claude. Antes de mudar, guardo uma cópia da sua configuração em <code>local/ganchos</code>; o arquivo volta exatamente como era antes de ligar.</p>${form('desligar', 'Confirmar: desligar os ganchos')}</details></div>`
-  return `<div class="ganchos">${msg}<p class="nota aviso">Os ganchos de atividade estão desligados, por isso o painel não vê as sessões.${e.parcial ? ' (Estão ligados só em parte.)' : ''}</p>
-<details><summary>Ligar ganchos de atividade</summary>${O_QUE_GRAVAM}<p class="nota">Antes de mudar, guardo uma cópia da sua configuração do Claude Code (<code>${escH(e.settings)}</code>) em <code>local/ganchos</code>. Para desfazer, use "Desligar".</p>${form('ligar', 'Confirmar: ligar os ganchos')}</details></div>`
+  // Ligados só em parte: o registro das sessões pode estar funcionando (o painel vê as sessões) e faltar só uma parte, como o empurrador.
+  const frase = e.parcial ? 'Os ganchos de atividade estão ligados só em parte: falta completar (o painel pode estar vendo só uma parte das sessões).' : 'Os ganchos de atividade estão desligados, por isso o painel não vê as sessões.'
+  return `<div class="ganchos">${msg}<p class="nota aviso">${frase}</p>
+<details><summary>${e.parcial ? 'Completar os ganchos de atividade' : 'Ligar ganchos de atividade'}</summary>${O_QUE_GRAVAM}<p class="nota">Antes de mudar, guardo uma cópia da sua configuração do Claude Code (<code>${escH(e.settings)}</code>) em <code>local/ganchos</code>. Para desfazer, use "Desligar".</p>${form('ligar', 'Confirmar: ligar os ganchos')}</details></div>`
 }

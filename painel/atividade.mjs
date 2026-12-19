@@ -157,7 +157,9 @@ export function analisar(eventos, opcoes = {}) {
       sub.ultimo = t
       if (e.evento === 'SubagentStop') { sub.fim = t; s.esperando.delete(e.agent_id) }
     }
-    // git/gh que envia ou junta: agrupa Pre/Post pelo id do uso da ferramenta
+    // git/gh que envia ou junta: agrupa Pre/Post pelo id do uso da ferramenta. O Post real vem só com "bash" na descrição:
+    // o id do uso basta para fechar o par (senão todo comando 'feito' ficava como 'tentado').
+    if (e.id_uso && /^(PostToolUse|PostToolUseFailure)$/.test(e.evento) && gits.has(e.id_uso)) gits.get(e.id_uso).estado = e.evento === 'PostToolUse' ? 'feito' : 'falhou'
     if (typeof e.descricao === 'string' && /^(PreToolUse|PostToolUse|PostToolUseFailure)$/.test(e.evento)) {
       const partes = e.descricao.split(' + ').filter((x) => GIT_ALERTA.test(x))
       if (partes.length) {
@@ -224,13 +226,16 @@ export function analisar(eventos, opcoes = {}) {
   }).filter((g) => !g.controle).sort((a, b) => b.t - a.t)
 
   // (d) trabalhando agora (árvore) e (e) fantasmas
-  const trabalhando = lista.filter((s) => s.estado === 'trabalhando' || s.estado === 'esperando você' || s.subagentes.some((x) => x.estado !== 'terminado'))
+  // Só quem está trabalhando AGORA. Sessão encerrada (ou muda há horas) com subagente que nunca avisou o fim ficava para sempre
+  // na lista de ativas; agora ela aparece só em "sem resposta / interrompido", e some de lá depois de um dia.
+  const trabalhando = lista.filter((s) => s.estado === 'trabalhando' || s.estado === 'esperando você')
     .map((s) => ({ ...s, progresso: linhaProgresso(opcoes.pastaProgresso, s.projeto), decorridoMs: tAgora - s.inicio,
-      subagentes: s.subagentes.filter((x) => x.estado !== 'terminado') }))
+      subagentes: s.subagentes.filter((x) => x.estado === 'rodando') }))
+  const FANTASMA_MAX_MS = 24 * 60 * MIN
   const fantasmas = [
     ...lista.filter((s) => s.estado === 'sem resposta / interrompido').map((s) => ({ tipo: 'sessão', sessao: s.id, projeto: s.projeto, pasta: s.pasta, desc: null, semEventoMs: tAgora - s.ultimo })),
     ...lista.flatMap((s) => s.subagentes.filter((x) => x.estado === 'sem resposta / interrompido').map((x) => ({ tipo: 'subagente', sessao: s.id, projeto: s.projeto, pasta: s.pasta, desc: x.desc || x.tipo, semEventoMs: tAgora - x.ultimo }))),
-  ]
+  ].filter((f) => f.semEventoMs < FANTASMA_MAX_MS)
 
   // (f) terminados hoje
   const terminados = lista.flatMap((s) => s.subagentes.filter((x) => x.fim && diaLocal(new Date(x.fim)) === hoje).map((x) => ({ sessao: s.id, projeto: s.projeto, pasta: s.pasta, desc: x.desc || x.tipo, tipo: x.tipo, inicio: x.inicio, fim: x.fim, duracaoMs: x.fim - x.inicio })))
@@ -264,9 +269,10 @@ export function situacaoTarefa(t, ativ, agora = Date.now()) {
 /* Só o que é de um projeto do projetos.json: o campo "projeto" do evento é o nome da pasta do projeto
    (primeiro nível abaixo da raiz dos projetos), ou a pasta da sessão fica dentro da pasta do projeto. */
 export function doProjeto(projeto) {
-  const nome = basename(projeto.pasta).toLowerCase()
+  const chave = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const nomes = new Set([chave(basename(projeto.pasta)), chave(projeto.apelido)].filter(Boolean))
   const raiz = normPasta(projeto.pasta)
-  return (x) => String(x?.projeto || '').toLowerCase() === nome || (!!x?.pasta && (normPasta(x.pasta) === raiz || normPasta(x.pasta).startsWith(raiz + '\\')))
+  return (x) => nomes.has(chave(x?.projeto)) || (!!x?.pasta && (normPasta(x.pasta) === raiz || normPasta(x.pasta).startsWith(raiz + '\\')))
 }
 export function filtrar(r, teste) {
   if (!r || r.ausente || r.erro) return r
@@ -315,7 +321,21 @@ export function itensAlerta(r, { comProjeto = true } = {}) {
   if (!r || r.ausente || r.erro) return []
   const proj = (x) => (comProjeto && x.projeto ? `${esc(x.projeto)} · ` : '')
   const conf = r.conflitos.map((c) => `<li class="grave"><b>${proj(c)}${c.tipo === 'sessões' ? 'Duas sessões ativas na mesma pasta' : 'Subagentes ativos na mesma pasta'}</b> — <code>${esc(c.pasta)}</code>: ${c.quem.map(curto).join(', ')}. Uma pode desfazer o trabalho da outra.</li>`)
-  const git = r.gitAlertas.map((g) => `<li class="${g.outroProjeto && g.estado === 'feito' ? 'grave' : 'leve'}"><b>${proj(g)}${g.estado === 'feito' ? 'Push/PR/merge feito' : 'Push/PR/merge tentado'} ${g.outroProjeto ? `pela sessão de outro projeto (${esc(g.outroProjeto)})` : 'fora da sessão de controle'}</b> — <code>${esc(g.acao)}</code> · ${esc(g.estado)} · sessão ${curto(g.sessao)}${g.agente ? ' (subagente)' : ''} · às ${hora(g.t)}</li>`)
+  // Um alerta por sessão (e por projeto), não um por comando: a mesma sessão enviando 9 vezes era a mesma frase 9 vezes.
+  const grupos = new Map()
+  for (const g of r.gitAlertas) {
+    const k = `${g.projeto || ''}|${g.sessao}|${g.outroProjeto || ''}`
+    if (!grupos.has(k)) grupos.set(k, [])
+    grupos.get(k).push(g)
+  }
+  const umGit = (g) => `<code>${esc(g.acao)}</code> · ${esc(g.estado)}${g.agente ? ' (subagente)' : ''} · às ${hora(g.t)}`
+  const git = [...grupos.values()].map((gs) => {
+    const ult = gs.reduce((a, b) => (b.t > a.t ? b : a)), feitos = gs.filter((g) => g.estado === 'feito').length
+    const grave = gs.some((g) => g.outroProjeto && g.estado === 'feito')
+    const titulo = `${feitos ? 'Push/PR/merge feito' : 'Push/PR/merge tentado'} ${ult.outroProjeto ? `pela sessão de outro projeto (${esc(ult.outroProjeto)})` : 'fora da sessão de controle'}`
+    if (gs.length === 1) return `<li class="${grave ? 'grave' : 'leve'}"><b>${proj(ult)}${titulo}</b> — ${umGit(ult)} · sessão ${curto(ult.sessao)}</li>`
+    return `<li class="${grave ? 'grave' : 'leve'}"><b>${proj(ult)}${titulo}</b> — sessão ${curto(ult.sessao)} · ${gs.length} vezes hoje (${feitos} feito${feitos === 1 ? '' : 's'}; a última às ${hora(ult.t)})<details><summary>ver cada uma</summary><ul>${[...gs].sort((a, b) => b.t - a.t).map((g) => `<li>${umGit(g)}</li>`).join('')}</ul></details></li>`
+  })
   return [...conf, ...git]
 }
 

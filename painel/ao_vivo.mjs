@@ -54,13 +54,14 @@ export function linhasAoVivo({ pastas = [], sessoes = [], agora = Date.now(), mi
   const linhas = new Map()
   const poe = (nome, t, texto, origem) => {
     const k = String(nome).toLowerCase()
-    const l = linhas.get(k) || { pasta: nome, texto: '', desde: t, origem, prio: 9 }
+    const l = linhas.get(k) || { pasta: nome, texto: '', desde: t, origem, prio: 9, ajudantes: [] }
     const prio = { commit: 0, arquivos: 1, sessao: 2 }[origem]
     if (prio < l.prio) { l.texto = texto; l.prio = prio }
     l.desde = Math.min(l.desde, t)
     linhas.set(k, l)
   }
   const sessoesRecentes = sessoes.filter((s) => (s.ultimo || 0) >= limite)
+  const ajuda = (nome, s) => { const l = linhas.get(String(nome).toLowerCase()); if (l) for (const x of s.subagentes || []) if (x.estado === 'rodando') l.ajudantes.push(String(x.desc || x.tipo || 'ajudante')) }
   const usadas = new Set()
   for (const w of pastas) {
     const principal = /^(main|master)$/.test(w.branch)
@@ -68,24 +69,35 @@ export function linhasAoVivo({ pastas = [], sessoes = [], agora = Date.now(), mi
     if (w.mudouQuando >= limite) poe(w.nome, w.mudouQuando, 'arquivos mudando', 'arquivos')
     for (const s of sessoesRecentes) {
       const sp = norm(s.pasta), wp = norm(w.caminho)
-      if (sp && (sp === wp || sp.startsWith(wp + '/')) && !(principal && sp !== wp)) { usadas.add(s); poe(w.nome, s.inicio || s.ultimo, 'sessão ativa', 'sessao') }
+      if (sp && (sp === wp || sp.startsWith(wp + '/')) && !(principal && sp !== wp)) { usadas.add(s); poe(w.nome, s.inicio || s.ultimo, 'sessão ativa', 'sessao'); ajuda(w.nome, s) }
     }
   }
-  for (const s of sessoesRecentes) if (!usadas.has(s)) poe(basename(String(s.pasta || '').replace(/[\\/]+$/, '')) || s.projeto || 'sessão', s.inicio || s.ultimo, 'sessão ativa', 'sessao')
-  return [...linhas.values()].sort((a, b) => a.desde - b.desde).map(({ pasta, texto, desde, origem }) => ({ pasta, texto, desde, origem }))
+  for (const s of sessoesRecentes) if (!usadas.has(s)) { const nome = basename(String(s.pasta || '').replace(/[\\/]+$/, '')) || s.projeto || 'sessão'; poe(nome, s.inicio || s.ultimo, 'sessão ativa', 'sessao'); ajuda(nome, s) }
+  // ajudantes: só entra no resultado quando há algum rodando (o que cada um está fazendo)
+  return [...linhas.values()].sort((a, b) => a.desde - b.desde).map(({ pasta, texto, desde, origem, ajudantes }) => ({ pasta, texto, desde, origem, ...(ajudantes.length ? { ajudantes } : {}) }))
+}
+
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+/* A sessão é deste projeto? Pela pasta, ou pelo nome da pasta (igual sem contar acento: PainelRobo = PainelRobô) ou pelo apelido. */
+export function sessaoDoProjeto(s, p) {
+  const nomes = new Set([semAcento(basename(p.pasta || '')), semAcento(p.apelido)].filter(Boolean))
+  return nomes.has(semAcento(s.projeto)) || norm(s.pasta).startsWith(norm(p.pasta) + '/') || norm(s.pasta) === norm(p.pasta)
+}
+/* Tudo o que está trabalhando agora, em todos os projetos: [{ proj (apelido, ou '' = sessão fora dos projetos cadastrados), pasta, texto, desde, origem, ajudantes? }].
+   A sessão do Claude aberta numa pasta que não está no projetos.json também aparece: nada rodando fica escondido. */
+export function linhasAoVivoGeral({ lista = [], atividade = null, agora = Date.now(), pastasDe = (p) => pastasGitComCache(p.pasta, { agora }) } = {}) {
+  if (process.env.PAINEL_AO_VIVO === '0') return []   // testes que precisam de um estado fixo
+  const sess = atividade && Array.isArray(atividade.trabalhando) ? atividade.trabalhando : []
+  const vistas = new Set(), usadas = new Set(), r = []
+  for (const p of lista) {
+    let pastas = []; try { pastas = pastasDe(p) } catch { /* sem git */ }
+    const deste = sess.filter((s) => sessaoDoProjeto(s, p))
+    for (const s of deste) usadas.add(s)
+    for (const l of linhasAoVivo({ pastas, sessoes: deste, agora })) { const k = `${norm(p.pasta)}|${l.pasta.toLowerCase()}`; if (!vistas.has(k)) { vistas.add(k); r.push({ proj: p.apelido || '', ...l }) } }
+  }
+  for (const l of linhasAoVivo({ pastas: [], sessoes: sess.filter((s) => !usadas.has(s)), agora })) r.push({ proj: '', ...l })
+  return r.sort((a, b) => a.desde - b.desde)
 }
 
 /* Quantas linhas ativas em todos os projetos (para o logo). lista: projetos do projetos.json. */
-export function contarAoVivo({ lista = [], atividade = null, agora = Date.now(), pastasDe = (p) => pastasGitComCache(p.pasta, { agora }) } = {}) {
-  if (process.env.PAINEL_AO_VIVO === '0') return 0   // testes que precisam de um estado fixo
-  const sess = atividade && Array.isArray(atividade.trabalhando) ? atividade.trabalhando : []
-  const vistas = new Set()
-  let n = 0
-  for (const p of lista) {
-    let pastas = []; try { pastas = pastasDe(p) } catch { /* sem git */ }
-    const projNome = String(basename(p.pasta || '')).toLowerCase()
-    const deste = sess.filter((s) => String(s.projeto || '').toLowerCase() === projNome || norm(s.pasta).startsWith(norm(p.pasta) + '/') || norm(s.pasta) === norm(p.pasta))
-    for (const l of linhasAoVivo({ pastas, sessoes: deste, agora })) { const k = `${norm(p.pasta)}|${l.pasta.toLowerCase()}`; if (!vistas.has(k)) { vistas.add(k); n++ } }
-  }
-  return n
-}
+export function contarAoVivo(op = {}) { return linhasAoVivoGeral(op).length }

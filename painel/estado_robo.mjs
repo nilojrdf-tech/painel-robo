@@ -25,6 +25,8 @@ import { join } from 'node:path'
 import { pastasRobo } from './robo.mjs'
 import { lerProjetos, absolutoNoProjeto } from './projetos.mjs'
 import { lerControle } from './gerente.mjs'
+import { lerResolvidos, chaveAviso, avaliarAviso } from './avisos.mjs'
+import { entregasDoProjeto } from './entregas.mjs'
 import { PASTA_GERENTE, lerTrabalhoDoDia, historicoCusto, deveRodarAgora, HORA_GERENTE } from './gerente_rodada.mjs'
 import { gerentePausado, resumoDoDia, lerDecisoes, MAX_POR_DIA } from './gerente_auto.mjs'
 import { CSS_CHAT, botaoChatHtml, painelChatHtml, lerCartoes, estadoDoCartao, pastaChat } from './chat.mjs'
@@ -115,6 +117,17 @@ export function textoEspera(ms) {
   return m ? `${h} h ${m} min` : `${h} h`
 }
 
+/** Números das entregas (PRs) que já entraram na versão oficial do projeto nos últimos 30 dias, lidos do git ("(#65)" no assunto). null = não deu para saber. */
+function entregasJuntadas(p, agora) {
+  try {
+    const lista = entregasDoProjeto(p.pasta, agora.getTime() - 30 * 86400000)
+    if (!lista.length) return null
+    const nums = new Set()
+    for (const e of lista) for (const m of String(e.titulo).matchAll(/#(\d+)\b/g)) nums.add(Number(m[1]))
+    return nums
+  } catch { return null }
+}
+
 /**
  * O estado do robô. Tudo opcional (os testes passam pastas temporárias):
  *   agora, dados (pasta de dados da fila), pastaGerente, lista (projetos do projetos.json).
@@ -143,7 +156,19 @@ export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pas
   const mais = (i) => itens.push({ proj: '', ...i })
   for (const p of lista) {
     let c = []; try { c = lerControle(lerTexto(absolutoNoProjeto(p, p.controle))).esperando } catch { /* sem controle */ }
-    for (const t of c) mais({ proj: p.apelido, tipo: 'decisão', suas: true, texto: String(t) })
+    // Aviso que já não vale some da tela (nada muda no CONTROLE.md): marcado "Já resolvi", item [x], ou pedido de juntar
+    // uma entrega que já está na versão oficial. A chave é a mesma da tela antiga (painel/avisos.mjs), então a marca vale nas duas.
+    const marcas = lerResolvidos()
+    const juntados = entregasJuntadas(p, agora)
+    for (const bruto of c) {
+      if (/^\[x\]/i.test(bruto)) continue
+      const t = String(bruto).replace(/^\[ \]\s*/, '').replace(/\s*Resposta esperada:\s*.+$/i, '')
+      const chave = chaveAviso(p.apelido, t)
+      if (marcas[chave]) continue
+      const av = avaliarAviso({ titulo: t, texto: '' }, { agora: agora.getTime(), juntados })
+      if (av.esconder) continue
+      mais({ proj: p.apelido, tipo: 'decisão', suas: true, texto: String(bruto), chave, titulo: t, velha: av.velha })
+    }
     if (p.gerente) for (const q of (() => { const g = lerTrabalhoDoDia(p.apelido, { pasta: pastaGerente, agora }); return g ? perguntasPendentes(g.perguntas, p, g.quando, entregas ? { entregas: entregas(p) } : {}) : [] })()) mais({ proj: p.apelido, tipo: 'pergunta', suas: true, texto: String(q.texto || '') })
   }
   let cartoes = {}; try { cartoes = lerCartoes(pastaDoChat) } catch { /* sem chat */ }
