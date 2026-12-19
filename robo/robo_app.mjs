@@ -29,6 +29,8 @@ import {
 } from "./escalonador.mjs";
 import * as memoria from "./memoria.mjs";
 import { lerEscopo, escopoInexistente } from "./escopo.mjs";
+import { lerGasto } from "./modelos.mjs";
+import { tetoDoDia } from "./travas.mjs";
 
 /** Cadastra na fila, recusando tarefa cujo escopo cita arquivo que não existe na pasta de trabalho. */
 function adicionarComEscopo(d) {
@@ -159,6 +161,8 @@ function filaDoProjetoVazia(pj) {
 const gerenteLancados = new Map(); // apelido → hora (ms) do último lançamento da rodada (ver podeLancar em gerente_agenda.mjs)
 async function agendaGerente() {
   if (gerenteRodando || CONFIG.somenteTela || CONFIG.gerente === false || !roboAtivo() || !fs.existsSync(ARQ_GERENTE)) return;
+  // Mesma trava de custo do robô: com o teto do dia atingido, o gerente também espera o dia seguinte.
+  if (CONFIG.tetoDiarioUSD > 0 && tetoDoDia(lerGasto(), CONFIG.tetoDiarioUSD).atingido) return;
   try {
     const g = await import(pathToFileURL(ARQ_GERENTE).href);
     const { lerProjetos } = await import(pathToFileURL(path.join(path.dirname(ARQ_GERENTE), "projetos.mjs")).href);

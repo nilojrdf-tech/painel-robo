@@ -17,6 +17,13 @@ export const PADRAO = {
   intervaloSegundos: 60,
   // Depois de uma execução que terminou com erro (login vencido, limite de uso...), espera antes de tentar de novo.
   esperaAposErroMinutos: 30,
+  // Travas de uso (ver travas.mjs). Tudo desligado por padrão; um robô ligado 24 horas (ex.: numa VPS) liga no config.json.
+  //   tetoDiarioUSD: para o dia quando o custo somado chegar a esse valor (0 = sem teto)
+  //   horarioLeve: { ativo, dias, de, ate }: nesses dias e horas só roda tarefa ALTA ou CRITICA
+  //   pararSeLoginFalhar: token recusado ou sem login cria o PAUSAR; só volta com "Retomar"
+  tetoDiarioUSD: 0,
+  horarioLeve: { ativo: false, dias: [1, 2, 3, 4, 5], de: 8, ate: 19 },
+  pararSeLoginFalhar: false,
   maxCiclos: 6,
   maxTurnos: 40,
   // Limite de WIP (Kanban/TOC): com este número de tarefas [~] esperando você, o robô não abre
