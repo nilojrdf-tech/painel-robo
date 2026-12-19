@@ -281,3 +281,63 @@ test('rodada pela linha de comando termina (sem ciclo de importação que deixa 
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('./gerente_rodada.mjs', import.meta.url)), 'nao-existe'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, PAINEL_PROJETOS: vazio, PAINEL_GERENTE_DADOS: join(raiz, 'ger-cli') } })
   assert.doesNotMatch(`${r.stdout}${r.stderr}`, /unsettled top-level await/)
 })
+
+/* ---- auditoria: a chamada do gerente/chat avisa o gancho de parada para não empurrar ---- */
+function claudeFalso(raiz) {
+  // Faz o papel do "claude": devolve, no formato do --output-format json, as variáveis e os argumentos que recebeu.
+  const arq = join(raiz, 'claude-falso.mjs')
+  writeFileSync(arq, `process.stdin.resume(); process.stdin.on('data', () => {}); process.stdin.on('end', () => {
+  process.stdout.write(JSON.stringify({ result: JSON.stringify({ sem: process.env.PAINELROBO_SEM_EMPURRAO || '', args: process.argv.slice(2) }), total_cost_usd: 0 })) })\n`)
+  return `"${process.execPath}" "${arq}"`
+}
+test('executarClaude: a chamada leva PAINELROBO_SEM_EMPURRAO=1 (o gancho de parada não empurra o gerente nem o chat)', async () => {
+  const { executarClaude } = await import('./gerente_rodada.mjs')
+  const { raiz } = projetoFalso()
+  const antes = process.env.CLAUDE_CMD
+  process.env.CLAUDE_CMD = claudeFalso(raiz)
+  try {
+    const r = await executarClaude('oi', raiz, { registrar: false, minutos: 1 })
+    assert.equal(r.ok, true, r.erro)
+    assert.equal(JSON.parse(r.texto).sem, '1')
+  } finally { if (antes === undefined) delete process.env.CLAUDE_CMD; else process.env.CLAUDE_CMD = antes }
+})
+
+test('executarClaude: PowerShell também fica proibido para o gerente (só leitura)', async () => {
+  const { executarClaude } = await import('./gerente_rodada.mjs')
+  const { raiz } = projetoFalso()
+  const antes = process.env.CLAUDE_CMD
+  process.env.CLAUDE_CMD = claudeFalso(raiz)
+  try {
+    const r = await executarClaude('oi', raiz, { registrar: false, minutos: 1 })
+    const args = JSON.parse(r.texto).args
+    const proibidas = args[args.indexOf('--disallowedTools') + 1].split(' ')
+    for (const f of ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']) assert.ok(proibidas.includes(f), f)
+    assert.equal(args[args.indexOf('--allowedTools') + 1], 'Read Grep Glob')
+  } finally { if (antes === undefined) delete process.env.CLAUDE_CMD; else process.env.CLAUDE_CMD = antes }
+})
+
+test('executarClaude: Claude que sai sem ler o pedido vira falha comum, não derruba o processo', async () => {
+  const { raiz } = projetoFalso()
+  const sai = join(raiz, 'sai-logo.mjs')
+  writeFileSync(sai, 'process.exit(3)\n')
+  // Processo separado: no código antigo o erro de escrita (EPIPE) não tinha quem o recebesse e matava o processo.
+  const roda = join(raiz, 'roda.mjs')
+  writeFileSync(roda, `import { executarClaude } from ${JSON.stringify(new URL('./gerente_rodada.mjs', import.meta.url).href)}
+const r = await executarClaude('x'.repeat(8e6), ${JSON.stringify(raiz)}, { registrar: false, minutos: 1 })
+console.log('FIM ' + JSON.stringify({ ok: r.ok, erro: String(r.erro).slice(0, 40) }))\n`)
+  const { spawnSync } = await import('node:child_process')
+  const r = spawnSync(process.execPath, [roda], { encoding: 'utf8', timeout: 60000, env: { ...process.env, CLAUDE_CMD: `"${process.execPath}" "${sai}"` } })
+  assert.match(r.stdout, /FIM \{"ok":false,"erro":"saída do Claude ilegível/, `${r.stdout}${r.stderr}`.slice(0, 600))
+  assert.equal(r.status, 0)
+})
+
+test('conferirResposta descarta escopo que a fila recusaria (espaço, acento, mais de 12 padrões)', () => {
+  const resumo = { pendentes: [{ fase: 1, texto: 'tela de login' }], trabalhando: [] }
+  const t = (titulo, escopo) => ({ titulo, item: 'tela de login', escopo, mudar: 'criar a tela de login com e-mail e senha', teste: 'npm test' })
+  const r = conferirResposta({ tarefas: [
+    t('Com espaço', ['docs/guia do usuario.md']), t('Com acento', ['documentação/']), t('Demais', Array.from({ length: 13 }, (_, i) => `src/a${i}.js`)),
+    t('Boa', ['painel/', 'docs/*.md', '__tests__/x.test.js']),
+  ] }, resumo)
+  assert.deepEqual(r.tarefas.map((x) => x.titulo), ['Boa'])
+  for (const nome of ['Com espaço', 'Com acento', 'Demais']) assert.ok(r.descartes.some((d) => d.includes(`"${nome}"`) && /fila não aceita/.test(d)), nome)
+})
