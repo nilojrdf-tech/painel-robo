@@ -212,6 +212,7 @@ if (!SIMULAR) {
     process.exit(0);
   }
 }
+if (!SIMULAR && CONFIG.erroConfig) { console.error(`Configuração com erro: ${CONFIG.erroConfig}. Nada roda até consertar o config.json. Saindo.`); process.exit(1); }
 if (!SIMULAR && CONFIG.somenteTela) { console.log("config \"somenteTela\": este robô não executa tarefas. Saindo."); process.exit(0); }
 if (!fs.existsSync(FILA)) encerrar("parado", `não achei ${FILA}`, 1);
 if (!SIMULAR && fs.existsSync(ARQ_PAUSAR)) encerrar("pausado", `existe ${ARQ_PAUSAR}: apague o arquivo para liberar o robô`);

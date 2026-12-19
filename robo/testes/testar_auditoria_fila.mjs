@@ -1,10 +1,11 @@
 // Auditoria da fila de tarefas: defeitos achados na leitura do código, cada um com o teste que falhava antes.
 // Aqui ficam os que só precisam da fila e da configuração (sem rodar o Claude falso).
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { portaLivre } from "./porta_livre.mjs";
 const R = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."); // pasta do código do robô
 const conf = (n, ok, x = "") => console.log(`${ok ? "OK    " : "FALHOU"} ${n}${ok ? "" : "  " + String(x).slice(0, 400)}`);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "auditoria-fila-"));
@@ -31,5 +32,38 @@ const nova = (descricao) => esc.adicionarTarefa(FILA, { prioridade: "ALTA", area
 conf("A. a tela recusa descrição que começa com nome de campo", /nome de campo/.test(recusa(() => nova("Merge: main na branch e resolver os conflitos"))) && /nome de campo/.test(recusa(() => nova("escopo: revisar os arquivos do módulo"))) && !/- \[ \]/.test(fs.readFileSync(FILA, "utf8")));
 const idNova = nova("Plano: revisar as fases sete e oito");
 conf("A. descrição com outra 'Palavra:' entra e é lida inteira", esc.lerFila(FILA).tarefas.find((x) => x.id === idNova)?.descricao === "Plano: revisar as fases sete e oito");
+
+// D. config.json: BOM é lido; arquivo que não dá para ler NÃO cai nos padrões (mais permissivos): vira
+//    "somente tela" com o erro à vista; e o envio pela tela só liga com true de verdade.
+const URL_CONFIG = pathToFileURL(path.join(R, "config.mjs")).href;
+function pastaComConfig(conteudo) { const d = fs.mkdtempSync(path.join(tmp, "cfg-")); if (conteudo !== null) fs.writeFileSync(path.join(d, "config.json"), conteudo); return d; }
+function configDe(conteudo) { // a config é lida uma vez, na importação: cada caso roda num processo à parte
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e",
+    `import { CONFIG as c } from ${JSON.stringify(URL_CONFIG)}; console.log(JSON.stringify({ porta: c.porta, somenteTela: c.somenteTela, permitirEnvio: c.permitirEnvio, erro: c.erroConfig || null, projetos: Object.keys(c.projetos) }))`],
+    { encoding: "utf8", env: { ...process.env, ROBO_DADOS: pastaComConfig(conteudo) } });
+  try { return JSON.parse(r.stdout); } catch { return { falhou: r.stderr }; }
+}
+let c = configDe("\uFEFF" + JSON.stringify({ porta: 8123, permitirEnvio: false, projetos: { p: { trabalho: "x" } } }));
+conf("D. config.json com BOM é lido (não cai nos padrões)", c.porta === 8123 && c.permitirEnvio === false && c.projetos.join() === "p" && !c.erro && c.somenteTela === false, JSON.stringify(c));
+const quebrado = '{ "permitirEnvio": false, "projetos": { "p": { "trabalho": "x" } }, }';
+c = configDe(quebrado);
+conf("D. config.json quebrado: somente tela, envio desligado e erro guardado", c.somenteTela === true && c.permitirEnvio === false && /config\.json/.test(c.erro || ""), JSON.stringify(c));
+conf("D. permitirEnvio só vale com true de verdade", configDe('{ "permitirEnvio": "false" }').permitirEnvio === false && configDe('{ "permitirEnvio": 0 }').permitirEnvio === false && configDe('{ "permitirEnvio": true }').permitirEnvio === true);
+c = configDe(null);
+conf("D. sem config.json continuam os padrões (sem erro)", c.permitirEnvio === true && c.somenteTela === false && !c.erro, JSON.stringify(c));
+{
+  const d = pastaComConfig(quebrado);
+  const filaTxt = "- [ ] T1 | ALTA | Area: a | Depende: nenhuma | Pasta: Proj | tarefa que não pode rodar com a config quebrada\n";
+  fs.writeFileSync(path.join(d, "FILA_ATUAL.md"), filaTxt);
+  const env = { ...process.env, ROBO_DADOS: d, ROBO_PORTA: String(await portaLivre()), CLAUDE_CMD: `node "${path.join(R, "testes", "claude_falso.mjs")}"` };
+  const r = spawnSync(process.execPath, [path.join(R, "empurrar_claude.mjs")], { cwd: R, encoding: "utf8", timeout: 60000, env });
+  conf("D. config quebrada: a rodada sai com erro e não toca na fila", r.status === 1 && /Configuração com erro/.test(r.stderr) && fs.readFileSync(path.join(d, "FILA_ATUAL.md"), "utf8") === filaTxt, r.stdout + r.stderr);
+  const app = spawn(process.execPath, [path.join(R, "robo_app.mjs")], { cwd: R, stdio: "ignore", env });
+  try {
+    await new Promise((ok) => setTimeout(ok, 3000));
+    const pag = await (await fetch(`http://127.0.0.1:${env.ROBO_PORTA}/`)).text();
+    conf("D. a tela mostra SOMENTE TELA e o erro da configuração", /SOMENTE TELA/.test(pag) && /Configuração com erro/.test(pag) && !/action="\/(ativar|pausar)"/.test(pag), pag.slice(0, 300));
+  } finally { app.kill(); }
+}
 
 fs.rmSync(tmp, { recursive: true, force: true });

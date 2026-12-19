@@ -344,6 +344,7 @@ function pagina(nonce) {
   const rodando = st?.estado === "rodando" && processoVivo(st.pid);
   const controle = `<section class="controle ${ativo && !CONFIG.somenteTela ? "on" : "off"}">
     <div><div class="estado">${CONFIG.somenteTela ? "SOMENTE TELA (não executa tarefas)" : ativo ? "ATIVO" : "PAUSADO"}</div>
+      ${CONFIG.erroConfig ? `<div class="erro"><b>Configuração com erro: ${esc(CONFIG.erroConfig)}.</b> Por segurança nada roda até consertar o arquivo ${esc(path.join(path.dirname(FILA_PADRAO), "config.json"))} e ligar a fila de novo.</div>` : ""}
       <div class="mut">${CONFIG.somenteTela ? "Esta tela só mostra a fila e o estado: não começa tarefa, não faz git fetch e não aceita comandos (config \"somenteTela\")." : ativo
         ? `Modo automático ligado: olha a fila a cada ${CONFIG.intervaloSegundos} s e sempre que ela muda; havendo tarefa liberada, o PainelRobô começa sozinho.`
         : "Não começa nenhuma tarefa nova. Se houver uma em andamento, ela termina normalmente."}</div>
