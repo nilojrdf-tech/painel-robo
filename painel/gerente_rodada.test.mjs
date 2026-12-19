@@ -330,3 +330,14 @@ console.log('FIM ' + JSON.stringify({ ok: r.ok, erro: String(r.erro).slice(0, 40
   assert.match(r.stdout, /FIM \{"ok":false,"erro":"saída do Claude ilegível/, `${r.stdout}${r.stderr}`.slice(0, 600))
   assert.equal(r.status, 0)
 })
+
+test('conferirResposta descarta escopo que a fila recusaria (espaço, acento, mais de 12 padrões)', () => {
+  const resumo = { pendentes: [{ fase: 1, texto: 'tela de login' }], trabalhando: [] }
+  const t = (titulo, escopo) => ({ titulo, item: 'tela de login', escopo, mudar: 'criar a tela de login com e-mail e senha', teste: 'npm test' })
+  const r = conferirResposta({ tarefas: [
+    t('Com espaço', ['docs/guia do usuario.md']), t('Com acento', ['documentação/']), t('Demais', Array.from({ length: 13 }, (_, i) => `src/a${i}.js`)),
+    t('Boa', ['painel/', 'docs/*.md', '__tests__/x.test.js']),
+  ] }, resumo)
+  assert.deepEqual(r.tarefas.map((x) => x.titulo), ['Boa'])
+  for (const nome of ['Com espaço', 'Com acento', 'Demais']) assert.ok(r.descartes.some((d) => d.includes(`"${nome}"`) && /fila não aceita/.test(d)), nome)
+})

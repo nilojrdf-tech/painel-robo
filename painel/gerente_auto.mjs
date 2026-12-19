@@ -268,7 +268,11 @@ function anotarPergunta(apelido, pergunta, { pasta, agora }) {
   writeFileSync(join(pasta, hojeISO(agora), `${apelido}.json`), JSON.stringify(r, null, 2))
 }
 
-const areaDoEscopo = (escopo) => (String(escopo?.[0] || 'geral').split(/[\\/]/)[0].toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'geral').slice(0, 30)
+/** Área da fila a partir do 1º caminho do escopo. Sempre no formato que a fila aceita (começa com letra ou número;
+    só minúsculas, números, - e _; até 30): "__tests__/x" vira "tests__", ".github/x" vira "github". */
+export const areaDoEscopo = (escopo) => (String(escopo?.[0] || 'geral').split(/[\\/]/)[0].toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[^a-z0-9]+/, '') || 'geral').slice(0, 30)
+/** Começo do motivo quando a fila recusou a tarefa (erro ao gravar). Com ele registrado, a tarefa não é tentada de novo no dia. */
+export const ERRO_FILA = 'a fila recusou: '
 
 /**
  * Aplica o que o gerente pode decidir sozinho no resultado de hoje de UM projeto com "gerenteAuto".
@@ -302,11 +306,13 @@ export function aplicarAuto(pj, deps, { pasta = PASTA_GERENTE, agora = new Date(
     respondidas++
   }
 
-  // 2) tarefas -> fila
+  // 2) tarefas -> fila. Uma tarefa que dá erro não derruba as outras: fica registrada ("não pôs") e não é tentada de novo hoje.
   const tarefas = r.tarefas || []
+  const comErro = new Set(doDia(pj.apelido, 'não pôs', opc).filter((d) => String(d.motivo).startsWith(ERRO_FILA)).map((d) => d.item))
   for (let i = 0; i < tarefas.length; i++) {
     const t = tarefas[i]
-    if (t.estado) continue
+    if (t.estado || comErro.has(itemDecisao(t.titulo))) continue
+    try {
     const v = podeSozinho(t, pj, { pessoas })
     if (!v.ok) { reg('só propôs', v.motivo, t.titulo); continue }
     if (!deps.filaAtiva) continue                       // fila pausada: não põe nada (sem barulho)
@@ -329,9 +335,11 @@ export function aplicarAuto(pj, deps, { pasta = PASTA_GERENTE, agora = new Date(
       continue
     }
     const id = deps.adicionar({ prioridade: t.prioridade, area: areaDoEscopo(t.escopo), pasta: livre, depende: onde.depende, descricao: descricaoParaFila(t), escopo: t.escopo.join(', '), maxArquivos: String(t.maxArquivos || '') })
-    marcarProposta(pj.apelido, i, 'na fila', { filaId: id, sozinho: true }, opc)
+    // Já entrou na fila: o registro (que conta no limite do dia) não pode depender de conseguir marcar a proposta.
+    try { marcarProposta(pj.apelido, i, 'na fila', { filaId: id, sozinho: true }, opc) } catch { /* a checagem "já está na fila" segura a repetição */ }
     reg('pôs na fila', `${v.motivo}; pasta ${livre}; tarefa ${id}`, t.titulo, false)
     postas++
+    } catch (e) { reg('não pôs', `${ERRO_FILA}${String(e?.message || e).slice(0, 200)}`, t.titulo) }
   }
   return { postas, respondidas }
 }

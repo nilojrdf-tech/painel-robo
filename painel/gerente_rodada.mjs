@@ -20,6 +20,7 @@ import { resumoGerente } from './gerente.mjs'
 import { entregasDoProjeto } from './entregas.mjs'
 import { lerProjetos, PASTA_PAINEL, absolutoNoProjeto } from './projetos.mjs'
 import { escolher, argsClaude, registrarGasto } from '../robo/modelos.mjs'
+import { lerEscopo } from '../robo/escopo.mjs'
 
 export const PASTA_GERENTE = resolve(process.env.PAINEL_GERENTE_DADOS || join(PASTA_PAINEL, 'gerente'))
 export const MAX_TAREFAS = 5
@@ -102,6 +103,9 @@ function extrairJSON(texto) {
 }
 
 const escopoValido = (e) => typeof e === 'string' && e.trim() && !isAbsolute(e) && !/(^|[\\/])\.\.([\\/]|$)/.test(e) && !/^[a-z]:/i.test(e)
+/** A fila aceita este escopo? (mesma regra de robo/escopo.mjs: sem espaço nem acento, até 12 padrões.) Recusar aqui
+    evita propor uma tarefa que a fila recusaria na hora de entrar. */
+const escopoDaFilaOk = (escopo) => { try { return lerEscopo(escopo.join(', ')).length > 0 } catch { return false } }
 const norm = (s) => String(s || '').toLowerCase().replace(/[*`_]/g, '').replace(/\s+/g, ' ').trim()
 const PROIBIDO_SIMPLES = /dinheiro|pagamento|compra|assinatura|servidor|produ[çc][ãa]o|deploy|publicar|cliente|senha|segredo|chave|token|\.env|apagar|excluir|deletar/i
 
@@ -122,6 +126,7 @@ export function conferirResposta(obj, resumo) {
     if (emAndamento.some((a) => a.includes(norm(titulo)))) { descartes.push(`"${titulo}": já está em andamento`); continue }
     const escopo = (Array.isArray(t.escopo) ? t.escopo : [t.escopo]).filter(Boolean)
     if (!escopo.length || !escopo.every(escopoValido)) { descartes.push(`"${titulo}": escopo inválido`); continue }
+    if (!escopoDaFilaOk(escopo)) { descartes.push(`"${titulo}": escopo que a fila não aceita (use caminhos sem espaço e sem acento, no máximo 12)`); continue }
     // Toda tarefa diz o que mudar, em quais arquivos (escopo) e como testar; sem isso quem pega a tarefa trava.
     const mudar = String(t.mudar || '').trim(), teste = String(t.teste || '').trim()
     if (mudar.length < 15) { descartes.push(`"${titulo}": não diz o que mudar`); continue }

@@ -413,3 +413,44 @@ test('assunto sensível em inglês e por sinônimo trava; frase inofensiva conti
   }
   for (const e of ['painel/', 'docs/COMECAR.md', 'painel/gerente.test.mjs', 'README.md', 'ganchos/testes/']) assert.equal(podeSozinho(com({ escopo: [e] })).ok, true, e)
 })
+
+/* ---- auditoria: uma tarefa que a fila recusa não derruba as outras ---- */
+test('aplicarAuto: tarefa que a fila recusa fica registrada ("não pôs"), as outras entram e ela não é tentada de novo', async () => {
+  const amb = ambiente()
+  await gravarDia(amb, { tarefas: [tarefaJson(1), tarefaJson(2), tarefaJson(3)], respostas: [], perguntas: [], riscos: [] })
+  let tentativas = 0
+  const deps = { ...amb.deps, adicionar: (d) => { if (d.descricao.startsWith('Tarefa 1.')) { tentativas++; throw new Error('área: use letras minúsculas') } return amb.deps.adicionar(d) } }
+  const r = aplicarAuto(amb.pj, deps, amb.opc)
+  assert.equal(r.postas, 2)
+  assert.deepEqual(amb.fila.map((f) => f.descricao.slice(0, 8)), ['Tarefa 2', 'Tarefa 3'])
+  const dec = lerDecisoes({ pasta: amb.pasta })
+  const erro = dec.filter((d) => d.decisao === 'não pôs' && d.item === 'Tarefa 1')
+  assert.equal(erro.length, 1)
+  assert.match(erro[0].motivo, /^a fila recusou: área: use letras minúsculas/)
+  // no minuto seguinte: não tenta de novo nem repete o registro
+  aplicarAuto(amb.pj, deps, amb.opc)
+  assert.equal(tentativas, 1)
+  assert.equal(lerDecisoes({ pasta: amb.pasta }).length, dec.length)
+  assert.equal(amb.fila.length, 2)
+})
+
+test('aplicarAuto: tarefa que entrou na fila conta no limite do dia mesmo se a marcação da proposta falhar', async () => {
+  const amb = ambiente()
+  await gravarDia(amb, { tarefas: [tarefaJson(1)], respostas: [], perguntas: [], riscos: [] })
+  // a rodada "muda" o arquivo do dia logo depois de a tarefa entrar na fila: marcar a proposta falha
+  const deps = { ...amb.deps, adicionar: (d) => { const id = amb.deps.adicionar(d); const dia = lerTrabalhoDoDia('falso', { pasta: amb.pasta }); dia.tarefas = []; writeFileSync(join(amb.pasta, hojeTeste(), 'falso.json'), JSON.stringify(dia)); return id } }
+  assert.equal(aplicarAuto(amb.pj, deps, amb.opc).postas, 1)
+  assert.equal(lerDecisoes({ pasta: amb.pasta }).filter((d) => d.decisao === 'pôs na fila').length, 1)
+})
+const hojeTeste = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+
+test('areaDoEscopo sempre gera uma área que a fila aceita', async () => {
+  const { areaDoEscopo } = await import('./gerente_auto.mjs')
+  const RE_AREA = /^[a-z0-9][a-z0-9_-]{0,29}$/   // a mesma regra de robo/escalonador.mjs
+  for (const e of ['__tests__/a.test.js', '_docs/x.md', '-x/y', '.github/workflows/x.yml', 'Docs/LEIA.md', '', '___/x', 'Ação/x', 'painel/', 'a'.repeat(50) + '/x']) {
+    assert.match(areaDoEscopo([e]), RE_AREA, e)
+  }
+  assert.equal(areaDoEscopo(['__tests__/a.test.js']), 'tests__')
+  assert.equal(areaDoEscopo(['painel/x.mjs']), 'painel')
+  assert.equal(areaDoEscopo([]), 'geral')
+})
