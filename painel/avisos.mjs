@@ -22,6 +22,9 @@ const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036
 export function dataDoTexto(texto, agora = Date.now()) {
   const m = /(?<![\d/])(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?![\d/])/.exec(String(texto ?? ''))
   if (!m) return null
+  // "Fase 7/8", "etapa 2/3", "itens 3/5" são contagens, não datas: palavra de contagem logo antes, ou "N/M feitos" logo depois.
+  const antes = String(texto).slice(Math.max(0, m.index - 14), m.index), depois = String(texto).slice(m.index + m[0].length, m.index + m[0].length + 12)
+  if (!m[3] && (/(fases?|etapas?|passos?|itens?|partes?|tarefas?|n[ºo°]|#)\s*$/i.test(antes) || /^\s*(feit|conclu|pront|ok\b)/i.test(depois))) return null
   const dia = Number(m[1]), mes = Number(m[2])
   if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return null
   const hoje = new Date(agora)
