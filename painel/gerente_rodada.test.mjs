@@ -301,3 +301,32 @@ test('executarClaude: a chamada leva PAINELROBO_SEM_EMPURRAO=1 (o gancho de para
     assert.equal(JSON.parse(r.texto).sem, '1')
   } finally { if (antes === undefined) delete process.env.CLAUDE_CMD; else process.env.CLAUDE_CMD = antes }
 })
+
+test('executarClaude: PowerShell também fica proibido para o gerente (só leitura)', async () => {
+  const { executarClaude } = await import('./gerente_rodada.mjs')
+  const { raiz } = projetoFalso()
+  const antes = process.env.CLAUDE_CMD
+  process.env.CLAUDE_CMD = claudeFalso(raiz)
+  try {
+    const r = await executarClaude('oi', raiz, { registrar: false, minutos: 1 })
+    const args = JSON.parse(r.texto).args
+    const proibidas = args[args.indexOf('--disallowedTools') + 1].split(' ')
+    for (const f of ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']) assert.ok(proibidas.includes(f), f)
+    assert.equal(args[args.indexOf('--allowedTools') + 1], 'Read Grep Glob')
+  } finally { if (antes === undefined) delete process.env.CLAUDE_CMD; else process.env.CLAUDE_CMD = antes }
+})
+
+test('executarClaude: Claude que sai sem ler o pedido vira falha comum, não derruba o processo', async () => {
+  const { raiz } = projetoFalso()
+  const sai = join(raiz, 'sai-logo.mjs')
+  writeFileSync(sai, 'process.exit(3)\n')
+  // Processo separado: no código antigo o erro de escrita (EPIPE) não tinha quem o recebesse e matava o processo.
+  const roda = join(raiz, 'roda.mjs')
+  writeFileSync(roda, `import { executarClaude } from ${JSON.stringify(new URL('./gerente_rodada.mjs', import.meta.url).href)}
+const r = await executarClaude('x'.repeat(8e6), ${JSON.stringify(raiz)}, { registrar: false, minutos: 1 })
+console.log('FIM ' + JSON.stringify({ ok: r.ok, erro: String(r.erro).slice(0, 40) }))\n`)
+  const { spawnSync } = await import('node:child_process')
+  const r = spawnSync(process.execPath, [roda], { encoding: 'utf8', timeout: 60000, env: { ...process.env, CLAUDE_CMD: `"${process.execPath}" "${sai}"` } })
+  assert.match(r.stdout, /FIM \{"ok":false,"erro":"saída do Claude ilegível/, `${r.stdout}${r.stderr}`.slice(0, 600))
+  assert.equal(r.status, 0)
+})
