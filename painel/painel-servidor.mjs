@@ -43,7 +43,7 @@ import { lerProjetos, projetosParaBuscar, arquivoLogo, ARQ_PROJETOS } from './pr
 import { arquivoMarca } from './marca/tema.mjs'
 import { VERSAO } from './versao.mjs'
 import { manifesto, SERVICE_WORKER, arquivoIcone, avisosDesde } from './app.mjs'
-import { vigiar } from './vigia.mjs'
+import { vigiarEmFilho } from './vigia.mjs'
 import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo, paginaNovoAtividade, paginaNovoGraficos } from './novo.mjs'
 import { postDoPainel } from './origem_post.mjs'
 import { validarPedido, gravarLayout, apagarLayout, LIMITES as LIM_LAYOUT } from './cartoes.mjs'
@@ -353,7 +353,7 @@ servidor.listen(PORTA, '127.0.0.1', () => {
   setTimeout(avisos, 15_000)
   setInterval(avisos, 60_000)
   // Vigia do painel: confere os defeitos a cada 1 hora (e ao abrir uma página, se o resultado tiver mais de 10 min).
-  const vigia = () => { vigiar().catch(() => {}) }
+  const vigia = () => { vigiarEmFilho() }
   setTimeout(vigia, 45_000)
   setInterval(vigia, 3_600_000)
 })

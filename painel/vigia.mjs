@@ -6,7 +6,7 @@
  * - Nunca apaga pasta, nunca mexe em git, nunca escreve em outro projeto.
  */
 import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, statSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { entregaQueCobre } from './pergunta_feita.mjs'
@@ -234,9 +234,23 @@ export function vigiar(opc = {}) {
 }
 
 /** Ao abrir uma página: devolve o último resultado e, se tiver mais de 10 min, recalcula em segundo plano. */
+let filhoVigia = null
+/** Roda o vigiar() num processo à parte: ele chama o git de forma síncrona em todas as pastas de todos os projetos (vários
+    segundos) e, no mesmo processo do servidor, congelava todas as telas e o chat. O resultado continua indo para o mesmo arquivo. */
+export function vigiarEmFilho() {
+  if (filhoVigia) return
+  const aqui = import.meta.url
+  try {
+    filhoVigia = spawn(process.execPath, ['--input-type=module', '-e', `import(${JSON.stringify(aqui)}).then((m) => m.vigiar()).then(() => process.exit(0), () => process.exit(1))`], { stdio: 'ignore', windowsHide: true, env: process.env })
+    const solta = () => { filhoVigia = null }
+    filhoVigia.on('exit', solta); filhoVigia.on('error', solta)
+    setTimeout(() => { try { filhoVigia?.kill() } catch { /* já saiu */ } }, 120_000).unref()
+  } catch { filhoVigia = null }
+}
+
 export function vigiaParaPagina({ maxMs = 10 * 60_000 } = {}) {
   const u = lerVigia()
-  if (!u || Date.now() - Date.parse(u.quando) > maxMs) vigiar().catch(() => {})
+  if (!u || Date.now() - Date.parse(u.quando) > maxMs) vigiarEmFilho()
   return u
 }
 

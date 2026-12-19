@@ -7,12 +7,12 @@ import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 
 const memo = new Map()
-/** Assuntos dos commits que entraram em origin/main do projeto desde `desde` (ms). Guardado 60 s. */
+/** Assuntos dos commits que entraram em origin/main do projeto desde `desde` (ms). Guardado 10 min (lê o git de forma síncrona). */
 export function entregasDoProjeto(pasta, desde) {
   if (!pasta || !existsSync(pasta)) return []
   const chave = `${pasta}|${Math.floor(desde / 60000)}`
   const m = memo.get(chave)
-  if (m && Date.now() - m.t < 60_000) return m.v
+  if (m && Date.now() - m.t < 10 * 60_000) return m.v
   let v = []
   try {
     const out = execFileSync('git', ['-C', pasta, 'log', 'origin/main', `--since=${new Date(desde).toISOString()}`, '--format=%ct%x09%s', '-n', '200'], { encoding: 'utf8', timeout: 5000, windowsHide: true })
