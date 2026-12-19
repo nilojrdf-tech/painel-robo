@@ -34,6 +34,9 @@ export const PESO = { CRITICA: 0, ALTA: 1, MEDIA: 2, NORMAL: 3, BAIXA: 4 };
 export const ROTULO_STATUS = { " ": "pendente", "~": "aguardando você", "!": "travou", x: "concluída" };
 
 const RE_LINHA = /^(\s*- \[)([ x~!])(\]\s*)(.*)$/i;
+// Só estes nomes são campos da fila. Qualquer outro pedaço "Palavra: ..." (ex.: "Plano: marcar...") é descrição.
+export const CAMPOS_FILA = ["Area", "Depende", "Projeto", "Pasta", "Permite", "Escopo", "MaxArquivos", "Merge", "Entrega"];
+const RE_CAMPO = new RegExp(`^(${CAMPOS_FILA.join("|")}):`, "i");
 
 /** Lê a fila. Devolve { linhas, tarefas }; cada tarefa traz índice da linha e motivo/nota anotados abaixo. */
 export function lerFila(caminho = FILA_PADRAO) {
@@ -47,10 +50,16 @@ export function lerFila(caminho = FILA_PADRAO) {
       return;
     }
     const partes = m[4].split("|").map((s) => s.trim());
-    const campo = (nome) => {
-      const p = partes.find((x) => x.toLowerCase().startsWith(nome.toLowerCase() + ":"));
-      return p ? p.slice(nome.length + 1).trim() : "";
-    };
+    // Campo = pedaço (depois do ID e da prioridade) que começa com um nome conhecido; vale a primeira vez de
+    // cada nome. O resto, inclusive um nome repetido ou "Palavra:" desconhecida, é texto da descrição.
+    const campos = {}, textoDescricao = [];
+    partes.forEach((p, i) => {
+      if (i < 2) return;
+      const nome = RE_CAMPO.exec(p)?.[1].toLowerCase();
+      if (nome && !(nome in campos)) campos[nome] = p.slice(nome.length + 1).trim();
+      else textoDescricao.push(p);
+    });
+    const campo = (nome) => campos[nome.toLowerCase()] || "";
     const depende = campo("Depende");
     let escopo = [], erroEscopo = null;
     try { escopo = lerEscopo(campo("Escopo")); } catch (e) { erroEscopo = e.message; }
@@ -69,7 +78,7 @@ export function lerFila(caminho = FILA_PADRAO) {
       maxArquivos: Number.isInteger(maxArq) && maxArq > 0 ? maxArq : null,
       merge: campo("Merge").replace(/[^\w./-]/g, "") || null, // "Merge: main" = a tarefa é trazer a main (conflito é o trabalho)
       entregaDireta: /^direto$/i.test(campo("Entrega")),
-      descricao: partes.filter((p, i) => i > 1 && !/^\w+:/.test(p)).join(" | "),
+      descricao: textoDescricao.join(" | "),
       diagnostico: /\(diagn[oó]stico\)/i.test(m[4]),
       anotacoes: [],
     });
@@ -165,6 +174,7 @@ export function adicionarTarefa(caminho, { prioridade, area, depende = [], pasta
   if (pasta.includes("/")) [projeto, pasta] = pasta.split("/");
   if (descricao.length < 10 || descricao.length > 800) throw new Error("descrição: de 10 a 800 caracteres");
   if (/[|]/.test(descricao)) throw new Error('a descrição não pode ter o caractere "|"');
+  if (RE_CAMPO.test(descricao)) throw new Error(`a descrição não pode começar com nome de campo da fila (${CAMPOS_FILA.join(", ")}); comece de outro jeito`);
   if (permite && !RE_PERMITE.test(permite)) throw new Error("Permite: informe um caminho de arquivo simples");
   for (const d of depende) if (!ids.has(d)) throw new Error(`dependência ${d} não existe na fila`);
   const padroes = lerEscopo(escopo);
