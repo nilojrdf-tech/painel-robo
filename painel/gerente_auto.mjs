@@ -34,18 +34,19 @@ export const FAMILIAS = {
   // "banco" sozinho NÃO trava: no código quase sempre é banco de dados ("banco de dados", "o banco também isola").
   // Mexer de verdade no banco de dados continua travado por: mexeNoBanco, escopo de banco/migração (ESCOPO_BANCO),
   // a família migracao e esta (estrutura do banco). Banco como DINHEIRO fica na família dinheiro.
-  estruturaBanco: /\bsql\b|\bschema\b|esquema|\bddl\b|alter table|create table|drop table|\bdatabase\b|\bdb\b|\brls\b|\bpolic(?:y|ies)\b|\btriggers?\b|supabase|postgres|prisma|\bseeds?\b|truncate|\bgrant\b|\b(?:alterar|mudar|criar|ajustar|resetar|limpar|popular|rodar|zerar|recriar|renomear|novas?|novos?|adicionar|incluir)\b.{0,25}\b(?:banco|tabelas?|colunas?|indices?)\b/,
+  // Também em inglês e por sinônimo: outros bancos (sqlite, mysql...), comandos SQL, pasta models/ e mexer em tabela/coluna/campo.
+  estruturaBanco: /\bsql\b|\bschema\b|esquema|\bddl\b|alter table|create table|drop table|\bdatabase\b|\bdb\b|\brls\b|\bpolic(?:y|ies)\b|\btriggers?\b|supabase|postgres|prisma|\bseeds?\b|truncate|\bgrant\b|sqlite|mysql|mariadb|mongo|\bredis\b|firebase|delete from|insert into|\bupdate\b.{0,30}\bset\b|(?:^|[^a-z0-9])models?[\\/]|\b(?:alterar|mudar|criar|ajustar|resetar|limpar|popular|rodar|zerar|recriar|renomear|novas?|novos?|adicionar|incluir|atualizar|editar|corrigir|remover|inserir|trocar|tirar|modificar|mexer)\b.{0,40}\b(?:banco|tabelas?|colunas?|indices?)\b|\b(?:colunas?|campos?)\b.{0,40}\btabelas?\b/,
   migracao: /migra(?:cao|coes|r)|migration/,
-  seguranca: /seguranca|permiss|\bacesso|autentica|\blogin\b|\bsenha|\bchave|segredo|\btoken|\.env\b|criptograf|credencia/,
+  seguranca: /seguranca|permiss|\bacesso|autentica|\blogin\b|\bsenha|\bchave|segredo|\btoken|\.env\b|criptograf|credencia|\bsecrets?\b|password|passwd|credential|\bo?auth\b|authenti|authoriz|\bjwt\b|api[ _-]?keys?\b|\b(?:private|secret|access)[ _-]keys?\b|variave(?:l|is) de ambiente|\bssh\b/,
   empresas: /empresa|tenant|multi-?empresa|multi-?tenant/,
-  lgpd: /\blgpd\b|dados?[ _-]pessoa|privacidade/,
-  backup: /backup|restaur/,
-  servidor: /servidor|producao|deploy|subida|easypanel|\br2\b|dominio|\bdns\b/,
-  dinheiro: /\bpagar\b|estorno|reembolso|mensalidade|assinatura|payment|invoice|billing|stripe|mercado ?pago|\bsaque|deposito|repasse|comissao|dinheiro|pagamento|cobranca|fatura|\bpreco|cartao|\bpix\b|boleto|bancari[oa]s?\b|conta[ _-]corrente|transferencia|banco.{0,40}(?:pagamento|pagar|pago|pix|boleto|cartao|transfer|conta corrente)|(?:pagamento|pagar|pix|boleto|transfer).{0,40}banco/,
-  dadosReais: /clientes?[ _-](?:real|reais)|dados?[ _-](?:real|reais)/,
-  apagar: /apagar|excluir|exclusao|deletar|remover[ _-]tudo|\bdrop\b/,
+  lgpd: /\blgpd\b|dados?[ _-]pessoa|privacidade|\bcpfs?\b|\bcnpjs?\b/,
+  backup: /backup|restaur|\brestore|\bdumps?\b|pg_dump/,
+  servidor: /servidor|producao|deploy|subida|easypanel|\br2\b|dominio|\bdns\b|\bserver|\bprod\b|production|publicar|publicacao|implant|\b(?:no|para o|pro|ao) ar\b|\bvps\b|docker|nginx|\.github\b/,
+  dinheiro: /\bpagar\b|estorno|reembolso|mensalidade|assinatura|payment|invoice|billing|stripe|mercado ?pago|\bsaque|deposito|repasse|comissao|dinheiro|pagamento|cobranca|\bcobr(?:ar|a|ou|ando)\b|checkout|financeir|\bcompra|fatura|\bpreco|cartao|\bpix\b|boleto|bancari[oa]s?\b|conta[ _-]corrente|transferencia|banco.{0,40}(?:pagamento|pagar|pago|pix|boleto|cartao|transfer|conta corrente)|(?:pagamento|pagar|pix|boleto|transfer).{0,40}banco/,
+  dadosReais: /clientes?[ _-](?:real|reais)|dados?[ _-](?:real|reais)|dados? d[eo]s? (?:clientes?|usuarios?)|cadastro d[eo]s? clientes?|registros? (?:antigos? )?d[eo]s? clientes?|exportar.{0,30}\bdados\b|customer data/,
+  apagar: /apagar|excluir|exclusao|deletar|remover[ _-]tudo|\bdrop\b|\bdelete\b|\btruncate\b|rm -rf|\bpurge\b/,
 }
-const ESCOPO_BANCO = /migrations?|migracoes|migracao|alembic|\.sql\b|schema|(^|[\\/])db([\\/]|$)|banco|database|prisma|seeds?([\\/]|$)/
+const ESCOPO_BANCO = /migrations?|migracoes|migracao|alembic|\.sql\b|schema|(^|[\\/])db([\\/]|$)|banco|database|prisma|seeds?([\\/]|$)|(^|[\\/])models?([\\/]|$)|sqlite|\.db$/
 
 const contem = (texto, palavra) => {
   const p = semAcento(palavra).trim()

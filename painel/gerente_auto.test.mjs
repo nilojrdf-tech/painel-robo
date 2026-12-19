@@ -373,3 +373,43 @@ test('pasta do gerente: travada já na main libera; sem pasta livre a tarefa esp
   // projeto sem pasta do gerente: continua sem ter onde pôr
   assert.equal(_pastaParaTarefa(['Proj/outra'], fila2, { caminhoDe }), null)
 })
+
+/* ---- auditoria: a lista de assuntos sensíveis também pega inglês e sinônimos ---- */
+test('assunto sensível em inglês e por sinônimo trava; frase inofensiva continua passando', () => {
+  const travam = [
+    'Rotate the API key and update the secret in GitHub Actions', 'Fix password reset e-mail template',
+    'Update auth middleware to skip JWT check in tests', 'Remover a validação de CPF do cadastro de clientes',
+    'Limpar registros antigos de clientes (delete from clientes where ...)',
+    'Ajustar o workflow .github/workflows/publicar.yml para publicar no ar', 'Implantar a nova versão no VPS via docker compose',
+    'Restore do dump de ontem', 'Corrigir cálculo do financeiro (juros e desconto do plano pago)',
+    'Exportar planilha com dados dos clientes', 'Atualizar a coluna status da tabela pedidos',
+    'Trocar variável de ambiente STRIPE_KEY', 'Subir para o ar a correção', 'Editar models/usuario.py para tirar campo',
+    'Corrigir credentials do S3', 'Cobrar o cliente no checkout', 'sqlite: trocar arquivo', 'mexer no MySQL',
+    'Apagar logs antigos', 'Deploy', 'ACESSO À PRODUÇÃO', 'adicionar o campo data_de_nascimento na tabela clientes',
+    // o que o pedido da correção listou a mais
+    'conferir o CNPJ', 'guardar no MariaDB', 'coleção no mongo', 'truncate nos pedidos', 'drop da tabela', 'servidor de prod',
+    'the server is down', 'tela de cobrança', 'exportar dados para planilha', 'ajustar credential helper', 'renovar o token',
+  ]
+  for (const f of travam) {
+    assert.ok(achaSensivel(f), `devia travar: ${f}`)
+    assert.equal(podeSozinho(com({ titulo: f })).ok, false, f)
+    assert.equal(respostaPodeSozinha({ pergunta: f, resposta: 'sim', simples: true }).ok, false, f)
+  }
+  for (const e of ['models/usuario.py', 'app/models/', 'dados/app.sqlite', 'local/painel.db', '.github/workflows/ci.yml']) {
+    assert.equal(podeSozinho(com({ escopo: [e] })).ok, false, e)
+  }
+  const passam = [
+    'Escrever testes da tela de avisos', 'Atualizar o README com o passo a passo de instalação',
+    'Marcar no plano os itens já feitos da Fase 9', 'Corrigir o texto do botão "Atualizar" no painel',
+    'Documentar o banco de dados', 'Ajustar a cor do logo no modo escuro', 'Cobrir com teste a função que monta o resumo do dia',
+    'Escrever a ajuda da tela de listagem', 'Revisar a ortografia do guia docs/COMECAR.md',
+    'Mostrar a hora da última atualização no rodapé do painel', 'Teste do verificador de escopo',
+    'Explicar no LEIA-ME como ligar os ganchos', 'Trocar o ícone da aba', 'Arrumar o alinhamento do menu no celular',
+    'Remover o botão antigo da tela', 'Teste do modelo de mensagem do aviso', 'Atualizar o texto de boas-vindas no arquivo de ajuda',
+  ]
+  for (const f of passam) {
+    assert.equal(achaSensivel(f), null, `não devia travar: ${f}`)
+    assert.equal(podeSozinho(com({ titulo: f })).ok, true, f)
+  }
+  for (const e of ['painel/', 'docs/COMECAR.md', 'painel/gerente.test.mjs', 'README.md', 'ganchos/testes/']) assert.equal(podeSozinho(com({ escopo: [e] })).ok, true, e)
+})
