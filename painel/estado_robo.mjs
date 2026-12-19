@@ -31,6 +31,9 @@ import { PASTA_GERENTE, lerTrabalhoDoDia, historicoCusto, deveRodarAgora, HORA_G
 import { gerentePausado, resumoDoDia, lerDecisoes, MAX_POR_DIA } from './gerente_auto.mjs'
 import { CSS_CHAT, botaoChatHtml, painelChatHtml, lerCartoes, estadoDoCartao, pastaChat } from './chat.mjs'
 import { lerAtividade, doProjeto } from './atividade.mjs'
+import { lerPagina } from './implantacao.mjs'
+import { lerFasesEDecisoes } from './implantacao.mjs'
+import { mesmaDecisao } from './simples.mjs'
 import { contarAoVivo } from './ao_vivo.mjs'
 import { perguntasPendentes } from './pergunta_feita.mjs'
 
@@ -176,6 +179,15 @@ export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pas
       if (av.esconder) continue
       mais({ proj: p.apelido, tipo: 'decisão', suas: true, texto: String(bruto), chave, titulo: t, velha: av.velha })
     }
+    // Decisão que existe só na página de gráficos (não repetida no CONTROLE.md): entra na contagem também.
+    for (const d of decisoesDaPagina.get(p.apelido) || []) {
+      if (c.some((b) => mesmaDecisao({ titulo: String(b).replace(/^\[ \]\s*/, '') }, d) >= 0.75)) continue
+      const chave = chaveAviso(p.apelido, d.titulo, d.texto || '')
+      if (marcas[chave]) continue
+      const av = avaliarAviso({ titulo: d.titulo, texto: d.texto || '' }, { agora: agora.getTime(), juntados })
+      if (av.esconder) continue
+      mais({ proj: p.apelido, tipo: 'decisão', suas: true, texto: d.titulo, chave, titulo: d.titulo, velha: av.velha })
+    }
     if (p.gerente) for (const q of (() => { const g = lerTrabalhoDoDia(p.apelido, { pasta: pastaGerente, agora }); return g ? perguntasPendentes(g.perguntas, p, g.quando, entregas ? { entregas: entregas(p) } : {}) : [] })()) mais({ proj: p.apelido, tipo: 'pergunta', suas: true, texto: String(q.texto || '') })
   }
   let cartoes = {}; try { cartoes = lerCartoes(pastaDoChat) } catch { /* sem chat */ }
@@ -314,6 +326,20 @@ function logoHtml(estado, rotulo) {
 const hm = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 
 /** O resumo do gerente que abre ao clicar no logo. */
+/* Decisões que moram só na página de gráficos do projeto (lista DECISOES). Ler a página é assíncrono (git), então
+   uma rotina de fundo guarda aqui o último resultado e o estadoRobo (síncrono) só lê. */
+const decisoesDaPagina = new Map()   // apelido -> [{ titulo, texto }]
+export async function atualizarDecisoesDaPagina(lista = lerProjetos().lista) {
+  for (const p of lista) {
+    if (!p.painelBonito) { decisoesDaPagina.delete(p.apelido); continue }
+    try {
+      const pg = await lerPagina(p)
+      decisoesDaPagina.set(p.apelido, pg ? lerFasesEDecisoes(pg.texto).decisoes.map((x) => ({ titulo: x.t, texto: x.frase || '' })) : [])
+    } catch { /* sem página: fica o que já tinha */ }
+  }
+}
+export const _definirDecisoesDaPagina = (apelido, itens) => decisoesDaPagina.set(apelido, itens)
+
 /** Pausa ou liga a FILA do robô (cria ou apaga o arquivo PAUSAR na pasta de dados dele). Só isso: não toca em mais nada. */
 export function definirPausaFila(pausar, { dados = pastasRobo().dados } = {}) {
   const arq = join(dados, 'PAUSAR')
