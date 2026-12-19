@@ -48,6 +48,35 @@ for (const nome of ["constructor", "toString", "__proto__"]) {
   conf(`H. projeto "${nome}" não existe (não vale propriedade herdada)`, /não está em "projetos"/.test(dir.erro || "") && pasta === null && esc.pastaProgressoDe(t) === null, JSON.stringify({ dir, pasta }));
 }
 
+// I. Gravação atômica: a fila e os JSON de estado são trocados de uma vez (temporário + rename), nunca
+//    reescritos por cima. Trocar o arquivo muda o número dele no disco (ino); reescrever por cima não muda.
+const ino = (arq) => fs.statSync(arq, { bigint: true }).ino;
+const sobras = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith(".tmp"));
+const trocou = (f) => { const antes = ino(FILA); f(); return ino(FILA) !== antes; };
+fs.writeFileSync(FILA, "# fila\n- [ ] T1 | ALTA | Area: a | Depende: nenhuma | Pasta: Proj | primeira tarefa da fila de teste\n- [ ] T2 | ALTA | Area: b | Depende: nenhuma | Pasta: Proj | segunda tarefa da fila de teste\n");
+let ok = trocou(() => esc.marcar(FILA, esc.lerFila(FILA).tarefas[0], "~", "commit abc1234 feito"));
+conf("I. marcar troca a fila de uma vez", ok && /- \[~\] T1[^\n]*\n  - NOTA: commit abc1234 feito\n- \[ \] T2/.test(fs.readFileSync(FILA, "utf8")) && !sobras(dados).length, fs.readFileSync(FILA, "utf8"));
+ok = trocou(() => esc.devolverTarefa(FILA, "T1", "faltou tratar o caso vazio"));
+conf("I. devolver troca a fila de uma vez", ok && /- \[ \] T1/.test(fs.readFileSync(FILA, "utf8")) && /AJUSTE: faltou tratar o caso vazio/.test(fs.readFileSync(FILA, "utf8")));
+ok = trocou(() => esc.moverTarefa(FILA, "T2", "subir"));
+conf("I. mover troca a fila de uma vez", ok && esc.lerFila(FILA).tarefas.map((x) => x.id).join() === "T2,T1");
+ok = trocou(() => nova("mais uma tarefa para a fila de teste"));
+conf("I. nova tarefa troca a fila de uma vez, sem sobra de temporário", ok && esc.lerFila(FILA).tarefas.length === 3 && !sobras(dados).length, sobras(dados).join());
+{
+  const arq = path.join(tmp, "pasta-nova", "estado.json");
+  let r = ""; try { esc.gravarAtomico(arq, "{\"a\":1}"); esc.gravarAtomico(arq, "{\"a\":2}"); r = fs.readFileSync(arq, "utf8"); } catch (e) { r = e.message; }
+  conf("I. gravarAtomico cria a pasta, substitui o conteúdo e não deixa temporário", r === "{\"a\":2}" && !sobras(path.dirname(arq)).length, r);
+  // rodada de verdade (nada para fazer): o robo_status.json que já existia é trocado, não reescrito por cima
+  const d = fs.mkdtempSync(path.join(tmp, "estado-")); fs.mkdirSync(path.join(d, "estado"));
+  fs.writeFileSync(path.join(d, "config.json"), JSON.stringify({ pastaBase: ".." }));
+  fs.writeFileSync(path.join(d, "FILA_ATUAL.md"), "# fila sem tarefa\n");
+  const st = path.join(d, "estado", "robo_status.json"); fs.writeFileSync(st, "{}");
+  const antes = ino(st);
+  spawnSync(process.execPath, [path.join(R, "empurrar_claude.mjs")], { cwd: R, encoding: "utf8", timeout: 60000, env: { ...process.env, ROBO_DADOS: d, CLAUDE_CMD: `node "${path.join(R, "testes", "claude_falso.mjs")}"` } });
+  let lido = {}; try { lido = JSON.parse(fs.readFileSync(st, "utf8")); } catch {}
+  conf("I. robo_status.json é trocado de uma vez pela rodada", ino(st) !== antes && lido.estado === "parado" && !sobras(path.dirname(st)).length, JSON.stringify(lido));
+}
+
 // D. config.json: BOM é lido; arquivo que não dá para ler NÃO cai nos padrões (mais permissivos): vira
 //    "somente tela" com o erro à vista; e o envio pela tela só liga com true de verdade.
 const URL_CONFIG = pathToFileURL(path.join(R, "config.mjs")).href;
@@ -70,6 +99,8 @@ conf("D. sem config.json continuam os padrões (sem erro)", c.permitirEnvio === 
   const d = pastaComConfig(quebrado);
   const filaTxt = "- [ ] T1 | ALTA | Area: a | Depende: nenhuma | Pasta: Proj | tarefa que não pode rodar com a config quebrada\n";
   fs.writeFileSync(path.join(d, "FILA_ATUAL.md"), filaTxt);
+  const arqAuto = path.join(d, "estado", "automatico.json"); fs.mkdirSync(path.dirname(arqAuto)); fs.writeFileSync(arqAuto, "{}");
+  const inoAuto = ino(arqAuto);
   const env = { ...process.env, ROBO_DADOS: d, ROBO_PORTA: String(await portaLivre()), CLAUDE_CMD: `node "${path.join(R, "testes", "claude_falso.mjs")}"` };
   const r = spawnSync(process.execPath, [path.join(R, "empurrar_claude.mjs")], { cwd: R, encoding: "utf8", timeout: 60000, env });
   conf("D. config quebrada: a rodada sai com erro e não toca na fila", r.status === 1 && /Configuração com erro/.test(r.stderr) && fs.readFileSync(path.join(d, "FILA_ATUAL.md"), "utf8") === filaTxt, r.stdout + r.stderr);
@@ -78,6 +109,7 @@ conf("D. sem config.json continuam os padrões (sem erro)", c.permitirEnvio === 
     await new Promise((ok) => setTimeout(ok, 3000));
     const pag = await (await fetch(`http://127.0.0.1:${env.ROBO_PORTA}/`)).text();
     conf("D. a tela mostra SOMENTE TELA e o erro da configuração", /SOMENTE TELA/.test(pag) && /Configuração com erro/.test(pag) && !/action="\/(ativar|pausar)"/.test(pag), pag.slice(0, 300));
+    conf("I. automatico.json é trocado de uma vez pela tela", ino(arqAuto) !== inoAuto && JSON.parse(fs.readFileSync(arqAuto, "utf8")).pid === app.pid);
   } finally { app.kill(); }
 }
 

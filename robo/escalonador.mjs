@@ -33,6 +33,29 @@ export const PASTA_PROGRESSO = CONFIG.pastaProgresso;                   // null 
 export const PESO = { CRITICA: 0, ALTA: 1, MEDIA: 2, NORMAL: 3, BAIXA: 4 };
 export const ROTULO_STATUS = { " ": "pendente", "~": "aguardando você", "!": "travou", x: "concluída" };
 
+/**
+ * Grava o arquivo inteiro de uma vez: escreve num temporário ao lado e troca pelo nome final (rename).
+ * Quem lê (a tela, o painel, outra rodada) nunca pega o arquivo pela metade, e uma queda no meio da
+ * gravação não deixa a fila ou o estado cortado. É só atomicidade: NÃO é trava entre processos
+ * (se dois gravarem ao mesmo tempo, continua valendo o último).
+ */
+export function gravarAtomico(arq, conteudo) {
+  fs.mkdirSync(path.dirname(arq), { recursive: true });
+  let alvo = arq;
+  try { alvo = fs.realpathSync(arq); } catch { /* ainda não existe */ } // atalho (symlink): troca o arquivo de verdade, não o atalho
+  const tmp = `${alvo}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, conteudo);
+  for (let tentativa = 1; ; tentativa++) {
+    try { fs.renameSync(tmp, alvo); return; }
+    catch (e) {
+      // Windows: antivírus ou editor segurando o arquivo por um instante. Espera um pouco e tenta de novo.
+      if (tentativa < 6 && ["EPERM", "EBUSY", "EACCES"].includes(e.code)) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); continue; }
+      fs.rmSync(tmp, { force: true });
+      throw e;
+    }
+  }
+}
+
 const RE_LINHA = /^(\s*- \[)([ x~!])(\]\s*)(.*)$/i;
 // Só estes nomes são campos da fila. Qualquer outro pedaço "Palavra: ..." (ex.: "Plano: marcar...") é descrição.
 export const CAMPOS_FILA = ["Area", "Depende", "Projeto", "Pasta", "Permite", "Escopo", "MaxArquivos", "Merge", "Entrega"];
@@ -105,7 +128,7 @@ export function marcar(caminho, tarefa, status, anotacao) {
   const i = atual.indice;
   linhas[i] = linhas[i].replace(RE_LINHA, `$1${status}$3$4`);
   if (anotacao) linhas.splice(i + 1, 0, `  - ${status === "!" ? "MOTIVO" : "NOTA"}: ${anotacao}`);
-  fs.writeFileSync(caminho, linhas.join("\n"));
+  gravarAtomico(caminho, linhas.join("\n"));
 }
 
 /* ---------- comandos da fila (usados pela tela do robô) ----------
@@ -191,7 +214,7 @@ export function adicionarTarefa(caminho, { prioridade, area, depende = [], pasta
   campos.push(descricao);
   while (linhas.length && linhas[linhas.length - 1].trim() === "") linhas.pop();
   linhas.push(`- [ ] ${campos.join(" | ")}`, "");
-  fs.writeFileSync(caminho, linhas.join("\n"));
+  gravarAtomico(caminho, linhas.join("\n"));
   return id;
 }
 
@@ -260,7 +283,7 @@ export function moverTarefa(caminho, id, direcao) {
   const [ai, af] = blocoDe(linhas, tarefas[a].indice);
   const [bi, bf] = blocoDe(linhas, tarefas[b].indice);
   const novo = [...linhas.slice(0, ai), ...linhas.slice(bi, bf), ...linhas.slice(af, bi), ...linhas.slice(ai, af), ...linhas.slice(bf)];
-  fs.writeFileSync(caminho, novo.join("\n"));
+  gravarAtomico(caminho, novo.join("\n"));
 }
 
 /**
@@ -336,7 +359,7 @@ export function devolverTarefa(caminho, id, comentario) {
   const { linhas } = lerFila(caminho);
   linhas[t.indice] = linhas[t.indice].replace(RE_LINHA, "$1 $3$4");
   linhas.splice(t.indice + 1, 0, `  - AJUSTE: ${texto} (devolvida em ${new Date().toLocaleString("pt-BR")})`);
-  fs.writeFileSync(caminho, linhas.join("\n"));
+  gravarAtomico(caminho, linhas.join("\n"));
 }
 
 /** Envia (git push, nunca forçado) a branch de uma tarefa [~]. Só a tela chama, com o seu clique. */

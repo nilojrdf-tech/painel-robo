@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   FILA_PADRAO, PASTA_ESTADO, ARQ_STATUS, ARQ_PAUSAR, PASTA_DIARIO, pastaProgressoDe, RAIZ_ROBO, PASTA_DADOS,
-  CONFIG, lerFila, marcar, avaliar, caminhoPasta, git, statusDaPasta, lerVigia, lerStatusRobo, processoVivo, toleranciaDe,
+  CONFIG, lerFila, marcar, gravarAtomico, avaliar, caminhoPasta, git, statusDaPasta, lerVigia, lerStatusRobo, processoVivo, toleranciaDe,
 } from "./escalonador.mjs";
 import { dentroDoEscopo } from "./escopo.mjs";
 import { escolherFila, argsClaude, registrarGasto } from "./modelos.mjs";
@@ -39,9 +39,8 @@ function montarSettings() {
     PreToolUse: [{ matcher: "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit", hooks: [{ type: "command", command: no("guarda_comandos.mjs") }] }],
     Stop: [{ hooks: [{ type: "command", command: no("vigia_stop.mjs"), timeout: 600 }] }],
   };
-  fs.mkdirSync(PASTA_ESTADO, { recursive: true });
   const saida = path.join(PASTA_ESTADO, "settings_efetivo.json");
-  fs.writeFileSync(saida, JSON.stringify(base, null, 2));
+  gravarAtomico(saida, JSON.stringify(base, null, 2));
   return saida;
 }
 const SETTINGS = montarSettings();
@@ -59,8 +58,7 @@ let status = { estado: "rodando", pid: process.pid, inicio: inicioRodada, ciclo:
 function gravarStatus(mudancas = {}) {
   if (SIMULAR) return;
   status = { ...status, ...mudancas, atualizado: Date.now() };
-  fs.mkdirSync(PASTA_ESTADO, { recursive: true });
-  fs.writeFileSync(ARQ_STATUS, JSON.stringify(status, null, 2));
+  gravarAtomico(ARQ_STATUS, JSON.stringify(status, null, 2)); // a tela lê este arquivo a toda hora: nunca pela metade
 }
 
 // Progresso na pasta de progresso do PROJETO da tarefa (o painel mostra a barra); sem projeto, na geral.
@@ -73,10 +71,9 @@ function gravarProgresso(t, etapa, texto) {
 }
 
 function gravarDiario(t, dados) {
-  fs.mkdirSync(PASTA_DIARIO, { recursive: true });
   const carimbo = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 16);
   const arq = path.join(PASTA_DIARIO, `${t.id}_${carimbo}.json`);
-  fs.writeFileSync(arq, JSON.stringify({ tarefa: t.id, pasta: t.pasta, ...dados }, null, 2));
+  gravarAtomico(arq, JSON.stringify({ tarefa: t.id, pasta: t.pasta, ...dados }, null, 2));
   return arq;
 }
 

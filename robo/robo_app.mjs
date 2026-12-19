@@ -25,7 +25,7 @@ import {
   CONFIG, RAIZ_ROBO, FILA_PADRAO, PASTA_ESTADO, PASTA_DIARIO, ARQ_AUTOMATICO, ARQ_LOG, ARQ_PAUSAR,
   lerFila, avaliar, lerStatusRobo, processoVivo, roboAtivo, definirAtivo, lerVigia, lerLog, lerJSON,
   adicionarTarefa, mudarEstado, moverTarefa, pastasDisponiveis, proximoId, PRIORIDADES,
-  pastasDoProjeto, nomesDoProjeto, caminhoDaPasta, dadosRevisao, devolverTarefa, enviarTarefa, prontidao, toleranciaDe, impedeLiberar, detectarMerges,
+  pastasDoProjeto, nomesDoProjeto, caminhoDaPasta, dadosRevisao, devolverTarefa, enviarTarefa, prontidao, toleranciaDe, impedeLiberar, detectarMerges, gravarAtomico,
 } from "./escalonador.mjs";
 import * as memoria from "./memoria.mjs";
 // Atualização sem recarregar vem do painel/ (mesmo repositório); numa cópia só da pasta robo/ a tela fica sem atualização automática, nunca com reload.
@@ -53,8 +53,7 @@ const lerTexto = (arq) => { try { return fs.readFileSync(arq, "utf8"); } catch {
 
 function gravarAuto(m = {}) {
   Object.assign(auto, m);
-  fs.mkdirSync(PASTA_ESTADO, { recursive: true });
-  fs.writeFileSync(ARQ_AUTOMATICO, JSON.stringify({ ...auto, rodandoFilho: filho?.pid || null }, null, 2));
+  gravarAtomico(ARQ_AUTOMATICO, JSON.stringify({ ...auto, rodandoFilho: filho?.pid || null }, null, 2));
 }
 
 let ultimoFetch = 0;
