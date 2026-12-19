@@ -26,7 +26,7 @@ import { pastasRobo } from './robo.mjs'
 import { lerProjetos, absolutoNoProjeto } from './projetos.mjs'
 import { lerControle } from './gerente.mjs'
 import { lerResolvidos, chaveAviso, avaliarAviso } from './avisos.mjs'
-import { entregasDoProjeto } from './entregas.mjs'
+import { execFile } from 'node:child_process'
 import { PASTA_GERENTE, lerTrabalhoDoDia, historicoCusto, deveRodarAgora, HORA_GERENTE } from './gerente_rodada.mjs'
 import { gerentePausado, resumoDoDia, lerDecisoes, MAX_POR_DIA } from './gerente_auto.mjs'
 import { CSS_CHAT, botaoChatHtml, painelChatHtml, lerCartoes, estadoDoCartao, pastaChat } from './chat.mjs'
@@ -117,15 +117,22 @@ export function textoEspera(ms) {
   return m ? `${h} h ${m} min` : `${h} h`
 }
 
-/** Números das entregas (PRs) que já entraram na versão oficial do projeto nos últimos 30 dias, lidos do git ("(#65)" no assunto). null = não deu para saber. */
-function entregasJuntadas(p, agora) {
-  try {
-    const lista = entregasDoProjeto(p.pasta, Math.floor(agora.getTime() / 86400000) * 86400000 - 30 * 86400000)
-    if (!lista.length) return null
-    const nums = new Set()
-    for (const e of lista) for (const m of String(e.titulo).matchAll(/#(\d+)\b/g)) nums.add(Number(m[1]))
-    return nums
-  } catch { return null }
+/* Números das entregas (PRs) já juntadas na versão oficial de cada projeto (últimos 30 dias, "(#65)" no assunto do commit).
+   Lido em SEGUNDO PLANO (git log é lento em repositório grande e, síncrono, congelava o servidor): devolve o que já foi lido
+   (null na 1ª vez, e o aviso só some na página seguinte) e renova no máximo a cada 5 min. */
+const juntadasPorPasta = new Map()
+function entregasJuntadas(p) {
+  const c = juntadasPorPasta.get(p.pasta)
+  if ((!c || Date.now() - c.t > 5 * 60_000) && !c?.lendo && p.pasta && existsSync(p.pasta)) {
+    juntadasPorPasta.set(p.pasta, { ...(c || { t: 0, nums: null }), lendo: true })
+    const desde = new Date(Date.now() - 30 * 86400000).toISOString()
+    execFile('git', ['-C', p.pasta, 'log', 'origin/main', `--since=${desde}`, '--format=%s', '-n', '200'], { encoding: 'utf8', timeout: 15000, windowsHide: true }, (e, saida) => {
+      const nums = new Set()
+      if (!e) for (const m of String(saida).matchAll(/#(\d+)\b/g)) nums.add(Number(m[1]))
+      juntadasPorPasta.set(p.pasta, { t: Date.now(), nums: e ? (c?.nums ?? null) : (nums.size ? nums : null) })
+    })
+  }
+  return c?.nums ?? null
 }
 
 /**
@@ -159,7 +166,7 @@ export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pas
     // Aviso que já não vale some da tela (nada muda no CONTROLE.md): marcado "Já resolvi", item [x], ou pedido de juntar
     // uma entrega que já está na versão oficial. A chave é a mesma da tela antiga (painel/avisos.mjs), então a marca vale nas duas.
     const marcas = lerResolvidos()
-    const juntados = entregasJuntadas(p, agora)
+    const juntados = entregasJuntadas(p)
     for (const bruto of c) {
       if (/^\[x\]/i.test(bruto)) continue
       const t = String(bruto).replace(/^\[ \]\s*/, '').replace(/\s*Resposta esperada:\s*.+$/i, '')
