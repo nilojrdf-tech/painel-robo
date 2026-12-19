@@ -120,7 +120,7 @@ export function textoEspera(ms) {
 /** Números das entregas (PRs) que já entraram na versão oficial do projeto nos últimos 30 dias, lidos do git ("(#65)" no assunto). null = não deu para saber. */
 function entregasJuntadas(p, agora) {
   try {
-    const lista = entregasDoProjeto(p.pasta, agora.getTime() - 30 * 86400000)
+    const lista = entregasDoProjeto(p.pasta, Math.floor(agora.getTime() / 86400000) * 86400000 - 30 * 86400000)
     if (!lista.length) return null
     const nums = new Set()
     for (const e of lista) for (const m of String(e.titulo).matchAll(/#(\d+)\b/g)) nums.add(Number(m[1]))
