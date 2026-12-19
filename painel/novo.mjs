@@ -85,7 +85,7 @@ function htmlItem(i, lista, robo) {
   return `${nome}${esc(limpo(i.texto).slice(0, 220))}`
 }
 /* "Já resolvi": esconde o aviso na tela (grava só em local/painel do PainelRobô; nada muda no CONTROLE.md do projeto). */
-const botaoResolvi = (i, volta) => i.tipo === 'decisão' && i.chave && i.proj ? `<form method="post" action="/acao/resolvido" class="resolvi"><input type="hidden" name="acao" value="marcar"><input type="hidden" name="apelido" value="${esc(i.proj)}"><input type="hidden" name="titulo" value="${esc(i.titulo)}"><input type="hidden" name="texto" value=""><input type="hidden" name="volta" value="${esc(volta)}"><button type="submit" title="Tira este aviso da tela. Não muda nenhum arquivo do projeto.">Já resolvi</button></form>` : ''
+const botaoResolvi = (i, volta) => i.tipo === 'decisão' && i.chave && i.proj ? `<form method="post" action="/acao/resolvido" class="resolvi"><input type="hidden" name="acao" value="marcar"><input type="hidden" name="apelido" value="${esc(i.proj)}"><input type="hidden" name="titulo" value="${esc(i.titulo)}"><input type="hidden" name="texto" value="${esc(i.textoAviso || '')}"><input type="hidden" name="volta" value="${esc(volta)}"><button type="submit" title="Tira este aviso da tela. Não muda nenhum arquivo do projeto.">Já resolvi</button></form>` : ''
 const linhaItem = (i, lista, robo, extra = '', volta = '/novo') => `<div class="li"><span class="selo bco">${esc(i.tipo)}</span><span class="tx">${extra || htmlItem(i, lista, robo)}${i.velha && !extra ? '<span class="sub">ainda vale? (aviso com mais de 3 dias)</span>' : ''}</span>${i.haMs != null ? `<span class="quando">há ${esc(duracao(i.haMs))}</span>` : ''}${botaoResolvi(i, volta)}</div>`
 /* Os avisos marcados "Já resolvi" (de um projeto, ou de todos), com "Desfazer". */
 function resolvidosHtml(apelido, lista, volta) {
@@ -163,7 +163,7 @@ export function progressoPlano(plano) {
   if (pcts.every((x) => x == null)) return { pct: null, texto: `${fs.length} fases · sem percentual` }
   const pct = Math.round(pcts.reduce((s, x) => s + (x ?? 0), 0) / fs.length)
   const i = fs.findIndex((f) => (f.andamento?.pct ?? 0) < 100)
-  return { pct, texto: i < 0 ? `${fs.length} fases · todas feitas` : `${fs[i].n.toLowerCase()} de ${fs.length} · ${limpo(fs[i].titulo)}` }
+  return { pct, texto: i < 0 ? `${fs.length} fases · todas feitas` : `primeira fase que falta: ${fs[i].n.toLowerCase()} de ${fs.length} · ${limpo(fs[i].titulo)}` }
 }
 const barra = (pct, g = false) => `<div class="barra${g ? ' g' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`
 const textoAjudantes = (l) => l.ajudantes?.length ? ` · ${l.ajudantes.length} ${plural(l.ajudantes.length, 'ajudante rodando', 'ajudantes rodando')}: ${l.ajudantes.slice(0, 3).map((a) => String(a).slice(0, 60)).join('; ')}${l.ajudantes.length > 3 ? '…' : ''}` : ''
@@ -192,7 +192,7 @@ export async function paginaNovoGeral({ nonce = '' } = {}) {
       if (r.pr.conflito) selos.push(selo('al', `${r.pr.conflito} em conflito`))
     }
     const pr = progressoPlano(r.plano)
-    const prog = pr ? `<div class="prog">${pr.pct != null ? barra(pr.pct) : ''}<div class="t">${esc(pr.texto)}${pr.pct != null ? ` · ${pr.pct}%` : ''}</div></div>` : '<div class="prog"><div class="t">plano ainda sendo lido</div></div>'
+    const prog = pr ? `<div class="prog">${pr.pct != null ? barra(pr.pct) : ''}<div class="t">${esc(pr.texto)}${pr.pct != null ? ` · ${pr.pct}%` : ''}</div></div>` : '<div class="prog"><div class="t">este projeto não tem plano cadastrado</div></div>'
     return `<a class="cartao card" href="/novo/p/${esc(p.apelido)}"><div class="cab">${logoNovo(p, true)}<div><h3>${nomeLogo(p)}</h3><div class="repo tec">${esc(p.github || '')}</div></div></div>
 <div class="selos">${selos.join('')}</div>${prog}<div class="quando tec">${esc(p.pasta)}${r.branch ? ` · branch ${esc(r.branch)}` : ''}${r.ultimo ? ` · último na ${esc(r.ref)}: ${esc(r.ultimo.hash)} ${ha(r.ultimo.quando)}` : ''}</div></a>`
   }
