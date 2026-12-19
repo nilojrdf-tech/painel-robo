@@ -18,7 +18,7 @@ import { ICONE_ABA, SCRIPT_TEMA, BOTAO_TEMA, ehOKit } from './marca/tema.mjs'
 import { simplificar } from './simples.mjs'
 import { VERSAO } from './versao.mjs'
 import { lerResolvidos } from './avisos.mjs'
-import { lerAndamento, andamentoHtml } from './andamento.mjs'
+import { lerAndamento, andamentoHtml, lerGrupos, gruposDosProjetos, andamentoDoProjeto, NOME_MAX } from './andamento.mjs'
 import { scriptParcial } from './atualizar_parcial.mjs'
 import { PWA_HEAD, BOTAO_AVISOS, SCRIPT_APP } from './app.mjs'
 import { gradeHtml, scriptCartoes } from './cartoes.mjs'
@@ -34,7 +34,7 @@ var mv=document.querySelector('meta[name=painel-versao]'),fv=document.getElement
 if(bv)bv.addEventListener('click',function(){location.reload()});
 function vv(){fetch('/versao.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(mv&&fv&&j&&j.versao&&j.versao!==mv.content)fv.hidden=false}).catch(function(){})}
 setInterval(vv,60000);document.addEventListener('visibilitychange',function(){if(!document.hidden)vv()});window.addEventListener('focus',vv);
-function ad(){var s=document.getElementById('andamento');if(!s||document.hidden)return;fetch('/api/andamento?p='+encodeURIComponent(s.getAttribute('data-p')||''),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&typeof j.html==='string'&&j.html){var t=document.createElement('div');t.innerHTML=j.html;var n=t.firstElementChild;if(n)s.innerHTML=n.innerHTML}}).catch(function(){})}
+function ad(){var s=document.getElementById('andamento');if(!s||document.hidden)return;fetch('/api/andamento?p='+encodeURIComponent(s.getAttribute('data-p')||'')+'&e='+encodeURIComponent(s.getAttribute('data-esp')||''),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&typeof j.html==='string'&&j.html){var t=document.createElement('div');t.innerHTML=j.html;var n=t.firstElementChild;if(n){var ab=[].map.call(s.querySelectorAll('details.anx-det'),function(d){return d.open});s.innerHTML=n.innerHTML;[].forEach.call(s.querySelectorAll('details.anx-det'),function(d,i){if(ab[i])d.open=true})}}}).catch(function(){})}
 setInterval(ad,5000);
 var sel=document.querySelector('.nv-sel');
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;
@@ -171,6 +171,8 @@ export function progressoPlano(plano) {
 const barra = (pct, g = false) => `<div class="barra${g ? ' g' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`
 const textoAjudantes = (l) => l.ajudantes?.length ? ` · ${l.ajudantes.length} ${plural(l.ajudantes.length, 'ajudante rodando', 'ajudantes rodando')}: ${l.ajudantes.slice(0, 3).map((a) => String(a).slice(0, 60)).join('; ')}${l.ajudantes.length > 3 ? '…' : ''}` : ''
 const linhaTrab = (x) => `<div class="lin"><code style="min-width:180px">${esc(x.pasta)}</code><div style="flex:1;min-width:200px"><div class="barra${x.pct == null ? ' indet' : ''}"${x.pct != null ? ` role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${x.pct}"` : ' role="progressbar" aria-label="trabalhando"'}>${x.pct != null ? `<i style="width:${x.pct}%"></i>` : '<i></i>'}</div><div class="sub">${esc(x.texto)}</div></div>${selo(...x.quem)}</div>`
+/** Outros projetos no bloco Andamento da visão geral: os cadastrados com painel.json próprio + os de local/progresso/grupos.json (sem repetir). */
+const gruposDoPainel = (lista) => { const g = gruposDosProjetos(lista); const tem = new Set(g.map((x) => x.nome.toLowerCase())); return [...g, ...lerGrupos().filter((x) => !tem.has(x.nome.toLowerCase()))] }
 const secaoTrabalhando = (linhas) => `<section class="card" id="trabalhando" aria-label="Trabalhando agora"><h2>Trabalhando agora · ${linhas.length}</h2>${linhas.map(linhaTrab).join('') || '<p class="vazio">Nada rodando agora.</p>'}</section>`
 const rotuloRobo = (est) => est.estado === 'trabalhando' ? ['ok', '● robô trabalhando'] : est.estado === 'pausado' ? ['mut', '● robô pausado'] : est.estado === 'precisa' ? ['am', '● robô precisa de você'] : ['ok', '● robô ativo']
 
@@ -215,7 +217,7 @@ ${fila ? `<span class="sub">fila: ${fila.avaliadas.filter((t) => t.situacao === 
   const corpo = `${erro ? aviso(erro) : ''}${recusados.length ? aviso(`Projetos fora do seletor por erro no projetos.json: ${recusados.map((x) => `${x.nome} (${x.motivo})`).join('; ')}`) : ''}
 <div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>Visão geral</h1><p class="nv-sub">${esc(resumo)}</p></div>${botaoModo}</div>
 ${gradeHtml('geral', [
-  { id: 'andamento', w: 2, html: andamentoHtml(lerAndamento()) },
+  { id: 'andamento', w: 2, topo: true, html: andamentoHtml(lerAndamento(), { esperando: est.esperando, grupos: gruposDoPainel(lista) }) },
   { id: 'esperando', w: 2, html: secaoEsperando(itens, est, lista, robo) },
   { id: 'alertas', w: 2, html: nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : '' },
   { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigiaParaPagina()) },
@@ -280,6 +282,11 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
 
   // trabalhando agora
   const linhasTrab = []
+  const andProj = andamentoDoProjeto(projeto)   // <pasta do projeto>/local/progresso/painel.json (só leitura)
+  for (const t of andProj.tarefas.filter((x) => x.situacao === 'trabalhando')) {
+    const nome = t.nome.replace(/^\d+\.\s*/, '').replace(/^⚡\s*/, ''), num = (t.nome.match(/^(\d+)\./) || [])[1]   // o número vai na 1ª coluna; o nome, curto, na linha
+    linhasTrab.push({ pasta: num ? 'item ' + num : 'tarefa', pct: t.pct, texto: `${nome.length > NOME_MAX ? nome.slice(0, NOME_MAX - 1).trimEnd() + '…' : nome}${t.previsao ? ` · ${t.previsao}` : ''}`, quem: ['ok', 'andamento'] })
+  }
   const rs = v.robo?.status
   if (rs?.estado === 'rodando') linhasTrab.push({ pasta: rs.pasta, pct: Math.round(((rs.etapa || 1) / 3) * 100), texto: `etapa ${rs.etapa || 1} de 3 · robô ${rs.tarefa}: ${rs.descricao || ''}`, quem: ['ok', 'robô'] })
   for (const { t, p, parado, paradoQ, ultimaAtiv } of estadoTarefas(d).filter((x) => !x.antiga && !x.pronto))
@@ -298,13 +305,20 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
 
   // em andamento
   const porPasta = new Map(d.wt.lista.filter((w) => !w.sumiu).map((w) => [w.pasta, w]))
-  const andamento = v.andamento.map((a) => {
+  // Pasta já juntada na main e sem nada por commitar é sobra de limpeza, não andamento: vai para uma linha recolhida.
+  const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+  const paraLimpar = v.andamento.filter((a) => { const w = porPasta.get(a.pasta); // PR juntado (inclusive em squash, que muda o hash): mesma ramificação, ou o último commit da pasta tem o título do PR juntado
+    const semNum = (t) => String(t || '').replace(/\s*\(#\d+\)\s*$/, '').trim()
+    const juntadaPorPR = w?.branch && w.naoEnviados === 0 && (d.prs?.juntados || []).some((p) => p.branch === w.branch || (a.fazendo && semNum(p.titulo) === semNum(a.fazendo)))
+    return w && (w.jaNaMain && !w.temCommitProprio || juntadaPorPR) && !(w.alterados || []).length && norm(w.pasta) !== norm(projeto.pasta) && w.branch !== 'main' })
+  const limparSet = new Set(paraLimpar)
+  const andamento = v.andamento.filter((a) => !limparSet.has(a)).map((a) => {
     const w = porPasta.get(a.pasta)
     const pr = w?.branch && v.prPorBranch.get(w.branch)
     const ci = pr ? CI[pr.ci] || CI.sem : null
     return `<tr${a.ordem ? ' class="feito"' : ''}><td><code>${esc(a.nome)}</code>${a.fazendo ? `<small>${esc(a.fazendo.length > 110 ? a.fazendo.slice(0, 109) + '…' : a.fazendo)}</small>` : ''}</td><td><code>${esc(a.branch)}</code></td><td>${w?.naoEnviados > 0 ? `${w.naoEnviados} ${plural(w.naoEnviados, 'commit', 'commits')}` : '—'}</td><td>${pr ? `#${pr.numero}` : 'sem PR'}</td><td>${ci ? selo(ci[0], ci[1]) : seloCIMain(a, d.vivo.ciMain)}</td><td>${a.situacao.map(([c, t]) => selo({ ok: 'ok', and: 'am', blq: 'al', pen: 'mut', ac: 'ok' }[c] || 'mut', t)).join(' ')}</td></tr>`
   }).join('')
-  const emAnd = `<section class="card" aria-label="Em andamento"><h2>Em andamento</h2><div class="rolar"><table><thead><tr><th>Pasta</th><th>Branch</th><th>À frente</th><th>PR</th><th>CI</th><th>Situação</th></tr></thead><tbody>${andamento || '<tr><td colspan="6" class="vazio">Nenhuma pasta de trabalho.</td></tr>'}</tbody></table></div></section>`
+  const emAnd = `<section class="card" aria-label="Em andamento"><h2>Em andamento</h2><div class="rolar"><table><thead><tr><th>Pasta</th><th>Branch</th><th>À frente</th><th>PR</th><th>CI</th><th>Situação</th></tr></thead><tbody>${andamento || '<tr><td colspan="6" class="vazio">Nenhuma pasta de trabalho.</td></tr>'}</tbody></table></div>${paraLimpar.length ? `<details class="limpar"><summary>${paraLimpar.length} ${plural(paraLimpar.length, 'pasta para limpar', 'pastas para limpar')} <span class="mut">(já estão na main; nada a commitar)</span></summary><p class="nota">${paraLimpar.map((a) => `<code>${esc(a.nome)}</code>`).join(' · ')}</p></details>` : ''}</section>`
 
   // pronto
   const prontoItens = d.prs.erro || d.prs.semGithub ? [] : v.prontoPRs
@@ -345,19 +359,20 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
 <div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>${nomeLogo(projeto)}</h1><p class="nv-sub">${subt}</p></div>${botaoModo}</div>
 ${normais}
 ${gradeHtml(`p/${projeto.apelido}`, [
+  { id: 'andamento', w: 2, topo: true, html: andamentoHtml(andProj, { esperando: pj?.suas ?? null }) },
   { id: 'esperando', w: 2, html: secaoEsperando(meus, est, lista, v.robo, { total: pj, enriquecer: rico, volta: `/novo/p/${projeto.apelido}`, apelido: projeto.apelido, extraFim: `<p class="nota tec">${esc(controleNota)}</p>` }) },
-  { id: 'andamento', w: 2, html: andamentoHtml(lerAndamento(), { apelido: projeto.apelido }) },
-  { id: 'git-pendente', w: 2, html: gitHtml },
   { id: 'alertas', w: 2, html: alertas },
   { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigiaParaPagina(), projeto.apelido) },
   { id: 'trabalhando', w: 2, html: trab },
-  { id: 'gerente', w: 1, html: gerente },
   { id: 'fases', w: 1, html: fasesHtml },
-  { id: 'em-andamento', w: 2, html: emAnd },
   { id: 'pronto', w: 1, html: pronto },
   { id: 'robo', w: 1, html: ro },
   { id: 'decidido', w: 1, html: decidido },
   { id: 'sessoes', w: 2, html: sess, cls: 'tec' },
+  /* rebaixados para o fim da página */
+  { id: 'git-pendente', w: 2, html: gitHtml },
+  { id: 'gerente', w: 1, html: gerente },
+  { id: 'em-andamento', w: 2, html: emAnd },
 ])}
 <p class="rodape tec">Os mesmos dados da tela atual (dadosProjeto) em ${((Date.now() - t0) / 1000).toFixed(1)} s. ${f.ultimoFim ? `Último git fetch ${ha(f.ultimoFim)}.` : ''}</p>`
   return moldura({ titulo: `${projeto.nome} — ${tituloAba(est)}`, nonce, corpo, barra: cabecalho({ lista, atual: projeto, aba: 'agora', est, volta: `/novo/p/${projeto.apelido}`,

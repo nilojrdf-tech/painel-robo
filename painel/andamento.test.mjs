@@ -1,7 +1,7 @@
 /* Testes do bloco "Andamento" (barras vivas). Arquivos temporários; dados inventados. */
-import { test } from 'node:test'
+import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, rmSync, utimesSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync, utimesSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { lerAndamento, andamentoHtml } from './andamento.mjs'
@@ -55,5 +55,38 @@ test('por projeto: só as tarefas daquele projeto; texto perigoso é escapado', 
   const h = andamentoHtml(d, { apelido: 'painelrobo' })
   assert.match(h, /Andamento · 1 tarefa/); assert.ok(!h.includes('<b>A</b>')); assert.match(h, /&lt;b&gt;/)
   assert.equal(andamentoHtml(d, { apelido: 'ninguem' }), '')
-  rmSync(pasta, { recursive: true, force: true })
 })
+
+test('layout: hora final em negrito no topo, outros marcos menores, 4 blocos, nomes curtos e contador do bloco "Esperando por você"', () => {
+  mkdirSync(pasta, { recursive: true })
+  const ref = new Date(Date.now() - 10 * 60000).toISOString()
+  const longo = 'T9: ' + 'tarefa com um nome muito comprido '.repeat(5)
+  grava({ referencia: ref, marcos: [{ nome: 'Fim', minutos: 200, aviso: 'supõe que você responde o item 1 agora' }, { nome: 'Meio', minutos: 60 }],
+    tarefas: [...tarefas, { nome: longo, percentual: 0, situacao: 'fila' }, { nome: '6. Conferir A', percentual: 0, situacao: 'dono' }, { nome: '7. Conferir B', percentual: 0, situacao: 'dono' }] })
+  const h = andamentoHtml(lerAndamento({ arquivo: arq }), { esperando: 7 })
+  assert.match(h, /<p class="anx-final"><b>⏱ TERMINA POR VOLTA DE \d\d:\d\d \(\d\d\/\d\d\) — faltam/)
+  assert.ok(h.indexOf('anx-final') < h.indexOf('anx-marco') && h.indexOf('anx-marco') < h.indexOf('PRECISO DE VOCÊ'))
+  assert.match(h, /Meio/); assert.match(h, /supõe que você responde o item 1 agora/)
+  assert.match(h, /7 esperando você/)                       // o número vem do bloco "Esperando por você"
+  assert.match(h, /2 conferências prontas/)                  // conferências viram uma linha só
+  assert.ok(h.indexOf('PRECISO DE VOCÊ') < h.indexOf('TRABALHANDO AGORA') && h.indexOf('TRABALHANDO AGORA') < h.indexOf('PRÓXIMAS'))
+  for (const m of h.matchAll(/class="anx-um"[^>]*>([^<]*)</g)) assert.ok(m[1].length <= 60, 'nome curto: ' + m[1])
+  assert.ok(h.includes('class="anx-det"'))                  // o texto longo só ao clicar
+})
+
+test('dois grupos: cada projeto com a própria hora final e o próprio contador (só leitura)', () => {
+  mkdirSync(pasta, { recursive: true })
+  grava({ referencia: new Date().toISOString(), marcos: [{ nome: 'A', minutos: 30 }], tarefas })
+  const d1 = lerAndamento({ arquivo: arq })
+  const h = andamentoHtml(d1, { esperando: 1, grupos: [{ nome: 'Outro projeto', dados: d1 }] })
+  assert.equal((h.match(/TERMINA POR VOLTA DE/g) || []).length, 2)
+  assert.match(h, /anx-grupo-t">Outro projeto/); assert.match(h, /anx-grupo-t">PainelRobô/)
+  assert.match(h, /Andamento · 6 tarefas/)
+})
+test('o contador do bloco "Esperando por você" aparece inteiro: o que não está no arquivo vira uma linha "+ N no bloco"', () => {
+  mkdirSync(pasta, { recursive: true })
+  grava({ tarefas: [{ nome: '1. Decidir', percentual: 0, situacao: 'dono' }, { nome: '2. Fila', percentual: 0, situacao: 'fila' }] })
+  const h = andamentoHtml(lerAndamento({ arquivo: arq }), { esperando: 3 })
+  assert.match(h, /PRECISO DE VOCÊ \(3\)/); assert.match(h, /\+ 2 no bloco/)
+})
+after(() => rmSync(pasta, { recursive: true, force: true }))
