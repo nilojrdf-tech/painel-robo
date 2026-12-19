@@ -57,7 +57,7 @@ export function andamentoHtml(dados, { apelido = '' } = {}) {
   if (!todas.length) return ''
   const media = Math.round(todas.reduce((s, t) => s + t.pct, 0) / todas.length)
   const nDono = todas.filter((t) => t.situacao === 'dono').length
-  const linhas = todas.map((t, i) => `<li class="anx anx-${t.visual}"><div class="anx-cab"><span class="anx-nome">${t.critica ? '<span class="anx-crit" title="Caminho crítico: atrasar esta atrasa tudo">⚡</span> ' : ''}${esc(t.nome)}</span><span class="anx-sinal">${esc(ROTULO[t.visual][0])}</span></div>
+  const linhas = todas.map((t, i) => `<li class="anx anx-${t.visual}"><div class="anx-cab"><span class="anx-nome">${t.critica ? '<span class="anx-crit" title="Caminho crítico: atrasar esta atrasa tudo">⚡</span> ' : ''}${esc(t.nome.replace(/^((?:\d+\.\s*)?)⚡\s*/, '$1'))}</span><span class="anx-sinal">${esc(ROTULO[t.visual][0])}</span></div>
 <div class="anx-trilho" role="progressbar" aria-label="${esc(t.nome)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${t.pct}"><i style="width:${t.pct}%"></i></div>
 <div class="anx-sub">${t.pct}%${t.estado ? ` · ${esc(t.estado)}` : ''}${t.previsao ? ` · ⏱ ${esc(t.previsao)}` : ''}${t.visual === 'parado' ? ' · o andamento não é atualizado há mais de ' + MIN_PARADA + ' min' : ''}</div></li>`).join('')
   return `<section id="andamento" class="card anx-bloco" data-p="${esc(apelido)}" aria-label="Andamento"><h2>Andamento · ${todas.length} ${todas.length === 1 ? 'tarefa' : 'tarefas'}${nDono ? ` · <span class="anx-esp">${nDono} esperando você</span>` : ''}</h2>
