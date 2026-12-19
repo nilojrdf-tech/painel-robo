@@ -7,7 +7,7 @@
  * "cwd" dos comandos de leitura e o "github" vira "-R dono/repo" do gh. Projeto com campo inválido
  * não entra no seletor; o motivo aparece na visão geral.
  */
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, statSync } from 'node:fs'
 import { join, dirname, resolve, relative, isAbsolute, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -16,6 +16,9 @@ export const ARQ_PROJETOS = resolve(process.env.PAINEL_PROJETOS || join(aqui, '.
 export const PASTA_PAINEL = dirname(ARQ_PROJETOS)   // onde ficam os logos (logos/...)
 
 const APELIDO = /^[a-z0-9][a-z0-9-]{0,30}$/
+// Nomes que o painel usa para si: "geral" é a conversa geral do chat; "registro" e "mensagens" são arquivos internos de local/chat
+// (um projeto com esse apelido misturaria a conversa dele com esses arquivos).
+const RESERVADOS = new Set(['geral', 'registro', 'mensagens'])
 const REPO = /^[\w.-]+\/[\w.-]+$/
 const COR = /^#[0-9a-fA-F]{3,8}$/
 const TIPOS_LOGO = { '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' }
@@ -33,10 +36,22 @@ function logoOk(rel) {
 /* O logo já traz o nome escrito? Logo bem mais largo que alto (2,2 por 1 ou mais) é logo com nome.
    Lê só o tamanho: cabeçalho do PNG, ou viewBox/width/height do SVG. Sem saber, responde false. */
 import { fracaoPrincipal } from './logo-corte.mjs'
+const guardadoLogo = new Map()   // caminho → { marca: mtime|tamanho, valor }
 export function logoTemNome(rel) {
   if (!rel) return false
   try {
-    const b = readFileSync(resolve(PASTA_PAINEL, rel))
+    const abs = resolve(PASTA_PAINEL, rel)
+    const st = statSync(abs), marca = `${st.mtimeMs}|${st.size}`
+    const g = guardadoLogo.get(abs)
+    if (g && g.marca === marca) return g.valor
+    const valor = medirLogo(abs, rel)
+    guardadoLogo.set(abs, { marca, valor })
+    return valor
+  } catch { return false }
+}
+function medirLogo(abs, rel) {
+  try {
+    const b = readFileSync(abs)
     let w = 0, h = 0
     if (b.length > 24 && b.toString('latin1', 1, 4) === 'PNG') { w = b.readUInt32BE(16); h = b.readUInt32BE(20) }
     else if (/\.svg$/i.test(rel)) {
@@ -61,7 +76,7 @@ export function lerProjetos() {
   for (const p of Array.isArray(bruto?.projetos) ? bruto.projetos : []) {
     const nome = typeof p?.nome === 'string' ? p.nome.trim() : ''
     const motivo = !nome ? 'sem nome'
-      : !APELIDO.test(p.apelido || '') || p.apelido === 'geral' ? `apelido inválido (“${p.apelido}”)`
+      : !APELIDO.test(p.apelido || '') || RESERVADOS.has(p.apelido) ? `apelido inválido (“${p.apelido}”)`
       : lista.some((x) => x.apelido === p.apelido) ? `apelido repetido (“${p.apelido}”)`
       : typeof p.pasta !== 'string' || !isAbsolute(p.pasta) ? 'pasta precisa ser um caminho completo'
       : p.github && !REPO.test(p.github) ? `github inválido (“${p.github}”; use dono/repositorio)`

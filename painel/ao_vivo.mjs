@@ -7,7 +7,10 @@ import { basename, join } from 'node:path'
 export const MIN_VIVO = 15
 const MIN = 60_000
 const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
-const git = (pasta, args) => execFileSync('git', ['-C', pasta, ...args], { encoding: 'utf8', timeout: 4000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+// Só leitura de verdade: sem GIT_OPTIONAL_LOCKS=0 o `git status` regrava o índice e pega o index.lock da pasta
+// (um commit de uma sessão na mesma hora falharia); sem GIT_TERMINAL_PROMPT=0 um git que pede senha ficaria parado.
+const AMBIENTE_GIT = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' }
+const git = (pasta, args) => execFileSync('git', ['-C', pasta, ...args], { encoding: 'utf8', timeout: 4000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], env: AMBIENTE_GIT })
 
 /* Lê as pastas de trabalho de um projeto: [{ nome, caminho, branch, commitQuando, commitAssunto, mudouQuando }]. */
 export function lerPastasGit(pastaProjeto) {
