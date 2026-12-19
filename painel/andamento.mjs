@@ -28,23 +28,28 @@ export function lerAndamento({ arquivo = arquivoAndamento(), agora = Date.now() 
   try { j = JSON.parse(bruto) } catch { return ultimoBom ? { ...ultimoBom, erro: 'arquivo de andamento em escrita ou quebrado: mostrando a última leitura boa' } : { existe: true, erro: 'arquivo de andamento quebrado', tarefas: [] } }
   const lista = Array.isArray(j?.tarefas) ? j.tarefas : []
   const parada = (agora - mtime) / 60000 > MIN_PARADA
+  const palavraDono = txt(j?.palavra_dono, 20)   // a palavra que este arquivo usa para "precisa de você" (vem do arquivo, não do código)
   const tarefas = []
   for (const t of lista) {
     if (!t || typeof t !== 'object') continue
-    let sit = t.situacao === 'voce' ? 'dono' : SITUACOES.has(t.situacao) ? t.situacao : 'fila'
+    let sit = t.situacao === 'voce' || (palavraDono && t.situacao === palavraDono) ? 'dono' : SITUACOES.has(t.situacao) ? t.situacao : 'fila'
     const pct = Math.max(0, Math.min(100, Math.round(Number(t.percentual) || 0)))
     if (pct >= 100) sit = 'pronto'
     if (sit === 'pronto') continue
     const visual = sit === 'trabalhando' && parada ? 'parado' : sit
     tarefas.push({ nome: txt(t.nome, 160), pct, situacao: sit, visual, estado: txt(t.estado, 200), previsao: txt(t.previsao, 80), critica: t.critica === true, projeto: txt(t.projeto, 40).toLowerCase() })
   }
-  const r = { existe: true, mtime, atualizado: txt(j?.atualizado, 40), tarefas }
+  const ref = Date.parse(j?.referencia)
+  const marcos = Number.isFinite(ref) && Array.isArray(j?.marcos) ? j.marcos.filter((m) => m && Number.isFinite(Number(m.minutos))).slice(0, 6).map((m) => ({ nome: txt(m.nome, 120), quando: ref + Number(m.minutos) * 60000, aviso: txt(m.aviso, 120) })) : []
+  const r = { existe: true, mtime, atualizado: txt(j?.atualizado, 40), tarefas, marcos }
   ultimoBom = r
   return r
 }
 
 const ROTULO = { trabalhando: ['● Trabalhando', 'Trabalhando'], fila: ['· Na fila', 'Na fila'], dono: ['⏸ Precisa de você', 'Precisa de você'], parado: ['⚠ Parado?', 'Parado?'] }
 const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+
+const faltam = (ms) => { const m = Math.round((ms - Date.now()) / 60000); return m <= 0 ? 'agora' : `faltam ${m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`}` }
 
 /** O bloco "Andamento". apelido: só as tarefas daquele projeto (campo "projeto"); sem apelido, todas. Vazio se não há nada. */
 export function andamentoHtml(dados, { apelido = '' } = {}) {
@@ -57,5 +62,5 @@ export function andamentoHtml(dados, { apelido = '' } = {}) {
 <div class="anx-sub">${t.pct}%${t.estado ? ` · ${esc(t.estado)}` : ''}${t.previsao ? ` · ⏱ ${esc(t.previsao)}` : ''}${t.visual === 'parado' ? ' · o andamento não é atualizado há mais de ' + MIN_PARADA + ' min' : ''}</div></li>`).join('')
   return `<section id="andamento" class="card anx-bloco" data-p="${esc(apelido)}" aria-label="Andamento"><h2>Andamento · ${todas.length} ${todas.length === 1 ? 'tarefa' : 'tarefas'}${nDono ? ` · <span class="anx-esp">${nDono} esperando você</span>` : ''}</h2>
 <div class="anx-geral"><div class="anx-trilho" role="progressbar" aria-label="Andamento geral" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${media}"><i style="width:${media}%"></i></div><span class="anx-sub">geral ${media}%${dados.mtime ? ` · atualizado às ${hhmm(dados.mtime)}` : ''}</span></div>
-${dados.erro ? `<p class="nota aviso">${esc(dados.erro)}</p>` : ''}<ul class="anx-lista">${linhas}</ul></section>`
+${apelido ? '' : (dados.marcos || []).map((m) => `<p class="anx-marco">⏱ <b>${esc(m.nome)}</b>: ~${hhmm(m.quando)} (${faltam(m.quando)})${m.aviso ? ` <span class="anx-sub">· ${esc(m.aviso)}</span>` : ''}</p>`).join('')}${dados.erro ? `<p class="nota aviso">${esc(dados.erro)}</p>` : ''}<ul class="anx-lista">${linhas}</ul></section>`
 }
