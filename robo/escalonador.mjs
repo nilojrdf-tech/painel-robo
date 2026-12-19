@@ -36,6 +36,8 @@ export const ROTULO_STATUS = { " ": "pendente", "~": "aguardando você", "!": "t
 const RE_LINHA = /^(\s*- \[)([ x~!])(\]\s*)(.*)$/i;
 // Só estes nomes são campos da fila. Qualquer outro pedaço "Palavra: ..." (ex.: "Plano: marcar...") é descrição.
 export const CAMPOS_FILA = ["Area", "Depende", "Projeto", "Pasta", "Permite", "Escopo", "MaxArquivos", "Merge", "Entrega"];
+// O ID vira nome de arquivo (diário, progresso) e vai para a tela e para o prompt: só letras, números, "_", "." e "-".
+export const RE_ID_TAREFA = /^[\w.-]{1,40}$/;
 const RE_CAMPO = new RegExp(`^(${CAMPOS_FILA.join("|")}):`, "i");
 
 /** Lê a fila. Devolve { linhas, tarefas }; cada tarefa traz índice da linha e motivo/nota anotados abaixo. */
@@ -75,6 +77,7 @@ export function lerFila(caminho = FILA_PADRAO) {
       pasta: campo("Pasta"),
       permite: campo("Permite"),
       escopo, erroEscopo,
+      erroId: RE_ID_TAREFA.test(partes[0]) ? null : `ID de tarefa inválido: "${partes[0].slice(0, 60)}" (use só letras, números, "_", "." e "-", até 40 caracteres)`,
       maxArquivos: Number.isInteger(maxArq) && maxArq > 0 ? maxArq : null,
       merge: campo("Merge").replace(/[^\w./-]/g, "") || null, // "Merge: main" = a tarefa é trazer a main (conflito é o trabalho)
       entregaDireta: /^direto$/i.test(campo("Entrega")),
@@ -148,7 +151,7 @@ export function pastasDoProjeto(pj) {
 /** Caminho completo de uma pasta "Projeto/pasta" da fila (ou null). */
 export function caminhoDaPasta(pasta) {
   const [nome, resto] = String(pasta).split("/");
-  const p = (CONFIG.projetos || {})[nome];
+  const p = Object.hasOwn(CONFIG.projetos || {}, nome) ? CONFIG.projetos[nome] : null; // hasOwn: "constructor" e "__proto__" não são projetos
   return p && resto ? path.join(p.trabalho, resto) : null;
 }
 
@@ -273,7 +276,7 @@ export function pastaDaTarefa(t) {
     if (nomes.length) return { erro: `falta "Projeto:" na tarefa: o robô só trabalha no .trabalho de um projeto (${nomes.join(", ")})` };
     return { dir: path.join(BASE_PASTAS, t.pasta) };
   }
-  const p = CONFIG.projetos[t.projeto];
+  const p = Object.hasOwn(CONFIG.projetos || {}, t.projeto) ? CONFIG.projetos[t.projeto] : null; // hasOwn: "constructor" e "__proto__" não são projetos
   if (!p) return { erro: `projeto ${t.projeto} não está em "projetos" do config.json do robô` };
   const dir = path.join(p.trabalho, t.pasta);
   if (fs.existsSync(dir)) {
@@ -289,7 +292,7 @@ const pastaExiste = (t) => { const d = caminhoPasta(t); return !!d && fs.existsS
 
 /** Pasta de progresso da tarefa: a do projeto dela; sem projeto, a geral (pastaProgresso). */
 export function pastaProgressoDe(t) {
-  return (t.projeto && CONFIG.projetos?.[t.projeto]?.progresso) || PASTA_PROGRESSO || null;
+  return (t.projeto && Object.hasOwn(CONFIG.projetos || {}, t.projeto) && CONFIG.projetos[t.projeto].progresso) || PASTA_PROGRESSO || null;
 }
 
 /* ---------- revisão de tarefa [~] (diff, devolver, enviar) ---------- */
@@ -394,6 +397,7 @@ const cachePrevisao = new Map();
 export function prontidao(t) {
   const itens = [];
   const add = (item, ok, bloqueia, detalhe = "") => itens.push({ item, ok, bloqueia: !ok && bloqueia, detalhe });
+  if (t.erroId) add("ID da tarefa válido", false, true, t.erroId);
   if (t.erroEscopo) add("campo Escopo válido", false, true, t.erroEscopo);
   const imp = impedimentoBasico(t);
   add("pasta pronta (existe, numa branch, fora da main, limpa)", !imp, true, imp || t.pasta);

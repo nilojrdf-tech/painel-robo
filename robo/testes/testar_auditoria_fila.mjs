@@ -33,6 +33,21 @@ conf("A. a tela recusa descrição que começa com nome de campo", /nome de camp
 const idNova = nova("Plano: revisar as fases sete e oito");
 conf("A. descrição com outra 'Palavra:' entra e é lida inteira", esc.lerFila(FILA).tarefas.find((x) => x.id === idNova)?.descricao === "Plano: revisar as fases sete e oito");
 
+// H. ID da tarefa vira nome de arquivo (diário, progresso): ID esquisito é impedimento. E nome de projeto
+//    é procurado só entre os projetos da config (Object.hasOwn), nunca entre as propriedades herdadas.
+t = ler("- [ ] ../../fora | ALTA | Area: a | Depende: nenhuma | Pasta: Proj | tarefa com ID que sairia da pasta do diário");
+conf("H. ID com barra ou '..' é impedimento", /ID de tarefa inválido/.test(esc.impedimentoDaPasta(t) || ""), String(esc.impedimentoDaPasta(t)));
+t = ler(`- [ ] ${"T".repeat(41)} | ALTA | Area: a | Depende: nenhuma | Pasta: Proj | tarefa com ID comprido demais`);
+conf("H. ID com mais de 40 caracteres é impedimento", /ID de tarefa inválido/.test(esc.impedimentoDaPasta(t) || ""), String(esc.impedimentoDaPasta(t)));
+t = ler("- [ ] T-1.a_b | ALTA | Area: a | Depende: nenhuma | Pasta: Proj | tarefa com ID comum, pasta limpa numa branch");
+conf("H. ID comum continua valendo", t.erroId === null && esc.impedimentoDaPasta(t) === null, String(esc.impedimentoDaPasta(t)));
+for (const nome of ["constructor", "toString", "__proto__"]) {
+  t = ler(`- [ ] T1 | ALTA | Area: a | Depende: nenhuma | Projeto: ${nome} | Pasta: Proj | tarefa com nome de projeto herdado`);
+  let dir; try { dir = esc.pastaDaTarefa(t); } catch (e) { dir = { estourou: e.message }; }
+  let pasta; try { pasta = esc.caminhoDaPasta(`${nome}/Proj`); } catch (e) { pasta = "estourou: " + e.message; }
+  conf(`H. projeto "${nome}" não existe (não vale propriedade herdada)`, /não está em "projetos"/.test(dir.erro || "") && pasta === null && esc.pastaProgressoDe(t) === null, JSON.stringify({ dir, pasta }));
+}
+
 // D. config.json: BOM é lido; arquivo que não dá para ler NÃO cai nos padrões (mais permissivos): vira
 //    "somente tela" com o erro à vista; e o envio pela tela só liga com true de verdade.
 const URL_CONFIG = pathToFileURL(path.join(R, "config.mjs")).href;
