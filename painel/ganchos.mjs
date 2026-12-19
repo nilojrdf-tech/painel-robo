@@ -71,6 +71,9 @@ export function ligarGanchos({ agora = new Date() } = {}) {
   const { existe, bruto, json } = lerSettings()
   if (estadoGanchos().ligados) return { ok: true, texto: 'Os ganchos já estavam ligados.' }
   const copia = guardarCopia(bruto, existe, agora)
+  // Ligados só em parte (versão antiga dos ganchos): a cópia de antes JÁ tem entradas do PainelRobô, então ela não serve
+  // para "voltar como era"; ao desligar, tiram-se as entradas uma a uma (senão os ganchos antigos voltariam, ainda ligados).
+  const copiaComGanchos = Object.values(json.hooks && typeof json.hooks === 'object' ? json.hooks : {}).some((grupos) => Array.isArray(grupos) && grupos.some((g) => (g?.hooks || []).some(ehNosso)))
   const novo = structuredClone(json)
   novo.hooks = novo.hooks && typeof novo.hooks === 'object' ? novo.hooks : {}
   for (const [ev, grupos] of Object.entries(blocoGanchos())) {
@@ -80,7 +83,7 @@ export function ligarGanchos({ agora = new Date() } = {}) {
   }
   const texto = JSON.stringify(novo, null, 2) + '\n'
   gravar(texto)
-  writeFileSync(ARQ_ESTADO(), JSON.stringify({ ligadoEm: agora.toISOString(), copia, existia: existe, hashDepois: hash(texto) }, null, 2))
+  writeFileSync(ARQ_ESTADO(), JSON.stringify({ ligadoEm: agora.toISOString(), copia, existia: existe, hashDepois: hash(texto), copiaComGanchos }, null, 2))
   return { ok: true, texto: `Ganchos ligados. Cópia do seu settings.json guardada em local/ganchos/${copia}. Valem nas próximas sessões do Claude.` }
 }
 
@@ -90,7 +93,7 @@ export function desligarGanchos({ agora = new Date() } = {}) {
   try { est = JSON.parse(readFileSync(ARQ_ESTADO(), 'utf8')) } catch {}
   const copiaAgora = guardarCopia(bruto, existe, agora)
   // Arquivo igual ao que o painel gravou ao ligar: devolve a cópia de antes, byte a byte.
-  if (est && existe && hash(bruto) === est.hashDepois && existsSync(join(PASTA_COPIAS, est.copia))) {
+  if (est && !est.copiaComGanchos && existe && hash(bruto) === est.hashDepois && existsSync(join(PASTA_COPIAS, est.copia))) {
     if (est.existia) gravar(readFileSync(join(PASTA_COPIAS, est.copia), 'utf8'))
     else unlinkSync(ARQ_SETTINGS)
     unlinkSync(ARQ_ESTADO())

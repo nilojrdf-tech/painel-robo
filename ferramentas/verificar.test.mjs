@@ -88,3 +88,76 @@ test('gitleaks baixado no projeto acha segredo com o Docker desligado', { skip: 
   assert.match(r.stderr, /gitleaks achou possível segredo/)
   fs.rmSync(raiz, { recursive: true, force: true })
 })
+
+/* ---- auditoria: formatos que escapavam e falha do git que passava calada ---- */
+// Dados FALSOS montados na hora, para este arquivo não ter nada que o próprio verificador barre.
+const pastaGitBash = () => ['', 'c', 'Users', 'fulanodetal', 'projeto'].join('/')
+const pastaWsl = () => ['', 'mnt', 'd', 'Users', 'fulanodetal'].join('/')
+const emailFalso = () => 'fulano.detal' + '@' + 'escritorio-real.com.br'
+const rodar = (cwd, modo, env = {}) => spawnSync(process.execPath, [path.join(cwd, 'ferramentas', 'verificar.mjs'), modo, '--sem-gitleaks'], {
+  cwd, encoding: 'utf8', env: { ...process.env, TERMOS_PROIBIDOS: '', ...env },
+})
+
+test('pasta de usuário escrita do jeito do Git Bash e do WSL é barrada; a de exemplo passa', () => {
+  const { raiz, g } = repoDeTeste()
+  fs.writeFileSync(path.join(raiz, 'ok.md'), `cd ${['', 'c', 'Users', 'usuario', 'projeto'].join('/')}\nver https://exemplo.com/a/Users/lista\n`); g('add', 'ok.md')
+  assert.equal(rodar(raiz, '--staged').status, 0)
+  for (const [nome, texto] of [['bash.md', pastaGitBash()], ['wsl.md', `cd "${pastaWsl()}"`]]) {
+    g('reset', '-q'); fs.writeFileSync(path.join(raiz, nome), texto + '\n'); g('add', nome)
+    const r = rodar(raiz, '--staged')
+    assert.equal(r.status, 1, nome)
+    assert.match(r.stderr, /pasta de usuário do Windows \(Git Bash\/WSL\)/, nome)
+    assert.doesNotMatch(r.stderr, /fulanodetal/)          // a mensagem não espalha o dado
+  }
+  fs.rmSync(raiz, { recursive: true, force: true })
+})
+
+test('arquivo em UTF-16 (com ou sem marca no começo) é conferido, no commit e no repositório inteiro', () => {
+  const le = (s) => Buffer.from(s, 'utf16le')
+  const casos = {
+    'bom-le.txt': Buffer.concat([Buffer.from([0xff, 0xfe]), le(`contato: ${emailFalso()}\r\n`)]),
+    'sem-bom.txt': le(`contato: ${emailFalso()}\r\n`),
+    'bom-be.txt': Buffer.concat([Buffer.from([0xfe, 0xff]), le(`contato: ${emailFalso()}\r\n`).swap16()]),
+  }
+  for (const [nome, bytes] of Object.entries(casos)) {
+    const { raiz, g } = repoDeTeste()
+    fs.writeFileSync(path.join(raiz, nome), bytes); g('add', nome)
+    const r = rodar(raiz, '--staged')
+    assert.equal(r.status, 1, `${nome} (commit): ${r.stdout}`)
+    assert.match(r.stderr, new RegExp(`${nome.replace('.', '\\.')}: e-mail`))
+    g('commit', '-qm', 'arquivo de teste')
+    const t = rodar(raiz, '--tudo')
+    assert.equal(t.status, 1, `${nome} (tudo): ${t.stdout}`)
+    assert.match(t.stderr, /e-mail/)
+    fs.rmSync(raiz, { recursive: true, force: true })
+  }
+  // binário de verdade (bytes zero sem padrão de UTF-16) continua sem ser lido como texto no repositório inteiro
+  const { raiz, g } = repoDeTeste()
+  fs.writeFileSync(path.join(raiz, 'img.bin'), Buffer.from([0x89, 0x50, 0, 0, 0, 0x0d, 1, 2, 3, 0, 0, 0, 9, 9, 9, 9, 0, 0, 0, 0])); g('add', 'img.bin'); g('commit', '-qm', 'binario')
+  assert.equal(rodar(raiz, '--tudo').status, 0)
+  fs.rmSync(raiz, { recursive: true, force: true })
+})
+
+test('local/termos-proibidos.txt salvo em UTF-16 continua valendo', () => {
+  const { raiz, g } = repoDeTeste()
+  fs.mkdirSync(path.join(raiz, 'local'))
+  fs.writeFileSync(path.join(raiz, 'local', 'termos-proibidos.txt'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('# meus termos\r\nclientezebra\r\n', 'utf16le')]))
+  fs.writeFileSync(path.join(raiz, 'c.txt'), 'relatório do ClienteZebra\n'); g('add', 'c.txt')
+  const r = rodar(raiz, '--staged')
+  assert.equal(r.status, 1, r.stdout)
+  assert.match(r.stderr, /termo proibido/)
+  fs.rmSync(raiz, { recursive: true, force: true })
+})
+
+test('git falhando: o verificador barra e explica, em vez de dizer "ok" sem conferir nada', () => {
+  const { raiz, g } = repoDeTeste()
+  fs.writeFileSync(path.join(raiz, 'd.txt'), `contato: ${emailFalso()}\n`); g('add', 'd.txt')
+  // GIT_DIR apontando para o nada: todo comando do git falha ("not a git repository")
+  for (const modo of ['--staged', '--tudo']) {
+    const r = rodar(raiz, modo, { GIT_DIR: path.join(raiz, 'nao-existe') })
+    assert.equal(r.status, 1, `${modo}: ${r.stdout}`)
+    assert.match(r.stderr, /VERIFICADOR: não consegui conferir \(o comando "git /)
+    assert.doesNotMatch(r.stdout, /VERIFICADOR: ok/)
+  }
+  fs.rmSync(raiz, { recursive: true, force: true })
+})

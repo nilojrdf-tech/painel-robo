@@ -14,10 +14,12 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync, appendFileSync, mkdirSync, renameSync, unlinkSync } from 'node:fs'
 import { join, resolve, relative, isAbsolute } from 'node:path'
-import { PASTA_GERENTE, lerTrabalhoDoDia, marcarProposta, descricaoParaFila } from './gerente_rodada.mjs'
+import { PASTA_GERENTE, lerTrabalhoDoDia, marcarProposta, descricaoParaFila, lerFontes } from './gerente_rodada.mjs'
+import { resumoGerente } from './gerente.mjs'
 import { ARQ_PROJETOS, absolutoNoProjeto } from './projetos.mjs'
 
 export const MAX_POR_DIA = 10
+export const MAX_RESPOSTAS_DIA = 10   // respostas gravadas sozinho no CONTROLE.md, por projeto e por dia
 export const MAX_FALHAS = 2
 export const TIPOS_LIVRES = ['teste', 'documentacao', 'plano', 'painel', 'conserto_pequeno']
 export const TIPOS = [...TIPOS_LIVRES, 'outro']
@@ -34,18 +36,22 @@ export const FAMILIAS = {
   // "banco" sozinho NÃO trava: no código quase sempre é banco de dados ("banco de dados", "o banco também isola").
   // Mexer de verdade no banco de dados continua travado por: mexeNoBanco, escopo de banco/migração (ESCOPO_BANCO),
   // a família migracao e esta (estrutura do banco). Banco como DINHEIRO fica na família dinheiro.
-  estruturaBanco: /\bsql\b|\bschema\b|esquema|\bddl\b|alter table|create table|drop table|\bdatabase\b|\bdb\b|\brls\b|\bpolic(?:y|ies)\b|\btriggers?\b|supabase|postgres|prisma|\bseeds?\b|truncate|\bgrant\b|\b(?:alterar|mudar|criar|ajustar|resetar|limpar|popular|rodar|zerar|recriar|renomear|novas?|novos?|adicionar|incluir)\b.{0,25}\b(?:banco|tabelas?|colunas?|indices?)\b/,
+  // Também em inglês e por sinônimo: outros bancos (sqlite, mysql...), comandos SQL, pasta models/ e mexer em tabela/coluna/campo.
+  estruturaBanco: /\bsql\b|\bschema\b|esquema|\bddl\b|alter table|create table|drop table|\bdatabase\b|\bdb\b|\brls\b|\bpolic(?:y|ies)\b|\btriggers?\b|supabase|postgres|prisma|\bseeds?\b|truncate|\bgrant\b|sqlite|mysql|mariadb|mongo|\bredis\b|firebase|delete from|insert into|\bupdate\b.{0,30}\bset\b|(?:^|[^a-z0-9])models?[\\/]|\b(?:alterar|mudar|criar|ajustar|resetar|limpar|popular|rodar|zerar|recriar|renomear|novas?|novos?|adicionar|incluir|atualizar|editar|corrigir|remover|inserir|trocar|tirar|modificar|mexer)\b.{0,40}\b(?:banco|tabelas?|colunas?|indices?)\b|\b(?:colunas?|campos?)\b.{0,40}\btabelas?\b/,
   migracao: /migra(?:cao|coes|r)|migration/,
-  seguranca: /seguranca|permiss|\bacesso|autentica|\blogin\b|\bsenha|\bchave|segredo|\btoken|\.env\b|criptograf|credencia/,
+  seguranca: /seguranca|permiss|\bacesso|autentica|\blogin\b|\bsenha|\bchave|segredo|\btoken|\.env\b|criptograf|credencia|\bsecrets?\b|password|passwd|credential|\bo?auth\b|authenti|authoriz|\bjwt\b|api[ _-]?keys?\b|\b(?:private|secret|access)[ _-]keys?\b|variave(?:l|is) de ambiente|\bssh\b/,
   empresas: /empresa|tenant|multi-?empresa|multi-?tenant/,
-  lgpd: /\blgpd\b|dados?[ _-]pessoa|privacidade/,
-  backup: /backup|restaur/,
-  servidor: /servidor|producao|deploy|subida|easypanel|\br2\b|dominio|\bdns\b/,
-  dinheiro: /\bpagar\b|estorno|reembolso|mensalidade|assinatura|payment|invoice|billing|stripe|mercado ?pago|\bsaque|deposito|repasse|comissao|dinheiro|pagamento|cobranca|fatura|\bpreco|cartao|\bpix\b|boleto|bancari[oa]s?\b|conta[ _-]corrente|transferencia|banco.{0,40}(?:pagamento|pagar|pago|pix|boleto|cartao|transfer|conta corrente)|(?:pagamento|pagar|pix|boleto|transfer).{0,40}banco/,
-  dadosReais: /clientes?[ _-](?:real|reais)|dados?[ _-](?:real|reais)/,
-  apagar: /apagar|excluir|exclusao|deletar|remover[ _-]tudo|\bdrop\b/,
+  lgpd: /\blgpd\b|dados?[ _-]pessoa|privacidade|\bcpfs?\b|\bcnpjs?\b/,
+  backup: /backup|restaur|\brestore|\bdumps?\b|pg_dump/,
+  servidor: /servidor|producao|deploy|subida|easypanel|\br2\b|dominio|\bdns\b|\bserver|\bprod\b|production|publicar|publicacao|implant|\b(?:no|para o|pro|ao) ar\b|\bvps\b|docker|nginx|\.github\b/,
+  dinheiro: /\bpagar\b|estorno|reembolso|mensalidade|assinatura|payment|invoice|billing|stripe|mercado ?pago|\bsaque|deposito|repasse|comissao|dinheiro|pagamento|cobranca|\bcobr(?:ar|a|ou|ando)\b|checkout|financeir|\bcompra|fatura|\bpreco|cartao|\bpix\b|boleto|bancari[oa]s?\b|conta[ _-]corrente|transferencia|banco.{0,40}(?:pagamento|pagar|pago|pix|boleto|cartao|transfer|conta corrente)|(?:pagamento|pagar|pix|boleto|transfer).{0,40}banco/,
+  dadosReais: /clientes?[ _-](?:real|reais)|dados?[ _-](?:real|reais)|dados? d[eo]s? (?:clientes?|usuarios?)|cadastro d[eo]s? clientes?|registros? (?:antigos? )?d[eo]s? clientes?|exportar.{0,30}\bdados\b|customer data/,
+  apagar: /apagar|excluir|exclusao|deletar|remover[ _-]tudo|\bdrop\b|\bdelete\b|\btruncate\b|rm -rf|\bpurge\b/,
 }
-const ESCOPO_BANCO = /migrations?|migracoes|migracao|alembic|\.sql\b|schema|(^|[\\/])db([\\/]|$)|banco|database|prisma|seeds?([\\/]|$)/
+const ESCOPO_BANCO = /migrations?|migracoes|migracao|alembic|\.sql\b|schema|(^|[\\/])db([\\/]|$)|banco|database|prisma|seeds?([\\/]|$)|(^|[\\/])models?([\\/]|$)|sqlite|\.db$/
+
+/** O escopo aponta para banco, migração ou modelos? (mesma regra do podeSozinho; o empurrador também usa) */
+export const escopoDeBanco = (escopo) => [].concat(escopo || []).filter(Boolean).some((e) => ESCOPO_BANCO.test(semAcento(String(e))))
 
 const contem = (texto, palavra) => {
   const p = semAcento(palavra).trim()
@@ -124,9 +130,12 @@ export function lerDecisoes({ pasta = PASTA_GERENTE } = {}) {
   return readFileSync(a, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
 }
 
+/** Como o item (título) fica guardado no registro: uma linha só, até 120 letras. */
+export const itemDecisao = (item) => String(item || '').replace(/\s+/g, ' ').slice(0, 120)
+
 /** Uma linha por decisão. unica: não repete a mesma decisão (projeto, decisão, motivo, item) no mesmo dia. */
 export function registrarDecisao({ projeto, decisao, motivo, item }, { pasta = PASTA_GERENTE, agora = new Date(), unica = false } = {}) {
-  const reg = { quando: agora.toISOString(), projeto, decisao, motivo: String(motivo || '').slice(0, 300), item: String(item || '').replace(/\s+/g, ' ').slice(0, 120) }
+  const reg = { quando: agora.toISOString(), projeto, decisao, motivo: String(motivo || '').slice(0, 300), item: itemDecisao(item) }
   if (unica && lerDecisoes({ pasta }).some((d) => d.projeto === projeto && d.decisao === decisao && d.motivo === reg.motivo && d.item === reg.item && hojeISO(new Date(d.quando)) === hojeISO(agora))) return false
   mkdirSync(pasta, { recursive: true })
   appendFileSync(arquivoDecisoes(pasta), JSON.stringify(reg) + '\n')
@@ -137,6 +146,9 @@ const doDia = (apelido, decisao, { pasta = PASTA_GERENTE, agora = new Date() } =
   lerDecisoes({ pasta }).filter((d) => d.projeto === apelido && d.decisao === decisao && hojeISO(new Date(d.quando)) === hojeISO(agora))
 export const postasHoje = (apelido, opc) => doDia(apelido, 'pôs na fila', opc).length + doDia(apelido, 'pôs na fila (chat)', opc).length
 export const respondidasHoje = (apelido, opc) => doDia(apelido, 'respondeu', opc).length
+/** Títulos (como no registro) das propostas que o gerente segurou hoje ("só propôs"): ninguém as faz sem o dono,
+    nem a fila nem uma sessão empurrada pelo gancho de parada (ganchos/empurrador.mjs). */
+export const seguradasHoje = (apelido, opc) => new Set(doDia(apelido, 'só propôs', opc).map((d) => d.item))
 
 /* ---------------- pasta livre ---------------- */
 
@@ -198,10 +210,16 @@ export function pastaParaTarefa(pastas, tarefasFila, opc = {}) {
 
 const ARQ_RESPONDIDAS = (pasta) => join(pasta, 'respondidas.json')
 const lerJson = (a, padrao) => { try { return JSON.parse(readFileSync(a, 'utf8')) } catch { return padrao } }
-function gravarAtomico(arq, texto) {
+export function gravarAtomico(arq, texto) {
   const tmp = `${arq}.tmp-${process.pid}-${Date.now()}`
-  writeFileSync(tmp, texto)
-  renameSync(tmp, arq)
+  try {
+    writeFileSync(tmp, texto)
+    renameSync(tmp, arq)
+  } catch (e) {
+    // A troca falhou (arquivo aberto, só leitura...): não deixa o temporário para trás na pasta do projeto.
+    try { unlinkSync(tmp) } catch { /* não chegou a existir */ }
+    throw e
+  }
 }
 
 /** Acrescenta UMA linha na seção "## Já decidido" (cria no fim se faltar). Não mexe em mais nada, byte a byte. */
@@ -229,6 +247,29 @@ export function acrescentarDecidido(arquivo, linha) {
 }
 
 const chavePergunta = (s) => normal(s).slice(0, 200)
+
+/** Perguntas que estão mesmo esperando o dono: os itens de "## Esperando" do CONTROLE.md e as linhas do local/PERGUNTAS.md. */
+export function perguntasPendentes(pj) {
+  const fontes = lerFontes(pj)
+  const doControle = resumoGerente({ plano: fontes.plano, controle: fontes.controle }).perguntas || []
+  const doArquivo = String(fontes.perguntas || '').split('\n').map((l) => l.replace(/^[\s#>*\-\d.)]+/, '').trim()).filter((l) => l.length >= 8)
+  return [...doControle, ...doArquivo].map(String)
+}
+const palavrasDe = (s) => new Set(normal(s).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter((w) => w.length >= 4))
+/** A pergunta respondida é uma das pendentes? Vale o texto de uma dentro da outra (12 letras ou mais) ou 60% das palavras em comum. */
+export function casaComPendente(pergunta, pendentes) {
+  const p = normal(pergunta), wp = palavrasDe(pergunta)
+  return (pendentes || []).some((x) => {
+    const n = normal(x)
+    if (!n || !p) return false
+    if ((p.includes(n) && n.length >= 12) || (n.includes(p) && p.length >= 12)) return true
+    const wx = palavrasDe(x), menor = Math.min(wp.size, wx.size)
+    if (menor < 2) return false
+    let comuns = 0
+    for (const w of wp) if (wx.has(w)) comuns++
+    return comuns / menor >= 0.6
+  })
+}
 
 /* ---------------- fila: travou 2 vezes ---------------- */
 
@@ -258,7 +299,11 @@ function anotarPergunta(apelido, pergunta, { pasta, agora }) {
   writeFileSync(join(pasta, hojeISO(agora), `${apelido}.json`), JSON.stringify(r, null, 2))
 }
 
-const areaDoEscopo = (escopo) => (String(escopo?.[0] || 'geral').split(/[\\/]/)[0].toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'geral').slice(0, 30)
+/** Área da fila a partir do 1º caminho do escopo. Sempre no formato que a fila aceita (começa com letra ou número;
+    só minúsculas, números, - e _; até 30): "__tests__/x" vira "tests__", ".github/x" vira "github". */
+export const areaDoEscopo = (escopo) => (String(escopo?.[0] || 'geral').split(/[\\/]/)[0].toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[^a-z0-9]+/, '') || 'geral').slice(0, 30)
+/** Começo do motivo quando a fila recusou a tarefa (erro ao gravar). Com ele registrado, a tarefa não é tentada de novo no dia. */
+export const ERRO_FILA = 'a fila recusou: '
 
 /**
  * Aplica o que o gerente pode decidir sozinho no resultado de hoje de UM projeto com "gerenteAuto".
@@ -277,26 +322,35 @@ export function aplicarAuto(pj, deps, { pasta = PASTA_GERENTE, agora = new Date(
   // 1) perguntas simples -> CONTROLE.md
   const controle = absolutoNoProjeto(pj, pj.controle)
   const arqResp = ARQ_RESPONDIDAS(pasta)
+  let pendentes = null
   for (const x of r.respostas || []) {
+    try {
     const v = respostaPodeSozinha(x, pj, { pessoas })
     if (!v.ok || !controle) continue
     const todo = lerJson(arqResp, {})
     const mapa = (todo[pj.apelido] ||= {})
     const chave = chavePergunta(x.pergunta)
     if (mapa[chave]) continue
+    // Só responde pergunta que está mesmo esperando o dono (CONTROLE.md ou local/PERGUNTAS.md): a IA não inventa a pergunta.
+    pendentes ??= perguntasPendentes(pj)
+    if (!casaComPendente(x.pergunta, pendentes)) { reg('não respondeu', 'a pergunta não está entre as pendentes (CONTROLE.md ou local/PERGUNTAS.md)', x.pergunta); continue }
+    if (respondidasHoje(pj.apelido, opc) >= MAX_RESPOSTAS_DIA) { reg('não respondeu', `limite do dia (${MAX_RESPOSTAS_DIA} respostas sozinho)`, x.pergunta); break }
     acrescentarDecidido(controle, `${hojeISO(agora)} (decidido pelo gerente): ${String(x.pergunta).trim()} → ${String(x.resposta).trim()}. Motivo: ${v.motivo.replace(/[.\s]+$/, '')}`)
     mapa[chave] = { quando: agora.toISOString() }
     mkdirSync(pasta, { recursive: true })
     gravarAtomico(arqResp, JSON.stringify(todo, null, 2))
     reg('respondeu', v.motivo, x.pergunta, false)
     respondidas++
+    } catch (e) { reg('não respondeu', `não consegui gravar no CONTROLE.md: ${String(e?.message || e).slice(0, 200)}`, x?.pergunta) }
   }
 
-  // 2) tarefas -> fila
+  // 2) tarefas -> fila. Uma tarefa que dá erro não derruba as outras: fica registrada ("não pôs") e não é tentada de novo hoje.
   const tarefas = r.tarefas || []
+  const comErro = new Set(doDia(pj.apelido, 'não pôs', opc).filter((d) => String(d.motivo).startsWith(ERRO_FILA)).map((d) => d.item))
   for (let i = 0; i < tarefas.length; i++) {
     const t = tarefas[i]
-    if (t.estado) continue
+    if (t.estado || comErro.has(itemDecisao(t.titulo))) continue
+    try {
     const v = podeSozinho(t, pj, { pessoas })
     if (!v.ok) { reg('só propôs', v.motivo, t.titulo); continue }
     if (!deps.filaAtiva) continue                       // fila pausada: não põe nada (sem barulho)
@@ -319,22 +373,20 @@ export function aplicarAuto(pj, deps, { pasta = PASTA_GERENTE, agora = new Date(
       continue
     }
     const id = deps.adicionar({ prioridade: t.prioridade, area: areaDoEscopo(t.escopo), pasta: livre, depende: onde.depende, descricao: descricaoParaFila(t), escopo: t.escopo.join(', '), maxArquivos: String(t.maxArquivos || '') })
-    marcarProposta(pj.apelido, i, 'na fila', { filaId: id, sozinho: true }, opc)
+    // Já entrou na fila: o registro (que conta no limite do dia) não pode depender de conseguir marcar a proposta.
+    try { marcarProposta(pj.apelido, i, 'na fila', { filaId: id, sozinho: true }, opc) } catch { /* a checagem "já está na fila" segura a repetição */ }
     reg('pôs na fila', `${v.motivo}; pasta ${livre}; tarefa ${id}`, t.titulo, false)
     postas++
+    } catch (e) { reg('não pôs', `${ERRO_FILA}${String(e?.message || e).slice(0, 200)}`, t.titulo) }
   }
   return { postas, respondidas }
 }
 
 /* ---------------- quando rodar ---------------- */
 
-/** Fila do projeto vazia durante o dia útil (8h às 19h), no mínimo 30 minutos depois da última rodada. */
-export function deveRodarPorFilaVazia(agora, ultimaRodada, filaVazia, { minutos = 30, de = 8, ate = 19 } = {}) {
+/** Fila do projeto vazia, em qualquer dia e hora, no mínimo 30 minutos depois da última rodada ou conferência. */
+export function deveRodarPorFilaVazia(agora, ultimaRodada, filaVazia, { minutos = 30 } = {}) {
   if (!filaVazia) return false
-  const dia = agora.getDay()
-  if (dia === 0 || dia === 6) return false
-  const h = agora.getHours()
-  if (h < de || h >= ate) return false
   if (ultimaRodada == null || ultimaRodada === '') return true
   const t = ultimaRodada instanceof Date ? ultimaRodada.getTime() : typeof ultimaRodada === 'number' ? ultimaRodada : Date.parse(ultimaRodada)
   if (!Number.isFinite(t)) return true

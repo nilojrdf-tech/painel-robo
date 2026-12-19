@@ -28,6 +28,16 @@ const args = new Set(process.argv.slice(2));
 const MODO = args.has("--tudo") ? "tudo" : "staged";
 
 const git = (a, opc = {}) => spawnSync("git", a, { cwd: RAIZ, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, ...opc });
+// Comando do git que o verificador PRECISA: se falhar, o verificador para e barra (nunca trata como "nada a conferir").
+class GitFalhou extends Error {}
+function gitOuFalha(a, opc = {}) {
+  const r = git(a, opc);
+  if (r.error || r.status !== 0) {
+    const motivo = r.error ? r.error.message : String(r.stderr || "").trim().split("\n").slice(-2).join(" ") || `saiu com ${r.status}`;
+    throw new GitFalhou(`o comando "git ${a.slice(0, 2).join(" ")}" falhou: ${String(motivo).slice(0, 300)}`);
+  }
+  return r.stdout;
+}
 const semAcento = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 // 1. Arquivos que nunca entram (o .gitignore já os deixa de fora; isto pega o "git add -f").
@@ -40,6 +50,8 @@ export const PROIBIDOS = [
 // 2. Padrões genéricos. Os "permitidos" são exemplos e endereços anônimos.
 export const PADROES = [
   { nome: "pasta de usuário do Windows", re: /\b[A-Za-z]:[\\/]{1,2}Users[\\/]{1,2}(?![.<]|(exemplo|usuario|voce|nome|x)\b)[^\\/\s"'`]+/gi },
+  // A mesma pasta escrita do jeito do Git Bash (letra do disco como pasta) e do WSL (/mnt/letra/...).
+  { nome: "pasta de usuário do Windows (Git Bash/WSL)", re: /(?<![\w.])\/(?:mnt\/)?[a-z]\/Users\/(?![.<]|(exemplo|usuario|voce|nome|x)\b)[^\/\s"'`]+/gi },
   { nome: "pasta de usuário do Mac/Linux", re: /(?<![\w.])\/(Users|home)\/(?![.<]|(exemplo|usuario|voce|nome|runner|x)\b)[a-z0-9._-]+/gi },
   { nome: "CNPJ", re: /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g },
   { nome: "CPF", re: /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g },
@@ -51,7 +63,8 @@ export const PADROES = [
 export function lerTermos(raiz = RAIZ, env = process.env) {
   const termos = [];
   const arq = path.join(pastaLocal(raiz), "termos-proibidos.txt");
-  if (fs.existsSync(arq)) for (const l of fs.readFileSync(arq, "utf8").split(/\r?\n/)) { const t = l.trim(); if (t && !t.startsWith("#")) termos.push(t); }
+  // O arquivo pode ter sido salvo em UTF-16 (o ">" do PowerShell antigo grava assim): decodifica antes de ler os termos.
+  if (fs.existsSync(arq)) for (const l of decodificar(fs.readFileSync(arq), true).split(/\r?\n/)) { const t = l.trim(); if (t && !t.startsWith("#")) termos.push(t); }
   for (const t of String(env.TERMOS_PROIBIDOS || "").split(/[\n,]/)) if (t.trim()) termos.push(t.trim());
   return [...new Set(termos)].filter((t) => t.length >= 3);
 }
@@ -77,12 +90,31 @@ export function achados(texto, termos, onde) {
 // Mostra só o começo: a mensagem de erro não deve espalhar o dado de novo.
 const resumo = (s) => (s.length <= 6 ? s[0] + "…" : s.slice(0, 4) + "…");
 
-function arquivosParaOlhar() {
-  if (MODO === "tudo") return git(["ls-files", "-z"]).stdout.split("\0").filter(Boolean).map((f) => ({ f, texto: () => lerSeguro(path.join(RAIZ, f)) }));
-  return git(["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"]).stdout.split("\0").filter(Boolean)
-    .map((f) => ({ f, texto: () => { const r = git(["show", `:${f}`]); return r.status === 0 ? r.stdout : ""; } }));
+/**
+ * Texto de um arquivo. UTF-16 (com marca no começo, ou com um byte zero a cada dois, como o ">" do PowerShell antigo
+ * grava) é decodificado e conferido como qualquer outro. Arquivo com byte zero que não é UTF-16 é binário:
+ * comoTexto=false devolve "" (imagem, ícone...), comoTexto=true lê assim mesmo.
+ */
+export function decodificar(b, comoTexto = false) {
+  if (b.length >= 2 && b[0] === 0xff && b[1] === 0xfe) return b.subarray(2).toString("utf16le");
+  if (b.length >= 2 && b[0] === 0xfe && b[1] === 0xff) return Buffer.from(b.subarray(2)).swap16().toString("utf16le");
+  if (!b.includes(0)) return b.toString("utf8");
+  const n = Math.min(b.length - (b.length % 2), 4096);
+  let par = 0, impar = 0;
+  for (let i = 0; i < n; i += 2) { if (b[i] === 0) par++; if (b[i + 1] === 0) impar++; }
+  const metade = n / 2;
+  if (metade >= 4 && impar >= metade * 0.6 && par <= metade * 0.1) return b.subarray(0, b.length - (b.length % 2)).toString("utf16le");
+  if (metade >= 4 && par >= metade * 0.6 && impar <= metade * 0.1) return Buffer.from(b.subarray(0, b.length - (b.length % 2))).swap16().toString("utf16le");
+  return comoTexto ? b.toString("utf8") : "";
 }
-function lerSeguro(abs) { try { const b = fs.readFileSync(abs); return b.includes(0) ? "" : b.toString("utf8"); } catch { return ""; } }
+
+function arquivosParaOlhar() {
+  if (MODO === "tudo") return gitOuFalha(["ls-files", "-z"]).split("\0").filter(Boolean).map((f) => ({ f, texto: () => lerSeguro(path.join(RAIZ, f)) }));
+  return gitOuFalha(["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"]).split("\0").filter(Boolean)
+    .map((f) => ({ f, texto: () => decodificar(gitOuFalha(["show", `:${f}`], { encoding: "buffer" }), true) }));
+}
+// Arquivo listado pelo git que não está na pasta (apagado sem commit): não há o que conferir nele.
+function lerSeguro(abs) { let b; try { b = fs.readFileSync(abs); } catch { return ""; } return decodificar(b); }
 
 function gitleaks() {
   const alvo = MODO === "tudo" ? ["git", "--no-banner", "--redact"] : ["git", "--pre-commit", "--staged", "--no-banner", "--redact"];
@@ -104,14 +136,21 @@ function gitleaks() {
 export function main() {
   const termos = lerTermos();
   const problemas = [];
-  for (const { f, texto } of arquivosParaOlhar()) {
-    const norm = f.replace(/\\/g, "/");
-    if (PROIBIDOS.some((re) => re.test(norm)) && !/\.exemplo\./.test(norm)) { problemas.push(`${norm}: este arquivo é local e nunca vai para o repositório`); continue; }
-    problemas.push(...achados(norm + "\n" + texto(), termos, norm));
-  }
-  if (MODO === "tudo") {
-    const hist = git(["log", "--all", "-p", "--format=%an%n%ae%n%cn%n%ce%n%B"]).stdout || "";
-    for (const a of achados(hist, termos, "histórico do git")) problemas.push(a);
+  try {
+    for (const { f, texto } of arquivosParaOlhar()) {
+      const norm = f.replace(/\\/g, "/");
+      if (PROIBIDOS.some((re) => re.test(norm)) && !/\.exemplo\./.test(norm)) { problemas.push(`${norm}: este arquivo é local e nunca vai para o repositório`); continue; }
+      problemas.push(...achados(norm + "\n" + texto(), termos, norm));
+    }
+    if (MODO === "tudo") {
+      const hist = gitOuFalha(["log", "--all", "-p", "--format=%an%n%ae%n%cn%n%ce%n%B"]);
+      for (const a of achados(hist, termos, "histórico do git")) problemas.push(a);
+    }
+  } catch (e) {
+    if (!(e instanceof GitFalhou)) throw e;
+    // Sem o git não dá para saber o que vai entrar: barra, em vez de dizer "ok" sem ter conferido nada.
+    console.error(`\nVERIFICADOR: não consegui conferir (${e.message}).\nNada foi conferido, então o commit fica barrado. Resolva o erro do git e tente de novo.`);
+    return 1;
   }
   if (!args.has("--sem-gitleaks")) {
     const g = gitleaks();

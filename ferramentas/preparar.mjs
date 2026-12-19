@@ -30,11 +30,15 @@ if (!fs.existsSync(termos)) {
   feito.push("local/termos-proibidos.txt");
 }
 
-// Ganchos de atividade: o mesmo exemplo, com o caminho desta pasta.
-const gancho = path.join(raiz, "ganchos", "registrar.mjs").replace(/\\/g, "/");
-const cfg = fs.readFileSync(path.join(raiz, "ganchos", "config-usuario.exemplo.json"), "utf8").split("CAMINHO/DO/PainelRobo/ganchos/registrar.mjs").join(gancho);
-fs.writeFileSync(path.join(local, "ganchos-settings.json"), cfg);
-feito.push("local/ganchos-settings.json (o bloco \"hooks\" para o settings.json do Claude Code)");
+// Ganchos: o mesmo exemplo, com o caminho desta pasta em TODOS os comandos (registrar.mjs e empurrador.mjs).
+// Como o resto: se o arquivo já existe, fica como está.
+const destinoGanchos = path.join(local, "ganchos-settings.json");
+if (!fs.existsSync(destinoGanchos)) {
+  const pastaGanchos = path.join(raiz, "ganchos").replace(/\\/g, "/");
+  const cfg = fs.readFileSync(path.join(raiz, "ganchos", "config-usuario.exemplo.json"), "utf8").split("CAMINHO/DO/PainelRobo/ganchos").join(pastaGanchos);
+  fs.writeFileSync(destinoGanchos, cfg);
+  feito.push("local/ganchos-settings.json (o bloco \"hooks\" para o settings.json do Claude Code)");
+}
 
 const g = spawnSync("git", ["config", "core.hooksPath", ".githooks"], { cwd: raiz, encoding: "utf8" });
 feito.push(g.status === 0 ? "verificador ligado antes de cada commit (git config core.hooksPath .githooks)" : "AVISO: não deu para ligar o verificador (isto é um clone git?)");
