@@ -149,7 +149,8 @@ export function gradeHtml(pagina, cartoes) {
   const lay = lerLayout(pagina)
   const lista = cartoes.filter((c) => c.html && String(c.html).trim())
   const pos = new Map((lay?.ordem || []).map((id, i) => [id, i]))
-  const ordenada = lista.map((c, i) => ({ c, k: pos.has(c.id) ? pos.get(c.id) : 1000 + i })).sort((a, b) => a.k - b.k).map((x) => x.c)
+  // c.topo = bloco que fica sempre em primeiro (o Andamento), mesmo com ordem salva antiga
+  const ordenada = lista.map((c, i) => ({ c, k: c.topo ? -1 : pos.has(c.id) ? pos.get(c.id) : 1000 + i })).sort((a, b) => a.k - b.k).map((x) => x.c)
   const cartaoHtml = (x) => {
     const { c, it, w } = x
     const h = it.h ?? null
