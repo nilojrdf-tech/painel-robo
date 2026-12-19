@@ -158,13 +158,15 @@ export function naoLidosTotal({ pasta } = {}) {
 /* ---------------- uma pergunta por vez ---------------- */
 
 const emMemoria = new Set()
+// A resposta do robô tem limite de poucos minutos; trava de outro processo com mais de 10 min é sobra de uma queda.
+export const TRAVA_VELHA_MS = 10 * 60_000
 const arquivoOcupado = (conversa, pasta) => arq(conversa, '.ocupado', pasta)
 
 /** A conversa está pensando? (trava em memória, ou arquivo com PID vivo de outro processo) */
 export function ocupada(conversa, { pasta } = {}) {
   const chave = `${pasta || pastaChat()}|${conversa}`
   if (emMemoria.has(chave)) return true
-  try { const j = JSON.parse(lerTexto(arquivoOcupado(conversa, pasta))); return !!j && j.pid !== process.pid && vivo(Number(j.pid)) } catch { return false }
+  try { const j = JSON.parse(lerTexto(arquivoOcupado(conversa, pasta))); return !!j && j.pid !== process.pid && vivo(Number(j.pid)) && !(Number(j.desde) > 0 && Date.now() - Number(j.desde) > TRAVA_VELHA_MS) } catch { return false }
 }
 export function tomarTrava(conversa, { pasta } = {}) {
   if (ocupada(conversa, { pasta })) return false
@@ -489,7 +491,7 @@ h.addEventListener('click',function(ev){var b=ev.target;if(!b||!b.classList||!b.
  function sel(){var r=document.createRange();r.selectNodeContents(tx);var s=window.getSelection();s.removeAllRanges();s.addRange(r);if(av)av.textContent='Selecionei o texto: aperte Ctrl+C para copiar'}
  try{navigator.clipboard.writeText(tx.textContent).then(function(){if(av)av.textContent='Copiado.'},sel)}catch(e){sel()}});
 try{var s=sessionStorage.getItem(ch);if(s&&t&&!t.value)t.value=s;if(t)t.addEventListener('input',function(){sessionStorage.setItem(ch,t.value)});
-t.addEventListener('keydown',function(ev){if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&!ev.ctrlKey&&!ev.altKey){ev.preventDefault();if(t.value.trim()&&t.form){if(t.form.requestSubmit)t.form.requestSubmit();else t.form.submit()}}});var f=p.querySelector('form.enviar');if(f)f.addEventListener('submit',function(){sessionStorage.removeItem(ch)})}catch(e){}
+t.addEventListener('keydown',function(ev){if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&!ev.ctrlKey&&!ev.altKey){ev.preventDefault();if(t.value.trim()&&t.form){if(t.form.requestSubmit)t.form.requestSubmit();else t.form.submit()}}});var f=p.querySelector('form.enviar');if(f)f.addEventListener('submit',function(ev){if(p.classList.contains('ocupado')){ev.preventDefault();return}sessionStorage.removeItem(ch)})}catch(e){}
 desc();var tic=0;function abriu(){if(location.hash==='#chat')busca()}
 window.addEventListener('hashchange',abriu);abriu();
 setInterval(function(){tic++;if(location.hash==='#chat'&&(p.classList.contains('ocupado')||tic%5===0))busca()},3000)
