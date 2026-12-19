@@ -9,6 +9,7 @@ import { lerRobo, lerLicoes } from './robo.mjs'
 import { lerTrabalhoDoDia } from './gerente_rodada.mjs'
 import { trabalhoPendente } from './pergunta_feita.mjs'
 import { estadoRobo, tituloAba, barraEstadoHtml, CSS_ESTADO, textoPar, textoEsperando } from './estado_robo.mjs'
+import { linhasAoVivo, pastasGitComCache } from './ao_vivo.mjs'
 import { doProjeto, itensAlerta, blocoSessoes, duracao, lerAtividade, filtrar } from './atividade.mjs'
 import { resumoDoDia, lerDecisoes } from './gerente_auto.mjs'
 import { classePct, textoPct, detalhePct, NOTA_REGRA } from './fases_percentual.mjs'
@@ -257,6 +258,10 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
   if (rs?.estado === 'rodando') linhasTrab.push({ pasta: rs.pasta, pct: Math.round(((rs.etapa || 1) / 3) * 100), texto: `etapa ${rs.etapa || 1} de 3 · robô ${rs.tarefa}: ${rs.descricao || ''}`, quem: ['ok', 'robô'] })
   for (const { t, p, parado, paradoQ, ultimaAtiv } of estadoTarefas(d).filter((x) => !x.antiga && !x.pronto))
     linhasTrab.push({ pasta: t.pasta, pct: p && !p.invalido ? Math.round((p.n / p.total) * 100) : null, texto: `${p && !p.invalido ? `etapa ${p.n} de ${p.total} · ` : ''}${simplificar(String(t.oque).replace(/^\s*PARAD[OA]\s*(\([^)]*\))?\s*[—–-]\s*/i, ''))}${paradoQ ? ` (parado? última atividade às ${ultimaAtiv})` : parado ? ' (parado)' : ''}`, quem: parado ? ['mut', paradoQ ? 'parado?' : 'parado'] : ['mut', 'sessão'] })
+  // O que acontece de verdade: pastas com arquivo mudando ou commit recente e sessões ativas (mesma pasta do CONTROLE.md = uma linha só).
+  const noControle = new Set(linhasTrab.map((x) => String(x.pasta).toLowerCase()))
+  let vivas = []; try { vivas = linhasAoVivo({ pastas: pastasGitComCache(projeto.pasta), sessoes: d.atividade?.trabalhando || [], agora: Date.now() }) } catch { /* sem git */ }
+  for (const l of vivas.filter((x) => !noControle.has(x.pasta.toLowerCase()))) linhasTrab.push({ pasta: l.pasta, pct: null, texto: `${l.texto} · há ${duracao(Date.now() - l.desde)}`, quem: ['ok', 'agora'] })
   const trab = `<section class="card" aria-label="Trabalhando agora"><h2>Trabalhando agora · ${linhasTrab.length}</h2>${linhasTrab.map((x) => `<div class="lin"><code style="min-width:180px">${esc(x.pasta)}</code><div style="flex:1;min-width:200px"><div class="barra${x.pct == null ? ' indet' : ''}">${x.pct != null ? `<i style="width:${x.pct}%"></i>` : '<i></i>'}</div><div class="sub">${esc(x.texto)}</div></div>${selo(...x.quem)}</div>`).join('') || '<p class="vazio">Nada rodando agora.</p>'}</section>`
 
   // alertas

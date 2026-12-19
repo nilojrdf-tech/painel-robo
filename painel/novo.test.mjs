@@ -48,7 +48,7 @@ const pedir = (caminho, { metodo = 'GET', host = `127.0.0.1:${PORTA}` } = {}) =>
 })
 
 before(async () => {
-  filho = spawn(process.execPath, [join(aqui, 'painel-servidor.mjs')], { stdio: process.env.DEPURAR ? 'inherit' : 'ignore', env: { ...process.env,
+  filho = spawn(process.execPath, [join(aqui, 'painel-servidor.mjs')], { stdio: process.env.DEPURAR ? 'inherit' : 'ignore', env: { ...process.env, PAINEL_AO_VIVO: '0',
     PAINEL_PORTA: String(PORTA), PAINEL_PROJETOS: join(raiz, 'projetos.json'), PAINEL_ROBO_DADOS: roboDir, PAINEL_ATIVIDADE: atividadeDir,
     PAINEL_PROGRESSO: sub('progresso'), PAINEL_GERENTE_DADOS: gerenteDir, CHAT_DADOS: sub('chat'), PAINEL_RESOLVIDOS: sub('resolvidos') } })
   for (let i = 0; i < 50; i++) { try { await pedir('/novo.css'); return } catch { await new Promise((r) => setTimeout(r, 200)) } }

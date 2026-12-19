@@ -132,7 +132,7 @@ test('a cada 20 mensagens novas pede o resumo e guarda', async () => {
 const falso = join(raiz, 'claude-falso.mjs')
 writeFileSync(falso, `let e='';process.stdin.on('data',d=>e+=d).on('end',()=>{console.log(JSON.stringify({result:JSON.stringify({resposta:'Resposta de teste',resumo:null}),total_cost_usd:0.01,usage:{}}))})\n`)
 const PORTA = await portaLivre()
-const filho = spawn(process.execPath, [join(aqui, 'painel-servidor.mjs')], { env: { ...process.env, CHAT_DADOS: sub('chat-servidor'), PAINEL_PORTA: String(PORTA), CLAUDE_CMD: `"${process.execPath}" "${falso}"` }, stdio: 'ignore' })
+const filho = spawn(process.execPath, [join(aqui, 'painel-servidor.mjs')], { env: { ...process.env, CHAT_DADOS: sub('chat-servidor'), PAINEL_AO_VIVO: '0', PAINEL_PORTA: String(PORTA), CLAUDE_CMD: `"${process.execPath}" "${falso}"` }, stdio: 'ignore' })
 after(() => { try { filho.kill() } catch { /* ok */ } })
 const base = `http://127.0.0.1:${PORTA}`
 async function esperar() { for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/chat/geral.json')).ok) return } catch { /* ainda subindo */ } await new Promise((r) => setTimeout(r, 250)) } throw new Error('painel não subiu') }
