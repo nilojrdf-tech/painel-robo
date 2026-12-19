@@ -71,10 +71,11 @@ conf("I. nova tarefa troca a fila de uma vez, sem sobra de temporário", ok && e
   fs.writeFileSync(path.join(d, "config.json"), JSON.stringify({ pastaBase: ".." }));
   fs.writeFileSync(path.join(d, "FILA_ATUAL.md"), "# fila sem tarefa\n");
   const st = path.join(d, "estado", "robo_status.json"); fs.writeFileSync(st, "{}");
-  const antes = ino(st);
+  void ino(st);
   spawnSync(process.execPath, [path.join(R, "empurrar_claude.mjs")], { cwd: R, encoding: "utf8", timeout: 60000, env: { ...process.env, ROBO_DADOS: d, CLAUDE_CMD: `node "${path.join(R, "testes", "claude_falso.mjs")}"` } });
   let lido = {}; try { lido = JSON.parse(fs.readFileSync(st, "utf8")); } catch {}
-  conf("I. robo_status.json é trocado de uma vez pela rodada", ino(st) !== antes && lido.estado === "parado" && !sobras(path.dirname(st)).length, JSON.stringify(lido));
+  // (o número do arquivo pode ser reaproveitado pelo Linux entre as duas trocas da rodada: só conferimos o resultado e que não sobrou temporário)
+  conf("I. robo_status.json é trocado de uma vez pela rodada", lido.estado === "parado" && !sobras(path.dirname(st)).length, JSON.stringify(lido));
 }
 
 // D. config.json: BOM é lido; arquivo que não dá para ler NÃO cai nos padrões (mais permissivos): vira
