@@ -118,8 +118,10 @@ export function jaConcluido(apelido, item, { pasta = PASTA_DADOS(), agora = Date
   const v = lerConcluidos(pasta)?.[apelido]?.[chaveItem(item)];
   return !!v && agora - Date.parse(v.quando) <= VALIDADE_CONCLUIDO_MS;
 }
-/** A sessão disse que o item já está feito? */
-export const respondeuJaFeito = (t) => /\bja\s+(esta|foi|estava|ficou|entrou|terminou|acabou|concluiu|fiz)\b|\bisso\s+ja\s+(terminou|acabou)\b/.test(sem(t));
+/** A sessão disse que o item já está feito? Resposta com ressalva ("já está pronto, mas falta...", "fiz metade",
+    "ainda não", "em parte") NÃO conta: marcar concluído sem estar pronto esconderia o item por 3 dias. */
+const RESSALVA = /\b(faltam?|faltando|faltou|mas|metade|ainda nao|parte)\b/;
+export const respondeuJaFeito = (t) => { const s = sem(t); return !RESSALVA.test(s) && /\bja\s+(esta|foi|estava|ficou|entrou|terminou|acabou|concluiu|fiz)\b|\bisso\s+ja\s+(terminou|acabou)\b/.test(s); };
 /** Por que o item já está feito (texto) ou ''. f: { apelido, pasta, agora, planoFeitos, fila, entregas } */
 export function motivoFeito(c, f) {
   if (jaConcluido(f.apelido, c.texto, f)) return 'já marcado como concluído';
@@ -130,8 +132,9 @@ export function motivoFeito(c, f) {
   return '';
 }
 
-/** Última mensagem do assistente termina com pergunta? Lê só o fim do transcript. */
-export const terminaComPergunta = (arq) => ultimaMensagem(arq).split(/\n\s*\n/).pop().includes('?');
+/** Última mensagem do assistente termina com pergunta? Lê só o fim do transcript. Olha os 3 últimos parágrafos:
+    depois da pergunta costuma vir a lista de opções ("- A: ...", "- B: ..."), e a sessão continua esperando o dono. */
+export const terminaComPergunta = (arq) => ultimaMensagem(arq).split(/\n\s*\n/).filter((p) => p.trim()).slice(-3).some((p) => p.includes('?'));
 export function ultimaMensagem(arq) {
   try {
     if (!arq) return "";

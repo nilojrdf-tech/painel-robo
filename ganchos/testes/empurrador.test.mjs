@@ -294,6 +294,29 @@ test('item sensível com entrega parecida não pula por coincidência', () => {
   assert.equal(E.motivoFeito({ texto: item, completo: item }, { apelido: 'a', pasta: DADOS, agora: Date.now(), entregas: JSON.parse(process.env.EMPURRADOR_ENTREGAS) }), '');
 });
 
+// ---- auditoria: pergunta seguida de opções, e "já está feito" com ressalva ----
+test('pergunta seguida da lista de opções (até 3 parágrafos do fim): deixa parar', () => {
+  montar();
+  for (const texto of ['Qual caminho você prefere?\n\n- A: refazer a tela\n- B: manter como está', 'Terminei a primeira parte.\n\nPosso seguir assim?\n\nOpção A: refazer.\n\nOpção B: manter.']) {
+    const r = E.decidir(ent({ transcript_path: transcript(texto) }));
+    assert.equal(r.empurrar, false, texto);
+    assert.match(reg().at(-1).motivo, /esperando resposta/);
+  }
+  // pergunta antiga, quatro parágrafos antes do fim: a sessão já seguiu, pode empurrar
+  assert.equal(E.decidir(ent({ transcript_path: transcript('Vale a pena?\n\nVale.\n\nEntão fiz.\n\nPronto, tudo feito.') })).empurrar, true);
+});
+
+test('"já está pronto, mas falta..." (resposta com ressalva) não marca o item como concluído', () => {
+  for (const t of ['Fiz metade: o parser já está pronto, falta o resto.', 'Isso já foi feito em parte.', 'Já está feito, mas o teste quebra.', 'Ainda não: só o começo já está na main.', 'Já fiz a tela; faltam os testes.']) {
+    assert.equal(E.respondeuJaFeito(t), false, t);
+  }
+  for (const t of ['Isso já está feito, entrou no PR 81.', 'Já foi entregue ontem.', 'Isso já terminou.']) assert.equal(E.respondeuJaFeito(t), true, t);
+  montar({ itens: [CONFERIR] });
+  assert.equal(E.decidir(ent()).empurrar, true);
+  E.decidir(ent({ transcript_path: transcript('Fiz metade: a conferência já está pronta, falta marcar no plano.') }));
+  assert.equal(concl().a, undefined);
+});
+
 // ---- auditoria: o empurrador segue a MESMA regra de assunto sensível do gerente ----
 test('mesma regra do gerente: migração, backup, login, schema e RLS dependem do dono', () => {
   const sensiveis = ['Criar migração da tabela de permissões', 'Rodar a migration 012 no banco de dados', 'Ajustar regra de RLS entre empresas (multi-tenant)',
