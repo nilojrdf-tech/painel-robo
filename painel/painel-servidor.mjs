@@ -45,7 +45,7 @@ import { arquivoMarca } from './marca/tema.mjs'
 import { VERSAO } from './versao.mjs'
 import { manifesto, SERVICE_WORKER, arquivoIcone, avisosDesde } from './app.mjs'
 import { vigiarEmFilho } from './vigia.mjs'
-import { lerAndamento, andamentoHtml } from './andamento.mjs'
+import { lerAndamento, andamentoHtml, lerGrupos, gruposDosProjetos, andamentoDoProjeto } from './andamento.mjs'
 import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo, paginaNovoAtividade, paginaNovoGraficos } from './novo.mjs'
 import { postDoPainel } from './origem_post.mjs'
 import { validarPedido, gravarLayout, apagarLayout, LIMITES as LIM_LAYOUT } from './cartoes.mjs'
@@ -252,7 +252,12 @@ async function atender(req, res) {
       if (site && site !== 'same-origin') return texto(res, 403, 'pedido recusado')
       const ap = String(new URL(req.url, 'http://x').searchParams.get('p') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40)
       res.writeHead(200, { ...BASE, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-      return res.end(JSON.stringify({ html: andamentoHtml(lerAndamento(), { apelido: ap }) }))
+      const e = /^[0-9]{1,3}$/.test(String(new URL(req.url, 'http://x').searchParams.get('e') || '')) ? Number(new URL(req.url, 'http://x').searchParams.get('e')) : null
+      const lista = lerProjetos().lista
+      const projeto = ap ? lista.find((x) => x.apelido === ap) : null
+      const tem = new Set(gruposDosProjetos(lista).map((x) => x.nome.toLowerCase()))
+      const html = projeto ? andamentoHtml(andamentoDoProjeto(projeto), { esperando: e }) : andamentoHtml(lerAndamento(), { esperando: e, grupos: [...gruposDosProjetos(lista), ...lerGrupos().filter((x) => !tem.has(x.nome.toLowerCase()))] })
+      return res.end(JSON.stringify({ html }))
     }
     if (rota === '/novo.css') {
       cssNovo ??= Buffer.from(readFileSync(join(aqui, 'app', 'novo.css'), 'utf8').replace(/\.woff2\)/g, `.woff2?v=${VERSAO.id})`))
