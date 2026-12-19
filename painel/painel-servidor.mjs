@@ -44,6 +44,7 @@ import { arquivoMarca } from './marca/tema.mjs'
 import { VERSAO } from './versao.mjs'
 import { manifesto, SERVICE_WORKER, arquivoIcone, avisosDesde } from './app.mjs'
 import { vigiarEmFilho } from './vigia.mjs'
+import { lerAndamento, andamentoHtml } from './andamento.mjs'
 import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo, paginaNovoAtividade, paginaNovoGraficos } from './novo.mjs'
 import { postDoPainel } from './origem_post.mjs'
 import { validarPedido, gravarLayout, apagarLayout, LIMITES as LIM_LAYOUT } from './cartoes.mjs'
@@ -243,6 +244,14 @@ async function atender(req, res) {
       if (site && site !== 'same-origin') return texto(res, 403, 'pedido recusado')
       res.writeHead(200, { ...BASE, 'content-type': 'application/json; charset=utf-8' })
       return res.end(JSON.stringify({ versao: VERSAO.id }))
+    }
+    // Só leitura: o bloco "Andamento" já desenhado (a tela aberta o consulta a cada 5 s e troca só ele, sem recarregar a página).
+    if (rota === '/api/andamento') {
+      const site = req.headers['sec-fetch-site']
+      if (site && site !== 'same-origin') return texto(res, 403, 'pedido recusado')
+      const ap = String(new URL(req.url, 'http://x').searchParams.get('p') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40)
+      res.writeHead(200, { ...BASE, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+      return res.end(JSON.stringify({ html: andamentoHtml(lerAndamento(), { apelido: ap }) }))
     }
     if (rota === '/novo.css') {
       cssNovo ??= Buffer.from(readFileSync(join(aqui, 'app', 'novo.css'), 'utf8').replace(/\.woff2\)/g, `.woff2?v=${VERSAO.id})`))

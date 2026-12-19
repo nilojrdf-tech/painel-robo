@@ -312,3 +312,21 @@ html:not(.tecnico) .cm.tec{display:none!important}
   .cm-corpo{overflow:visible}
 }
 @media (prefers-reduced-motion:reduce){.cm-arrasta{box-shadow:none}}
+
+/* Andamento: barras vivas. Azul pulsando SÓ em quem trabalha; laranja SÓ quando precisa do dono (ou parou); fila = azul fosco. */
+.anx-bloco{--az1:#1f6feb;--az2:#58a6ff;--az3:#3b5b8a;--lj:#d29922;--tr:var(--s3)}
+.anx-esp{color:var(--ami)}
+.anx-lista{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:14px}
+.anx-cab{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+.anx-nome{font-weight:600;overflow-wrap:anywhere}
+.anx-sinal{font-size:13px;color:var(--mut);white-space:nowrap}
+.anx-trilho{height:10px;border-radius:999px;background:var(--tr);overflow:hidden;margin:6px 0 4px}
+.anx-trilho>i{display:block;height:100%;border-radius:999px;background:var(--az1);transition:width .6s}
+.anx-geral{display:flex;flex-direction:column;gap:2px}
+.anx-sub{font-size:14px;color:var(--mut)}
+.anx-fila .anx-trilho>i{background:var(--az3)}
+.anx-dono .anx-trilho>i,.anx-parado .anx-trilho>i{background:var(--lj)}
+.anx-dono .anx-sinal,.anx-parado .anx-sinal{color:var(--ami);font-weight:600}
+.anx-trabalhando .anx-trilho>i{animation:andpulsa 1.4s ease-in-out infinite alternate}
+@keyframes andpulsa{from{background:var(--az1)}to{background:var(--az2)}}
+@media (prefers-reduced-motion:reduce){.anx-trabalhando .anx-trilho>i{animation:none}}

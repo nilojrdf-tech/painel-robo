@@ -18,6 +18,7 @@ import { ICONE_ABA, SCRIPT_TEMA, BOTAO_TEMA, ehOKit } from './marca/tema.mjs'
 import { simplificar } from './simples.mjs'
 import { VERSAO } from './versao.mjs'
 import { lerResolvidos } from './avisos.mjs'
+import { lerAndamento, andamentoHtml } from './andamento.mjs'
 import { scriptParcial } from './atualizar_parcial.mjs'
 import { PWA_HEAD, BOTAO_AVISOS, SCRIPT_APP } from './app.mjs'
 import { gradeHtml, scriptCartoes } from './cartoes.mjs'
@@ -33,6 +34,8 @@ var mv=document.querySelector('meta[name=painel-versao]'),fv=document.getElement
 if(bv)bv.addEventListener('click',function(){location.reload()});
 function vv(){fetch('/versao.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(mv&&fv&&j&&j.versao&&j.versao!==mv.content)fv.hidden=false}).catch(function(){})}
 setInterval(vv,60000);document.addEventListener('visibilitychange',function(){if(!document.hidden)vv()});window.addEventListener('focus',vv);
+function ad(){var s=document.getElementById('andamento');if(!s||document.hidden)return;fetch('/api/andamento?p='+encodeURIComponent(s.getAttribute('data-p')||''),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&typeof j.html==='string'&&j.html){var t=document.createElement('div');t.innerHTML=j.html;var n=t.firstElementChild;if(n)s.innerHTML=n.innerHTML}}).catch(function(){})}
+setInterval(ad,5000);
 var sel=document.querySelector('.nv-sel');
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;
 if(sel&&sel.open){sel.open=false;var sm=sel.querySelector('summary');if(sm)sm.focus();return}
@@ -212,6 +215,7 @@ ${fila ? `<span class="sub">fila: ${fila.avaliadas.filter((t) => t.situacao === 
   const corpo = `${erro ? aviso(erro) : ''}${recusados.length ? aviso(`Projetos fora do seletor por erro no projetos.json: ${recusados.map((x) => `${x.nome} (${x.motivo})`).join('; ')}`) : ''}
 <div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>Visão geral</h1><p class="nv-sub">${esc(resumo)}</p></div>${botaoModo}</div>
 ${gradeHtml('geral', [
+  { id: 'andamento', w: 2, html: andamentoHtml(lerAndamento()) },
   { id: 'esperando', w: 2, html: secaoEsperando(itens, est, lista, robo) },
   { id: 'alertas', w: 2, html: nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : '' },
   { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigiaParaPagina()) },
@@ -342,6 +346,7 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
 ${normais}
 ${gradeHtml(`p/${projeto.apelido}`, [
   { id: 'esperando', w: 2, html: secaoEsperando(meus, est, lista, v.robo, { total: pj, enriquecer: rico, volta: `/novo/p/${projeto.apelido}`, apelido: projeto.apelido, extraFim: `<p class="nota tec">${esc(controleNota)}</p>` }) },
+  { id: 'andamento', w: 2, html: andamentoHtml(lerAndamento(), { apelido: projeto.apelido }) },
   { id: 'git-pendente', w: 2, html: gitHtml },
   { id: 'alertas', w: 2, html: alertas },
   { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigiaParaPagina(), projeto.apelido) },
