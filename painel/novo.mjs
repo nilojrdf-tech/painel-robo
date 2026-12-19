@@ -213,14 +213,16 @@ export async function paginaNovoGeral({ nonce = '' } = {}) {
   const fila = robo.ausente || robo.erro ? null : robo
   const faixa = `<section class="card robo-faixa" aria-label="Robô">${selo(rc, rt)}<span class="tx">${est.estado === 'trabalhando' ? esc(est.agoraTexto) : est.estado === 'ligado' && est.proximaRodadaTexto ? `Nada rodando · próxima rodada em ${esc(est.proximaRodadaTexto)}` : est.estado === 'pausado' ? 'Robô pausado' : 'Nada rodando agora'}</span>
 ${fila ? `<span class="sub">fila: ${fila.avaliadas.filter((t) => t.situacao === 'pronta').length} prontas · ${fila.avaliadas.filter((t) => t.situacao === 'espera_voce').length} esperando revisão · ${fila.avaliadas.filter((t) => t.situacao === 'travada').length} travadas</span>` : ''}<a href="/novo/robo" class="btn">Abrir o robô</a></section>`
-  const resumo = `${lista.length} ${plural(lista.length, 'projeto', 'projetos')} · ${textoEsperando(est.esperando, est.total)} · ${nAl} ${plural(nAl, 'alerta', 'alertas')} · ${rt.replace('● ', '')}`
+  const vigia = vigiaParaPagina()
+  const nAlTotal = nAl + (vigia?.alertas || []).length   // o número do alto conta os mesmos alertas que as duas listas mostram (sessões, git e vigia do painel)
+  const resumo = `${lista.length} ${plural(lista.length, 'projeto', 'projetos')} · ${textoEsperando(est.esperando, est.total)} · ${nAlTotal} ${plural(nAlTotal, 'alerta', 'alertas')} · ${rt.replace('● ', '')}`
   const corpo = `${erro ? aviso(erro) : ''}${recusados.length ? aviso(`Projetos fora do seletor por erro no projetos.json: ${recusados.map((x) => `${x.nome} (${x.motivo})`).join('; ')}`) : ''}
 <div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>Visão geral</h1><p class="nv-sub">${esc(resumo)}</p></div>${botaoModo}</div>
 ${gradeHtml('geral', [
   { id: 'andamento', w: 2, topo: true, html: andamentoHtml(lerAndamento(), { esperando: est.esperando, grupos: gruposDoPainel(lista) }) },
   { id: 'esperando', w: 2, html: secaoEsperando(itens, est, lista, robo) },
   { id: 'alertas', w: 2, html: nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : '' },
-  { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigiaParaPagina()) },
+  { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigia) },
   { id: 'robo-faixa', w: 2, html: faixa },
   { id: 'trabalhando', w: 2, html: secaoTrabalhando(linhasGeral) },
   { id: 'projetos', w: 2, html: `<section class="cartoes" aria-label="Projetos">${resumos.map(cartao).join('')}</section>` },
