@@ -98,7 +98,7 @@ test('d) POST /acao/resolvido recusa sem Origin; com Origin grava, esconde e des
   const porta = await portaLivre() // porta livre: outra conferência em paralelo não responde por este teste
   const dados = join(raiz, 'srv-resolvidos')
   writeFileSync(join(proj, 'CONTROLE.md'), '# C\n\n## Esperando por você\n- **Pedido unico** — algo\n')
-  const filho = spawn(process.execPath, [join(repo, 'painel', 'painel-servidor.mjs')], { env: { ...process.env, PAINEL_PORTA: String(porta), PAINEL_RESOLVIDOS: dados }, stdio: 'ignore' })
+  const filho = spawn(process.execPath, [join(repo, 'painel', 'painel-servidor.mjs')], { env: { ...process.env, PAINEL_AO_VIVO: '0', PAINEL_PORTA: String(porta), PAINEL_RESOLVIDOS: dados }, stdio: 'ignore' })
   after(() => { try { filho.kill() } catch { /* já saiu */ } })
   const base = `http://127.0.0.1:${porta}`
   for (let i = 0; i < 50; i++) { try { await fetch(base + '/p/proj'); break } catch { await new Promise((r) => setTimeout(r, 200)) } }

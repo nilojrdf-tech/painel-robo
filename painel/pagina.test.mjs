@@ -22,6 +22,7 @@ writeFileSync(join(dadosRobo, 'FILA_ATUAL.md'), [
 // Robô "rodando" com um PID que não existe: vira "morreu", mas numa pasta de OUTRO projeto.
 writeFileSync(join(dadosRobo, 'estado', 'robo_status.json'), JSON.stringify({ estado: 'rodando', pid: 999999, tarefa: 'T2', pasta: 'OutroProjeto_x', etapa: 1 }))
 writeFileSync(join(raiz, 'projetos.json'), JSON.stringify({ projetos: [] }))
+process.env.PAINEL_AO_VIVO = '0'
 process.env.PAINEL_PROJETOS = join(raiz, 'projetos.json')
 process.env.PAINEL_ROBO_DADOS = dadosRobo
 process.env.PAINEL_PROGRESSO = pasta('progresso')

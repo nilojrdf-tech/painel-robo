@@ -32,7 +32,7 @@ const ordemNaPagina = (html) => [...html.matchAll(/<div class="cm(?: [^"]*)?" id
 
 before(async () => {
   filho = spawn(process.execPath, [join(aqui, 'painel-servidor.mjs')], { stdio: 'ignore', env: { ...process.env,
-    PAINEL_PORTA: String(PORTA), PAINEL_PROJETOS: join(raiz, 'projetos.json'), PAINEL_ROBO_DADOS: sub('robo'), PAINEL_ATIVIDADE: sub('atividade'),
+    PAINEL_AO_VIVO: '0', PAINEL_PORTA: String(PORTA), PAINEL_PROJETOS: join(raiz, 'projetos.json'), PAINEL_ROBO_DADOS: sub('robo'), PAINEL_ATIVIDADE: sub('atividade'),
     PAINEL_PROGRESSO: sub('progresso'), PAINEL_GERENTE_DADOS: sub('gerente'), CHAT_DADOS: sub('chat'), PAINEL_RESOLVIDOS: sub('resolvidos'), PAINEL_LAYOUTS: layouts } })
   for (let i = 0; i < 50; i++) { try { await pedir('/novo.css'); return } catch { await new Promise((r) => setTimeout(r, 200)) } }
   throw new Error('servidor de teste não subiu')

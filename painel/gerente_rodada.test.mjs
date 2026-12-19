@@ -346,3 +346,13 @@ test('pedido leva os itens Feito. do plano com a instrução de não repetir', (
   const p = montarPedido({ nome: 'Proj' }, resumo, '')
   assert.match(p, /JÁ MARCADOS "Feito\."[\s\S]*- cadastro/)
 })
+
+test('rodada pela linha de comando termina (sem ciclo de importação que deixa a rodada pendurada)', async () => {
+  const { spawnSync } = await import('node:child_process')
+  const { fileURLToPath } = await import('node:url')
+  const { raiz } = projetoFalso()
+  const vazio = join(raiz, 'projetos-vazio.json')
+  writeFileSync(vazio, JSON.stringify({ projetos: [] }))
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./gerente_rodada.mjs', import.meta.url)), 'nao-existe'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, PAINEL_PROJETOS: vazio, PAINEL_GERENTE_DADOS: join(raiz, 'ger-cli') } })
+  assert.doesNotMatch(`${r.stdout}${r.stderr}`, /unsettled top-level await/)
+})

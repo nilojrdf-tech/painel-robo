@@ -52,7 +52,11 @@ export function logoTemNome(rel) {
 export function lerProjetos() {
   let bruto
   try { bruto = JSON.parse(readFileSync(ARQ_PROJETOS, 'utf8').replace(/^\uFEFF/, '')) }
-  catch (e) { return { erro: `não consegui ler ${ARQ_PROJETOS}: ${e.message}`, lista: [], recusados: [] } }
+  catch (e) {
+    // Primeira vez (clone novo, sem local/): diz o que fazer, em vez de um erro técnico.
+    if (e?.code === 'ENOENT') return { erro: 'Ainda não há projetos. No terminal, na pasta do PainelRobô, rode "node ferramentas/preparar.mjs" (cria o local/projetos.json de exemplo) e troque os exemplos pelos seus projetos. Passo a passo: docs/COMECAR.md.', lista: [], recusados: [] }
+    return { erro: `não consegui ler ${ARQ_PROJETOS}: ${e.message}`, lista: [], recusados: [] }
+  }
   const lista = [], recusados = []
   for (const p of Array.isArray(bruto?.projetos) ? bruto.projetos : []) {
     const nome = typeof p?.nome === 'string' ? p.nome.trim() : ''

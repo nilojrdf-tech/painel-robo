@@ -281,7 +281,7 @@ test('POST /acao/gerente: recusa sem Origin, aceita com Origin e só cria/apaga 
   const dados = join(raiz, 'dados')
   const porta = await portaLivre()
   const srv = spawn(process.execPath, [fileURLToPath(new URL('./painel-servidor.mjs', import.meta.url))], {
-    env: { ...process.env, PAINEL_PORTA: String(porta), PAINEL_PROJETOS: join(local, 'projetos.json'), PAINEL_GERENTE_DADOS: dados }, stdio: 'ignore' })
+    env: { ...process.env, PAINEL_AO_VIVO: '0', PAINEL_PORTA: String(porta), PAINEL_PROJETOS: join(local, 'projetos.json'), PAINEL_GERENTE_DADOS: dados }, stdio: 'ignore' })
   try {
     for (let i = 0; i < 50; i++) { try { await pedir(porta, { corpo: '' }); break } catch { await new Promise((r) => setTimeout(r, 100)) } }
     const corpo = 'apelido=falso&acao=pausar&volta=/p/falso'

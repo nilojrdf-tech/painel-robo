@@ -25,6 +25,8 @@ em [PLANO_MESTRE.md](PLANO_MESTRE.md).
 
 ## Começar em 3 minutos
 
+> **Outra pessoa, outro computador, primeira vez?** Siga o passo a passo em [docs/COMECAR.md](docs/COMECAR.md).
+
 Precisa de **Node 20+**, **git** e do **Claude Code** instalado e logado (`claude` funcionando no terminal).
 Opcional: o **gh** (GitHub CLI) logado, para o painel mostrar PRs e CI.
 
@@ -163,6 +165,10 @@ Tudo fica registrado com o motivo em `local/chat/registro.jsonl` (e as tarefas p
 
 **Só no seu computador:** o painel só escuta em 127.0.0.1; o envio da mensagem só vale vindo da própria página.
 
+## Vigia do painel
+
+A cada 1 hora (e ao abrir o painel, se o resultado tiver mais de 10 min) o painel confere sozinho os próprios defeitos em todos os projetos e lista no cartão "Alertas do painel": trabalho parado ou já na main, pergunta/proposta já resolvida, gerente parado ou com erro, pasta de trabalho já na main, tarefa da fila com arquivo inexistente, tarefa travada ou recusada e painel mais velho que a main. Só lê; o que é seguro (linha já na main, pergunta resolvida) o painel já esconde e fica em `local/painel/vigia-feito.jsonl`; o resto vira alerta com sugestão. Código: `painel/vigia.mjs`.
+
 ## Economia de IA
 
 O robô escolhe sozinho a opção **mais barata que dá conta** de cada trabalho, para gastar menos da cota do plano (limite de 5 horas) sem perder qualidade onde importa.
@@ -182,7 +188,7 @@ O robô escolhe sozinho a opção **mais barata que dá conta** de cada trabalho
 - **No painel:** a aba **Fila de tarefas** (`/robo`) tem o bloco **Gasto de IA**: quanto gastou em cada um dos últimos 7 dias, quantas chamadas em cada nível, e qual modelo e esforço rodou em cada tarefa da fila. Passou da meta do dia: aviso âmbar. Os valores são estimativas (o custo que o Claude informa); servem para comparar dias. O registro fica em `local/gasto.jsonl`. A fila passou a rodar com `--output-format json` só para ler o custo.
 - **Meta sugerida: US$ 8 por dia.** Nos dados reais de 18/12 o gerente (16 rodadas) e o chat somaram cerca de US$ 5; com a regra, cerca de US$ 3,3; o resto da meta é folga para as tarefas da fila, que ainda não tinham custo medido.
 
-## Tela nova (em teste)
+## Tela nova (agora a principal)
 
 Uma tela nova, no desenho aprovado (cores claro e escuro, fontes e cantos do design system), já com o logo dos 4 estados do robô e o botão do chat. Ela roda ao lado da atual, no mesmo servidor; nada mudou nas telas de sempre.
 
