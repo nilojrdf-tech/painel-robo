@@ -32,7 +32,7 @@ import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ligarGanchos, desligarGanchos, guardarMensagem } from './ganchos.mjs'
-import { gerarPainel, barraParaPortal, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
+import { dadosGeral, gerarPainel, barraParaPortal, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { definirPausaGerente } from './gerente_auto.mjs'
 import { enviarDoDono, estadoDaConversa, conversaValida, marcarLido, MARCA_NONCE } from './chat.mjs'
@@ -343,6 +343,10 @@ servidor.listen(PORTA, '127.0.0.1', () => {
     }
   }
   setTimeout(rodada, 5_000)
+  // Visão geral sempre quente: a cada 45 s relê os resumos por trás (assíncrono), para a página abrir na hora e não esperar o gh/git.
+  const aquecerGeral = () => { dadosGeral().catch(() => {}) }
+  setTimeout(aquecerGeral, 1_000)
+  setInterval(aquecerGeral, 45_000).unref()
   setInterval(rodada, FETCH_MS)
   // Avisos do robô no chat: confere a cada minuto, com ou sem página aberta (ver painel/chat_avisos.mjs).
   const avisos = async () => { try { await varrerTudo() } catch { /* o próximo minuto tenta de novo */ } }
