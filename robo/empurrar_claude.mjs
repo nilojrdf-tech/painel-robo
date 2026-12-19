@@ -257,8 +257,10 @@ for (let ciclo = 1; ciclo <= MAX_CICLOS; ciclo++) {
   const saida = res.stdout || "";
 
   // Falha de ambiente (login, limite, rede) não é culpa da tarefa: para sem mexer na fila.
+  // Os textos de limite do plano mudam de versão para versão ("You've hit your session limit", "Weekly limit
+  // reached"...): sem eles aqui, cada tarefa elegível virava [!] em cascata quando a cota acabava.
   const infra = `${res.stderr || ""}\n${saida}`.match(
-    /failed to authenticate|oauth|please run \/login|not logged in|usage limit|rate limit|ECONNREFUSED|ENOTFOUND|overloaded/i
+    /failed to authenticate|oauth|please run \/login|not logged in|usage limit|rate limit|hit your (?:[\w-]+ )?limit|session limit|weekly limit|limit reached|ECONNREFUSED|ENOTFOUND|overloaded/i
   );
   if (!res.estourou && (res.error || (res.status !== 0 && infra))) {
     gravarProgresso(t, 3, `parou por problema de ambiente (${infra ? infra[0] : "erro"})`);
