@@ -61,3 +61,12 @@ test('sessão encerrada não fica em "trabalhando" mesmo com ajudante sem fim', 
   const r = analisar(ev, { agora: new Date(2026, 11, 18, 22, 0) })
   assert.equal(r.trabalhando.length, 0)
 })
+
+test('lerPastasGitAsync lê as mesmas pastas que a versão que trava, e a de cache não espera o git', async () => {
+  const { lerPastasGit, lerPastasGitAsync, pastasGitComCache } = await import('./ao_vivo.mjs')
+  const raiz = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+  const a = lerPastasGit(raiz).map((w) => `${w.nome}|${w.branch}`).sort()
+  const b = (await lerPastasGitAsync(raiz)).map((w) => `${w.nome}|${w.branch}`).sort()
+  assert.deepEqual(b, a)
+  const t0 = Date.now(); pastasGitComCache(raiz + '\\x-cache-teste'); assert.ok(Date.now() - t0 < 50, 'devolve na hora')
+})

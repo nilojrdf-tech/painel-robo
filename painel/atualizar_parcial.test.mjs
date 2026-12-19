@@ -62,10 +62,10 @@ test('mesclar: não tira o estilo posto pela tela e não mexe em open/checked', 
   assert.ok(v.childNodes[0].hasAttribute('checked'))
 })
 
-test('usando: chat aberto, textarea com foco ou com texto pausam', () => {
+test('usando: textarea com foco ou com texto pausam; chat aberto (#chat) sozinho não pausa', () => {
   const { a, win, doc } = montar()
   assert.equal(a.usando(), false)
-  win.location.hash = '#chat'; assert.equal(a.usando(), true); win.location.hash = ''
+  win.location.hash = '#chat'; assert.equal(a.usando(), false, 'chat aberto não congela a tela'); win.location.hash = ''
   doc.activeElement = { nodeName: 'TEXTAREA' }; assert.equal(a.usando(), true); doc.activeElement = null
   doc.getElementsByTagName = (t) => (t === 'textarea' ? [{ value: 'escrevendo' }] : [])
   assert.equal(a.usando(), true)

@@ -341,7 +341,7 @@ export function barraEstadoHtml(est, { pills = '', formPausa = null, hrefVer = '
     const cont = est.total > 0 ? `<a class="estcont" href="${esc(hrefVer)}"${alvoVer ? ` target="${esc(alvoVer)}"` : ''} title="${esc(textoEsperando(est.esperando, est.total))}" aria-label="${esc(textoEsperando(est.esperando, est.total))}">${est.esperando}</a>` : ''
     const n = est.tarefasHoje
     texto = `<div class="esttxt"><div class="estnome" style="font-size:20px">Robô trabalhando${cont}</div><div class="estsub">${n ? `${n} ${n === 1 ? 'tarefa' : 'tarefas'} hoje · ` : ''}agora: ${esc(est.agoraTexto)}</div></div>`
-    if (formPausa && est.alvoPausa) extra = formPausa(est.alvoPausa.apelido, 'pausar', 'Pausar gerente', 'estpill verde')
+    if (formPausa && est.alvoPausa) extra = formPausa(est.alvoPausa.apelido, 'pausar', `Pausar gerente · ${est.alvoPausa.nome || est.alvoPausa.apelido}`, 'estpill verde')
   }
   return `<div class="estwrap"><input type="checkbox" id="est-tg" class="est-tg" aria-label="Abrir ou fechar o resumo do gerente">`
     + `<div class="estbar est-${e}" data-estado="${e}">${e === 'trabalhando' ? '<div class="eststripe-box"><div class="eststripe"></div></div>' : ''}${logo}${texto}${menuMovel && e !== 'trabalhando' && est.total > 0 ? `<a class="estcont nv-cm" href="${esc(hrefVer)}" title="${esc(textoEsperando(est.esperando, est.total))}" aria-label="${esc(textoEsperando(est.esperando, est.total))}">${est.esperando}</a>` : ''}<div class="estpills">${extra}${menuMovel ? '<input type="checkbox" id="nv-mt" class="nv-mt" aria-label="Abrir o menu (páginas, projetos, tema, conversa)">' : ''}${menuMovel ? '<div class="estmenu">' : ''}${chat ? botaoChatHtml({ conversa: chat.conversa }) : ''}${pills}${menuMovel ? '</div>' : ''}</div></div>`

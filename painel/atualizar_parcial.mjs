@@ -79,15 +79,17 @@ export function atualizadorParcial(win, opc) {
 
   /* "Você está usando a tela?": digitando no Chat_IA (ou com texto num campo), chat aberto, caixa aberta, menu aberto. */
   function usando() {
-    if (win.location.hash === '#chat') return true
+    // O chat aberto e o rascunho dele NÃO pausam: o #chat é protegido na troca (mesclar não mexe nele), então a tela pode atualizar
+    // ao redor. Só pausa quando o foco está num campo (digitando agora) ou há texto digitado em outro campo fora do chat.
+    var dentroChat = function (el) { return !!(el && el.closest && el.closest('#chat')) }
     var a = doc.activeElement
     if (a && (a.nodeName === 'TEXTAREA' || a.nodeName === 'SELECT' || a.nodeName === 'INPUT' || a.isContentEditable)) {
-      if (!(a.nodeName === 'INPUT' && /^(checkbox|radio|button|submit)$/.test(a.type || ''))) return true
+      if (!(a.nodeName === 'INPUT' && /^(checkbox|radio|button|submit)$/.test(a.type || '')) && !(dentroChat(a) && !a.value)) return true
     }
     var tx = doc.getElementsByTagName('textarea'), i
-    for (i = 0; i < tx.length; i++) if (tx[i].value) return true
+    for (i = 0; i < tx.length; i++) if (tx[i].value && !dentroChat(tx[i])) return true
     var ins = doc.getElementsByTagName('input')
-    for (i = 0; i < ins.length; i++) if (ins[i].value && /^(text|number|email|url|tel|password)$/.test(ins[i].type || 'text') && ins[i].name) return true
+    for (i = 0; i < ins.length; i++) if (ins[i].value && !dentroChat(ins[i]) && /^(text|number|email|url|tel|password)$/.test(ins[i].type || 'text') && ins[i].name) return true
     if (doc.querySelector('.cm-ocupado, dialog[open], .nv-sel[open], #nv-mt:checked, #est-tg:checked, [aria-modal="true"]')) return true
     return false
   }

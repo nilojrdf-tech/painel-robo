@@ -377,7 +377,7 @@ function sinalDeVida(w) {
 const cache = new Map()      // chave -> { em, valor }
 const buscando = new Map()   // chave -> { p, g }
 const geracao = new Map()    // chave -> número; invalidarCache sobe o número
-const VELHO_MAX = 60_000
+const VELHO_MAX = 10 * 60_000   // mostra o dado (já lido) na hora e renova por trás: a página não espera o gh/git
 export function comCache(chave, ms, fn, velho = VELHO_MAX) {
   const c = cache.get(chave)
   const idade = c ? Date.now() - c.em : Infinity
@@ -402,7 +402,7 @@ export function invalidarCache(prefixo) {
    e, até PAGINA_VELHO, é mostrado enquanto se renova por trás. Chave com apelido e pasta: um projeto
    nunca recebe o dado de outro. Invalidado depois de cada "git fetch" e pelo botão "Atualizar". */
 const PAGINA_MS = 90_000
-const PAGINA_VELHO = 5 * 60_000
+const PAGINA_VELHO = 10 * 60_000
 const chavePagina = (p) => `pagina|${p.apelido}|${p.pasta}`
 export const invalidarPagina = (projeto) => invalidarCache(chavePagina(projeto))
 export const paginaGuardada = (projeto) => cache.get(chavePagina(projeto))?.valor || null   // para os testes e para a visão geral da tela nova
@@ -1391,10 +1391,12 @@ export async function aquecerPainel(projeto) {
 
 /* projeto: um item de lerProjetos().lista. opc: { nonce, servidor, projetos, forcar }.
    forcar: true joga fora o que estava guardado deste projeto e lê tudo de novo. */
-async function lerDadosDoContexto(projeto, geradoEm) {
+async function lerDadosDoContexto(projeto, geradoEm, leve = false) {
     const { lidoEm, ms: msComandos, wt, prs, main, plano, implantacao } = await comCache(chavePagina(projeto), PAGINA_MS, lerComandos, PAGINA_VELHO)
     // Ao vivo a cada página (com cache curto próprio): testes, bancos e CI em andamento; arquivos locais.
-    const [ci, testes, bancos, ciMain] = await Promise.all([lerCIAtivo(), lerTestesLocais(wt.lista), lerBancos(wt.lista), lerCIMain()])
+    // leve: a tela nova não mostra pytest, bancos Docker nem CI em andamento; pular o powershell (até 8 s), o docker (6 s) e o gh run list.
+    const vazio = { lista: [], pulado: true }
+    const [ci, testes, bancos, ciMain] = await Promise.all(leve ? [vazio, vazio, vazio, lerCIMain()] : [lerCIAtivo(), lerTestesLocais(wt.lista), lerBancos(wt.lista), lerCIMain()])
     const controle = await lerControle()
     const roboGeral = lerRobo()   // só arquivos; o selo do topo e as tarefas do robô nas pastas deste projeto
     const robo = roboDoProjeto(roboGeral, wt.lista)
@@ -1412,7 +1414,7 @@ async function lerDadosDoContexto(projeto, geradoEm) {
 export async function dadosProjeto(projeto, opc = {}) {
   if (opc.forcar) invalidarCache(chavePagina(projeto))
   const ref = await principal(projeto)
-  return contexto.run({ ...projeto, ref }, async () => ({ ...(await lerDadosDoContexto(projeto, Date.now())), ref }))
+  return contexto.run({ ...projeto, ref }, async () => ({ ...(await lerDadosDoContexto(projeto, Date.now(), opc.leve !== false)), ref }))
 }
 
 export async function gerarPainel(projeto, opc = {}) {
