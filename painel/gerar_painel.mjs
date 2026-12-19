@@ -377,7 +377,7 @@ function sinalDeVida(w) {
 const cache = new Map()      // chave -> { em, valor }
 const buscando = new Map()   // chave -> { p, g }
 const geracao = new Map()    // chave -> número; invalidarCache sobe o número
-const VELHO_MAX = 60_000
+const VELHO_MAX = 10 * 60_000   // mostra o dado (já lido) na hora e renova por trás: a página não espera o gh/git
 export function comCache(chave, ms, fn, velho = VELHO_MAX) {
   const c = cache.get(chave)
   const idade = c ? Date.now() - c.em : Infinity
@@ -402,7 +402,7 @@ export function invalidarCache(prefixo) {
    e, até PAGINA_VELHO, é mostrado enquanto se renova por trás. Chave com apelido e pasta: um projeto
    nunca recebe o dado de outro. Invalidado depois de cada "git fetch" e pelo botão "Atualizar". */
 const PAGINA_MS = 90_000
-const PAGINA_VELHO = 5 * 60_000
+const PAGINA_VELHO = 10 * 60_000
 const chavePagina = (p) => `pagina|${p.apelido}|${p.pasta}`
 export const invalidarPagina = (projeto) => invalidarCache(chavePagina(projeto))
 export const paginaGuardada = (projeto) => cache.get(chavePagina(projeto))?.valor || null   // para os testes e para a visão geral da tela nova
