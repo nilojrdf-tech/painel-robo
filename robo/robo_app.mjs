@@ -28,6 +28,17 @@ import {
   pastasDoProjeto, nomesDoProjeto, caminhoDaPasta, dadosRevisao, devolverTarefa, enviarTarefa, prontidao, toleranciaDe, impedeLiberar, detectarMerges, gravarAtomico,
 } from "./escalonador.mjs";
 import * as memoria from "./memoria.mjs";
+import { lerEscopo, escopoInexistente } from "./escopo.mjs";
+
+/** Cadastra na fila, recusando tarefa cujo escopo cita arquivo que não existe na pasta de trabalho. */
+function adicionarComEscopo(d) {
+  const base = caminhoDaPasta(d.pasta);
+  if (base && d.escopo) {
+    const falta = escopoInexistente(lerEscopo(d.escopo), base);
+    if (falta.length) throw new Error(`arquivo não existe: ${falta[0]}`);
+  }
+  return adicionarTarefa(FILA_PADRAO, d);
+}
 // Atualização sem recarregar vem do painel/ (mesmo repositório); numa cópia só da pasta robo/ a tela fica sem atualização automática, nunca com reload.
 let scriptParcial = () => "";
 try { ({ scriptParcial } = await import("../painel/atualizar_parcial.mjs")); } catch { /* sem a pasta painel/ */ }
@@ -160,7 +171,7 @@ async function agendaGerente() {
         ga.aplicarAuto(x, {
           filaAtiva: roboAtivo(), pastas: pastasDoProjeto(x), caminhoDe: caminhoDaPasta,
           tarefasFila: () => lerFila(FILA_PADRAO).tarefas,
-          adicionar: (d) => adicionarTarefa(FILA_PADRAO, d),
+          adicionar: (d) => adicionarComEscopo(d),
         }, { pessoas: ga.lerPessoas() });
       } catch (e) { console.error("gerente (sozinho):", e.message); }
     }
@@ -499,7 +510,7 @@ function executarComando(rota, p) {
     if (!t || t.estado) throw new Error("proposta não encontrada ou já usada; atualize a tela");
     const pasta = String(p.get("pasta") || "");
     if (!pastasDoProjeto(pj).includes(pasta)) throw new Error("pasta inválida para este projeto");
-    const novo = adicionarTarefa(FILA_PADRAO, { prioridade: t.prioridade, area: p.get("area"), pasta, descricao: G.descricaoParaFila(t),
+    const novo = adicionarComEscopo({ prioridade: t.prioridade, area: p.get("area"), pasta, descricao: G.descricaoParaFila(t),
       escopo: t.escopo.join(", "), maxArquivos: String(t.maxArquivos || "") });
     G.marcarProposta(pj.apelido, i, "na fila", { filaId: novo });
     return { ok: true, texto: `Proposta virou a tarefa ${novo}.${roboAtivo() ? " O PainelRobô olha a fila em instantes." : " A fila está pausada."}` };
@@ -516,7 +527,7 @@ function executarComando(rota, p) {
   const st = lerStatusRobo();
   if (id && st?.estado === "rodando" && st.tarefa === id && processoVivo(st.pid)) throw new Error(`${id} está sendo executada agora; espere terminar`);
   if (rota === "/tarefa/nova") {
-    const novo = adicionarTarefa(FILA_PADRAO, { prioridade: p.get("prioridade"), area: p.get("area"), pasta: p.get("pasta"),
+    const novo = adicionarComEscopo({ prioridade: p.get("prioridade"), area: p.get("area"), pasta: p.get("pasta"),
       descricao: p.get("descricao"), permite: p.get("permite"), depende: p.getAll("depende"),
       escopo: p.get("escopo"), maxArquivos: p.get("maxArquivos") });
     return { ok: true, texto: `Tarefa ${novo} criada.${roboAtivo() ? " O PainelRobô olha a fila em instantes." : " A fila está pausada."}` };

@@ -45,4 +45,8 @@ try {
   conf("depois do merge por fora: T1 vira [x] sozinha (com fetch)", lib.join() === "T1" && /- \[x\] T1[^\n]*\n  - NOTA: merge detectado/.test(f), f);
   const av = esc.avaliar(esc.lerFila(FILA).tarefas, { checarPastas: false });
   conf("quem dependia da T1 fica pronta", av.avaliadas.find((x) => x.id === "T2").situacao === "pronta");
+  // escopo: arquivo inexistente é recusado; arquivo existente, pasta e curinga passam
+  const { escopoInexistente } = await import(pathToFileURL(path.join(robo, "escopo.mjs")).href);
+  conf("escopo com arquivo inexistente é recusado", escopoInexistente(["a.txt", "nao/existe.py"], proj).join() === "nao/existe.py");
+  conf("escopo com arquivo existente, pasta ou curinga é aceito", escopoInexistente(["a.txt", "novo/", "novo/**", "test_*.py", "x?.md"], proj).length === 0);
 } finally { app.kill(); }

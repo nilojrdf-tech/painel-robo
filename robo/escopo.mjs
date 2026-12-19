@@ -5,6 +5,7 @@
 //   frontend/                   terminar com "/" = a pasta inteira (igual a "frontend/**")
 // Usado em duas camadas: o guarda barra Edit/Write fora do escopo na hora, e o robô confere
 // os arquivos do commit ao terminar (pega o que um comando de terminal tenha mudado por fora).
+import fs from "node:fs";
 import path from "node:path";
 
 const RE_PADRAO = /^[\w.*?\/-]+$/;
@@ -41,6 +42,14 @@ export function dentroDoEscopo(rel, padroes) {
   const r = String(rel).replace(/\\/g, "/").replace(/^\.\//, "");
   if (!r || r === ".." || r.startsWith("../") || /^[a-z]:/i.test(r) || r.startsWith("/")) return false;
   return padroes.some((p) => paraRegex(p).test(r));
+}
+
+/**
+ * Caminhos do escopo (sem * ou ?, e que não terminam em "/") que não existem na pasta de trabalho.
+ * Padrões com curinga e pastas ("x/") ficam de fora: podem servir para criar arquivo novo.
+ */
+export function escopoInexistente(padroes, pastaTrabalho) {
+  return (padroes || []).filter((p) => !/[*?]/.test(p) && !p.endsWith("/") && !fs.existsSync(path.join(pastaTrabalho, p)));
 }
 
 /**
