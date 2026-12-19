@@ -3,8 +3,7 @@
 Painel que fica **na lateral da sessão do Claude**, ao lado da conversa, e mostra as tarefas do PainelRobô com
 barras, percentuais, previsão e a hora prevista de término. Relê `local/progresso/painel.json` a cada 5 s. Só lê.
 
-Cores: azul pulsando = trabalhando agora · azul fosco = na fila · laranja = precisa de você (`"situacao": "dono"`) ·
-pronto sai da lista.
+Ordem na tela: 1) a hora final em negrito ("TERMINA POR VOLTA DE HH:MM"), 2) os contadores com a barra geral, 3) PRECISO DE VOCÊ (laranja), 4) TRABALHANDO AGORA (barra azul pulsando), 5) PRÓXIMAS (3) e "+ N na fila". Uma linha por tarefa.
 
 ## Instalar num computador (casa ou trabalho)
 1. Copie esta pasta `painel-lateral` para `%USERPROFILE%\.claude\dev-mods\<id da sessão>\painel-andamento\`
