@@ -69,9 +69,23 @@ export const PADRAO = {
 };
 
 export function lerConfig() {
-  let arquivo = {};
-  try { arquivo = JSON.parse(fs.readFileSync(path.join(AQUI, "config.json"), "utf8")); } catch {}
+  // Sem config.json: valem os padrões. Com um config.json que NÃO dá para ler (vírgula sobrando, arquivo cortado),
+  // os padrões seriam mais permissivos do que o que estava escrito (envio ligado, sem "projetos"): em vez disso
+  // a fila entra em "somente tela" e mostra o erro, até o arquivo ser consertado.
+  let arquivo = {}, texto = null, erroConfig = null;
+  try { texto = fs.readFileSync(path.join(AQUI, "config.json"), "utf8"); }
+  catch (e) { if (e.code !== "ENOENT") erroConfig = `não consegui abrir o config.json (${e.code || e.message})`; }
+  if (texto !== null) {
+    try {
+      arquivo = JSON.parse(texto.replace(/^\uFEFF/, "")); // BOM: o Bloco de Notas e o PowerShell gravam assim
+      if (!arquivo || typeof arquivo !== "object" || Array.isArray(arquivo)) throw new Error("o conteúdo não é um objeto { ... }");
+    } catch (e) { arquivo = {}; erroConfig = `o config.json não é um JSON válido (${e.message})`; }
+  }
   const c = { ...PADRAO, ...arquivo };
+  // Envio pela tela só com true de verdade: "false" entre aspas, 0 ou "não" desligam.
+  c.permitirEnvio = c.permitirEnvio === true;
+  c.erroConfig = erroConfig;
+  if (erroConfig) { c.somenteTela = true; c.permitirEnvio = false; }
   // Tolerâncias: o config.json pode mudar só um campo de uma prioridade.
   c.tolerancias = Object.fromEntries(Object.entries(PADRAO.tolerancias).map(([k, v]) => [k, { ...v, ...(arquivo.tolerancias?.[k] || {}) }]));
   c.pastaBase = path.resolve(AQUI, c.pastaBase);

@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   FILA_PADRAO, PASTA_ESTADO, ARQ_STATUS, ARQ_PAUSAR, PASTA_DIARIO, pastaProgressoDe, RAIZ_ROBO, PASTA_DADOS,
-  CONFIG, lerFila, marcar, avaliar, caminhoPasta, git, lerVigia, lerStatusRobo, processoVivo, toleranciaDe,
+  CONFIG, lerFila, marcar, gravarAtomico, avaliar, caminhoPasta, git, statusDaPasta, lerVigia, lerStatusRobo, processoVivo, toleranciaDe,
 } from "./escalonador.mjs";
 import { dentroDoEscopo } from "./escopo.mjs";
 import { escolherFila, argsClaude, registrarGasto } from "./modelos.mjs";
@@ -39,9 +39,8 @@ function montarSettings() {
     PreToolUse: [{ matcher: "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit", hooks: [{ type: "command", command: no("guarda_comandos.mjs") }] }],
     Stop: [{ hooks: [{ type: "command", command: no("vigia_stop.mjs"), timeout: 600 }] }],
   };
-  fs.mkdirSync(PASTA_ESTADO, { recursive: true });
   const saida = path.join(PASTA_ESTADO, "settings_efetivo.json");
-  fs.writeFileSync(saida, JSON.stringify(base, null, 2));
+  gravarAtomico(saida, JSON.stringify(base, null, 2));
   return saida;
 }
 const SETTINGS = montarSettings();
@@ -59,8 +58,7 @@ let status = { estado: "rodando", pid: process.pid, inicio: inicioRodada, ciclo:
 function gravarStatus(mudancas = {}) {
   if (SIMULAR) return;
   status = { ...status, ...mudancas, atualizado: Date.now() };
-  fs.mkdirSync(PASTA_ESTADO, { recursive: true });
-  fs.writeFileSync(ARQ_STATUS, JSON.stringify(status, null, 2));
+  gravarAtomico(ARQ_STATUS, JSON.stringify(status, null, 2)); // a tela lê este arquivo a toda hora: nunca pela metade
 }
 
 // Progresso na pasta de progresso do PROJETO da tarefa (o painel mostra a barra); sem projeto, na geral.
@@ -73,10 +71,9 @@ function gravarProgresso(t, etapa, texto) {
 }
 
 function gravarDiario(t, dados) {
-  fs.mkdirSync(PASTA_DIARIO, { recursive: true });
   const carimbo = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 16);
   const arq = path.join(PASTA_DIARIO, `${t.id}_${carimbo}.json`);
-  fs.writeFileSync(arq, JSON.stringify({ tarefa: t.id, pasta: t.pasta, ...dados }, null, 2));
+  gravarAtomico(arq, JSON.stringify({ tarefa: t.id, pasta: t.pasta, ...dados }, null, 2));
   return arq;
 }
 
@@ -188,7 +185,9 @@ function executar(t, tol, sel) {
  * trabalho da própria tarefa.
  */
 function arquivosDaTarefa(dir, base) {
-  const merges = git(dir, "rev-list", "--merges", `${base}..HEAD`).out.split("\n").filter(Boolean);
+  // --first-parent: só os merges feitos NESTA branch. Sem isso entram os merges de PR que vieram junto com a
+  // main, e o "mais antigo" deixa de ser o da tarefa (o desconto fica pequeno e a tarefa estoura sem culpa).
+  const merges = git(dir, "rev-list", "--merges", "--first-parent", `${base}..HEAD`).out.split("\n").filter(Boolean);
   let de = base, descontou = null;
   if (merges.length) {
     const outroLado = git(dir, "rev-parse", `${merges[merges.length - 1]}^2`).out; // merge mais antigo da faixa
@@ -196,9 +195,9 @@ function arquivosDaTarefa(dir, base) {
     const arvore = (r.stdout || "").trim().split("\n")[0];
     if ((r.status === 0 || r.status === 1) && /^[0-9a-f]{40,64}$/.test(arvore)) { de = arvore; descontou = outroLado.slice(0, 7); }
   }
-  const comitados = git(dir, "diff", "--name-only", de, "HEAD").out.split("\n").filter(Boolean);
-  const soltos = git(dir, "status", "--porcelain").out.split("\n").filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, "").split(" -> ").pop());
-  return { arquivos: [...new Set([...comitados, ...soltos])], descontou };
+  // core.quotepath=false: sem isso, nome com acento vinha escapado entre aspas e parecia fora do escopo.
+  const comitados = git(dir, "-c", "core.quotepath=false", "diff", "--name-only", de, "HEAD").out.split("\n").filter(Boolean).map((f) => f.replace(/^"|"$/g, ""));
+  return { arquivos: [...new Set([...comitados, ...statusDaPasta(dir).arquivos])], descontou };
 }
 
 // ---------- loop ----------
@@ -210,6 +209,7 @@ if (!SIMULAR) {
     process.exit(0);
   }
 }
+if (!SIMULAR && CONFIG.erroConfig) { console.error(`Configuração com erro: ${CONFIG.erroConfig}. Nada roda até consertar o config.json. Saindo.`); process.exit(1); }
 if (!SIMULAR && CONFIG.somenteTela) { console.log("config \"somenteTela\": este robô não executa tarefas. Saindo."); process.exit(0); }
 if (!fs.existsSync(FILA)) encerrar("parado", `não achei ${FILA}`, 1);
 if (!SIMULAR && fs.existsSync(ARQ_PAUSAR)) encerrar("pausado", `existe ${ARQ_PAUSAR}: apague o arquivo para liberar o robô`);
@@ -257,8 +257,10 @@ for (let ciclo = 1; ciclo <= MAX_CICLOS; ciclo++) {
   const saida = res.stdout || "";
 
   // Falha de ambiente (login, limite, rede) não é culpa da tarefa: para sem mexer na fila.
+  // Os textos de limite do plano mudam de versão para versão ("You've hit your session limit", "Weekly limit
+  // reached"...): sem eles aqui, cada tarefa elegível virava [!] em cascata quando a cota acabava.
   const infra = `${res.stderr || ""}\n${saida}`.match(
-    /failed to authenticate|oauth|please run \/login|not logged in|usage limit|rate limit|ECONNREFUSED|ENOTFOUND|overloaded/i
+    /failed to authenticate|oauth|please run \/login|not logged in|usage limit|rate limit|hit your (?:[\w-]+ )?limit|session limit|weekly limit|limit reached|ECONNREFUSED|ENOTFOUND|overloaded/i
   );
   if (!res.estourou && (res.error || (res.status !== 0 && infra))) {
     gravarProgresso(t, 3, `parou por problema de ambiente (${infra ? infra[0] : "erro"})`);
@@ -271,7 +273,8 @@ for (let ciclo = 1; ciclo <= MAX_CICLOS; ciclo++) {
   const ok = /RESULTADO:\s*OK\b/.test(saida);
   const headDepois = git(dir, "rev-parse", "HEAD").out;
   const houveCommit = headDepois !== headAntes;
-  const sujo = git(dir, "status", "--porcelain").out;
+  const estadoPasta = statusDaPasta(dir);
+  const sujo = estadoPasta.sujo;
 
   // Relatório de Exceção (PRINCE2): estouro de tolerância. Conta antes das outras falhas.
   const { arquivos: tocados, descontou } = houveCommit || sujo ? arquivosDaTarefa(dir, headAntes) : { arquivos: [], descontou: null };
@@ -291,6 +294,7 @@ for (let ciclo = 1; ciclo <= MAX_CICLOS; ciclo++) {
   else if (bloqueio) falha = `bloqueada pelo Claude: ${bloqueio[1].trim()}`;
   else if (!ok) falha = "o Claude não confirmou RESULTADO: OK";
   else if (!houveCommit && !t.diagnostico) falha = "sem commit novo";
+  else if (!estadoPasta.ok) falha = `não consegui conferir a pasta ${t.pasta} depois da tarefa (o git status falhou ou demorou)`;
   else if (sujo) falha = `sobraram mudanças sem commit em ${t.pasta}`;
 
   const novoStatus = falha ? "!" : t.diagnostico || t.entregaDireta ? "x" : "~";
@@ -320,7 +324,7 @@ for (let ciclo = 1; ciclo <= MAX_CICLOS; ciclo++) {
     arquivosTarefa: tocados.slice(0, 200),
     descontouMerge: descontou,
     vigiaBarrou: vigia.filter((v) => v.resultado === "barrou").length,
-    sujeira: sujo ? sujo.split("\n").slice(0, 20) : [],
+    sujeira: estadoPasta.linhas.slice(0, 20),
     respostaFinal: saida.trim().split("\n").slice(-25),
   });
 

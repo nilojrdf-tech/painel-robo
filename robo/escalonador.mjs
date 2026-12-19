@@ -33,7 +33,35 @@ export const PASTA_PROGRESSO = CONFIG.pastaProgresso;                   // null 
 export const PESO = { CRITICA: 0, ALTA: 1, MEDIA: 2, NORMAL: 3, BAIXA: 4 };
 export const ROTULO_STATUS = { " ": "pendente", "~": "aguardando você", "!": "travou", x: "concluída" };
 
+/**
+ * Grava o arquivo inteiro de uma vez: escreve num temporário ao lado e troca pelo nome final (rename).
+ * Quem lê (a tela, o painel, outra rodada) nunca pega o arquivo pela metade, e uma queda no meio da
+ * gravação não deixa a fila ou o estado cortado. É só atomicidade: NÃO é trava entre processos
+ * (se dois gravarem ao mesmo tempo, continua valendo o último).
+ */
+export function gravarAtomico(arq, conteudo) {
+  fs.mkdirSync(path.dirname(arq), { recursive: true });
+  let alvo = arq;
+  try { alvo = fs.realpathSync(arq); } catch { /* ainda não existe */ } // atalho (symlink): troca o arquivo de verdade, não o atalho
+  const tmp = `${alvo}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, conteudo);
+  for (let tentativa = 1; ; tentativa++) {
+    try { fs.renameSync(tmp, alvo); return; }
+    catch (e) {
+      // Windows: antivírus ou editor segurando o arquivo por um instante. Espera um pouco e tenta de novo.
+      if (tentativa < 6 && ["EPERM", "EBUSY", "EACCES"].includes(e.code)) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); continue; }
+      fs.rmSync(tmp, { force: true });
+      throw e;
+    }
+  }
+}
+
 const RE_LINHA = /^(\s*- \[)([ x~!])(\]\s*)(.*)$/i;
+// Só estes nomes são campos da fila. Qualquer outro pedaço "Palavra: ..." (ex.: "Plano: marcar...") é descrição.
+export const CAMPOS_FILA = ["Area", "Depende", "Projeto", "Pasta", "Permite", "Escopo", "MaxArquivos", "Merge", "Entrega"];
+// O ID vira nome de arquivo (diário, progresso) e vai para a tela e para o prompt: só letras, números, "_", "." e "-".
+export const RE_ID_TAREFA = /^[\w.-]{1,40}$/;
+const RE_CAMPO = new RegExp(`^(${CAMPOS_FILA.join("|")}):`, "i");
 
 /** Lê a fila. Devolve { linhas, tarefas }; cada tarefa traz índice da linha e motivo/nota anotados abaixo. */
 export function lerFila(caminho = FILA_PADRAO) {
@@ -47,10 +75,16 @@ export function lerFila(caminho = FILA_PADRAO) {
       return;
     }
     const partes = m[4].split("|").map((s) => s.trim());
-    const campo = (nome) => {
-      const p = partes.find((x) => x.toLowerCase().startsWith(nome.toLowerCase() + ":"));
-      return p ? p.slice(nome.length + 1).trim() : "";
-    };
+    // Campo = pedaço (depois do ID e da prioridade) que começa com um nome conhecido; vale a primeira vez de
+    // cada nome. O resto, inclusive um nome repetido ou "Palavra:" desconhecida, é texto da descrição.
+    const campos = {}, textoDescricao = [];
+    partes.forEach((p, i) => {
+      if (i < 2) return;
+      const nome = RE_CAMPO.exec(p)?.[1].toLowerCase();
+      if (nome && !(nome in campos)) campos[nome] = p.slice(nome.length + 1).trim();
+      else textoDescricao.push(p);
+    });
+    const campo = (nome) => campos[nome.toLowerCase()] || "";
     const depende = campo("Depende");
     let escopo = [], erroEscopo = null;
     try { escopo = lerEscopo(campo("Escopo")); } catch (e) { erroEscopo = e.message; }
@@ -66,10 +100,11 @@ export function lerFila(caminho = FILA_PADRAO) {
       pasta: campo("Pasta"),
       permite: campo("Permite"),
       escopo, erroEscopo,
+      erroId: RE_ID_TAREFA.test(partes[0]) ? null : `ID de tarefa inválido: "${partes[0].slice(0, 60)}" (use só letras, números, "_", "." e "-", até 40 caracteres)`,
       maxArquivos: Number.isInteger(maxArq) && maxArq > 0 ? maxArq : null,
       merge: campo("Merge").replace(/[^\w./-]/g, "") || null, // "Merge: main" = a tarefa é trazer a main (conflito é o trabalho)
       entregaDireta: /^direto$/i.test(campo("Entrega")),
-      descricao: partes.filter((p, i) => i > 1 && !/^\w+:/.test(p)).join(" | "),
+      descricao: textoDescricao.join(" | "),
       diagnostico: /\(diagn[oó]stico\)/i.test(m[4]),
       anotacoes: [],
     });
@@ -93,7 +128,7 @@ export function marcar(caminho, tarefa, status, anotacao) {
   const i = atual.indice;
   linhas[i] = linhas[i].replace(RE_LINHA, `$1${status}$3$4`);
   if (anotacao) linhas.splice(i + 1, 0, `  - ${status === "!" ? "MOTIVO" : "NOTA"}: ${anotacao}`);
-  fs.writeFileSync(caminho, linhas.join("\n"));
+  gravarAtomico(caminho, linhas.join("\n"));
 }
 
 /* ---------- comandos da fila (usados pela tela do robô) ----------
@@ -139,7 +174,7 @@ export function pastasDoProjeto(pj) {
 /** Caminho completo de uma pasta "Projeto/pasta" da fila (ou null). */
 export function caminhoDaPasta(pasta) {
   const [nome, resto] = String(pasta).split("/");
-  const p = (CONFIG.projetos || {})[nome];
+  const p = Object.hasOwn(CONFIG.projetos || {}, nome) ? CONFIG.projetos[nome] : null; // hasOwn: "constructor" e "__proto__" não são projetos
   return p && resto ? path.join(p.trabalho, resto) : null;
 }
 
@@ -165,6 +200,7 @@ export function adicionarTarefa(caminho, { prioridade, area, depende = [], pasta
   if (pasta.includes("/")) [projeto, pasta] = pasta.split("/");
   if (descricao.length < 10 || descricao.length > 800) throw new Error("descrição: de 10 a 800 caracteres");
   if (/[|]/.test(descricao)) throw new Error('a descrição não pode ter o caractere "|"');
+  if (RE_CAMPO.test(descricao)) throw new Error(`a descrição não pode começar com nome de campo da fila (${CAMPOS_FILA.join(", ")}); comece de outro jeito`);
   if (permite && !RE_PERMITE.test(permite)) throw new Error("Permite: informe um caminho de arquivo simples");
   for (const d of depende) if (!ids.has(d)) throw new Error(`dependência ${d} não existe na fila`);
   const padroes = lerEscopo(escopo);
@@ -178,7 +214,7 @@ export function adicionarTarefa(caminho, { prioridade, area, depende = [], pasta
   campos.push(descricao);
   while (linhas.length && linhas[linhas.length - 1].trim() === "") linhas.pop();
   linhas.push(`- [ ] ${campos.join(" | ")}`, "");
-  fs.writeFileSync(caminho, linhas.join("\n"));
+  gravarAtomico(caminho, linhas.join("\n"));
   return id;
 }
 
@@ -199,7 +235,33 @@ export function impedeLiberar(t) {
 }
 
 /**
+ * "Squash and merge": o GitHub cria um commit NOVO na principal, e o commit da tarefa nunca vira ancestral
+ * dela. Aqui a tarefa só conta como "entrou" quando TODOS os arquivos que o commit dela mudou estão idênticos
+ * entre esse commit e a principal, e a principal de fato mudou algum deles desde o ponto em que a branch saiu
+ * (senão trazer a main para dentro da branch, ou um commit que desfaz o anterior, pareceria "entrou").
+ * Na dúvida (erro do git, commit sem arquivos, sem base em comum) responde não: a tarefa continua em [~].
+ */
+function entrouPorSquash(dir, hash, principal) {
+  const roda = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8", timeout: 20000, windowsHide: true });
+  const nomes = roda("diff", "--name-only", "--no-renames", "-z", `${hash}^`, hash);
+  const arquivos = nomes.status === 0 ? (nomes.stdout || "").split("\0").filter(Boolean) : [];
+  if (!arquivos.length) return false;
+  const base = roda("merge-base", hash, principal);
+  const saiuDe = base.status === 0 ? (base.stdout || "").trim() : "";
+  if (!saiuDe) return false;
+  let principalMudou = false;
+  for (let i = 0; i < arquivos.length; i += 50) { // em lotes: a linha de comando do Windows tem limite
+    const lote = arquivos.slice(i, i + 50);
+    if (roda("--literal-pathspecs", "diff", "--quiet", hash, principal, "--", ...lote).status !== 0) return false; // algum arquivo diferente (ou erro)
+    const mudou = roda("--literal-pathspecs", "diff", "--quiet", saiuDe, principal, "--", ...lote).status;
+    if (mudou === 1) principalMudou = true; else if (mudou !== 0) return false;
+  }
+  return principalMudou;
+}
+
+/**
  * Tarefas [~] cujo commit já está na branch principal (merge feito por fora) viram [x] sozinhas.
+ * Vale também o merge por squash (ver entrouPorSquash).
  * Faz "git fetch" (só leitura) em cada pasta, no máximo uma vez por chamada. Devolve os IDs liberados.
  */
 export function detectarMerges(caminho = FILA_PADRAO) {
@@ -215,9 +277,13 @@ export function detectarMerges(caminho = FILA_PADRAO) {
     }
     const nota = t.anotacoes.find((a) => a.tipo === "NOTA" && /^commit [0-9a-f]{7,}/.test(a.texto));
     if (!nota) continue;
-    const r = spawnSync("git", ["merge-base", "--is-ancestor", nota.texto.split(" ")[1], CONFIG.branchPrincipal], { cwd: dir, windowsHide: true });
-    if (r.status === 0) {
-      marcar(caminho, t, "x", `merge detectado: o commit está em ${CONFIG.branchPrincipal} (${new Date().toLocaleString("pt-BR")})`);
+    const hash = nota.texto.split(" ")[1];
+    const r = spawnSync("git", ["merge-base", "--is-ancestor", hash, CONFIG.branchPrincipal], { cwd: dir, windowsHide: true });
+    const squash = r.status === 1 && entrouPorSquash(dir, hash, CONFIG.branchPrincipal); // 1 = "não é ancestral" (outro código é erro)
+    if (r.status === 0 || squash) {
+      marcar(caminho, t, "x", squash
+        ? `merge detectado (squash): os arquivos do commit ${hash} estão iguais em ${CONFIG.branchPrincipal} (${new Date().toLocaleString("pt-BR")})`
+        : `merge detectado: o commit está em ${CONFIG.branchPrincipal} (${new Date().toLocaleString("pt-BR")})`);
       liberadas.push(t.id);
     }
   }
@@ -247,7 +313,7 @@ export function moverTarefa(caminho, id, direcao) {
   const [ai, af] = blocoDe(linhas, tarefas[a].indice);
   const [bi, bf] = blocoDe(linhas, tarefas[b].indice);
   const novo = [...linhas.slice(0, ai), ...linhas.slice(bi, bf), ...linhas.slice(af, bi), ...linhas.slice(ai, af), ...linhas.slice(bf)];
-  fs.writeFileSync(caminho, novo.join("\n"));
+  gravarAtomico(caminho, novo.join("\n"));
 }
 
 /**
@@ -263,7 +329,7 @@ export function pastaDaTarefa(t) {
     if (nomes.length) return { erro: `falta "Projeto:" na tarefa: o robô só trabalha no .trabalho de um projeto (${nomes.join(", ")})` };
     return { dir: path.join(BASE_PASTAS, t.pasta) };
   }
-  const p = CONFIG.projetos[t.projeto];
+  const p = Object.hasOwn(CONFIG.projetos || {}, t.projeto) ? CONFIG.projetos[t.projeto] : null; // hasOwn: "constructor" e "__proto__" não são projetos
   if (!p) return { erro: `projeto ${t.projeto} não está em "projetos" do config.json do robô` };
   const dir = path.join(p.trabalho, t.pasta);
   if (fs.existsSync(dir)) {
@@ -279,7 +345,7 @@ const pastaExiste = (t) => { const d = caminhoPasta(t); return !!d && fs.existsS
 
 /** Pasta de progresso da tarefa: a do projeto dela; sem projeto, a geral (pastaProgresso). */
 export function pastaProgressoDe(t) {
-  return (t.projeto && CONFIG.projetos?.[t.projeto]?.progresso) || PASTA_PROGRESSO || null;
+  return (t.projeto && Object.hasOwn(CONFIG.projetos || {}, t.projeto) && CONFIG.projetos[t.projeto].progresso) || PASTA_PROGRESSO || null;
 }
 
 /* ---------- revisão de tarefa [~] (diff, devolver, enviar) ---------- */
@@ -323,7 +389,7 @@ export function devolverTarefa(caminho, id, comentario) {
   const { linhas } = lerFila(caminho);
   linhas[t.indice] = linhas[t.indice].replace(RE_LINHA, "$1 $3$4");
   linhas.splice(t.indice + 1, 0, `  - AJUSTE: ${texto} (devolvida em ${new Date().toLocaleString("pt-BR")})`);
-  fs.writeFileSync(caminho, linhas.join("\n"));
+  gravarAtomico(caminho, linhas.join("\n"));
 }
 
 /** Envia (git push, nunca forçado) a branch de uma tarefa [~]. Só a tela chama, com o seu clique. */
@@ -338,7 +404,9 @@ export function enviarTarefa(caminho, id) {
   const branch = git(dir, "branch", "--show-current").out;
   if (!branch) throw new Error(`${t.pasta} não está numa branch`);
   if (["main", "master"].includes(branch)) throw new Error(`${t.pasta} está na ${branch}: não envio direto para a ${branch}`);
-  if (git(dir, "status", "--porcelain").out) throw new Error(`${t.pasta} tem mudanças sem commit; envie só depois de resolver`);
+  const estado = statusDaPasta(dir);
+  if (!estado.ok) throw new Error(`não consegui conferir ${t.pasta} (o git status falhou ou demorou): nada foi enviado`);
+  if (estado.sujo) throw new Error(`${t.pasta} tem mudanças sem commit; envie só depois de resolver`);
   if (!/^[\w./-]+$/.test(branch) || branch.startsWith("-")) throw new Error(`nome de branch inesperado: ${branch}`);
   // Envia SEMPRE para origin/<mesma branch>, com refspec explícito: o upstream configurado pode ser outro
   // (ex.: origin/main), e um "git push" simples seguiria ele. Nunca forçado.
@@ -358,7 +426,20 @@ export function enviarTarefa(caminho, id) {
 
 export function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8", timeout: 20000 });
-  return { ok: r.status === 0, out: (r.stdout || "").trim() };
+  return { ok: r.status === 0, out: (r.stdout || "").trim(), bruto: r.stdout || "" };
+}
+
+/**
+ * O que está solto na pasta, pelo "git status". Lê a saída SEM aparar: a 1ª coluna pode ser um espaço
+ * (" M arquivo") e aparar comia a 1ª letra do primeiro caminho. core.quotepath=false: nome com acento vem
+ * como é, e não escapado entre aspas. ok=false (erro ou demora do git) significa "não sei": quem chama tem
+ * de tratar como impedimento, nunca como pasta limpa.
+ */
+export function statusDaPasta(dir) {
+  const r = git(dir, "-c", "core.quotepath=false", "status", "--porcelain");
+  const linhas = r.bruto.split("\n").filter(Boolean);
+  const arquivos = linhas.map((l) => l.slice(3).split(" -> ").pop().replace(/^"|"$/g, ""));
+  return { ok: r.ok, sujo: linhas.length > 0, arquivos, linhas };
 }
 
 /**
@@ -369,6 +450,7 @@ const cachePrevisao = new Map();
 export function prontidao(t) {
   const itens = [];
   const add = (item, ok, bloqueia, detalhe = "") => itens.push({ item, ok, bloqueia: !ok && bloqueia, detalhe });
+  if (t.erroId) add("ID da tarefa válido", false, true, t.erroId);
   if (t.erroEscopo) add("campo Escopo válido", false, true, t.erroEscopo);
   const imp = impedimentoBasico(t);
   add("pasta pronta (existe, numa branch, fora da main, limpa)", !imp, true, imp || t.pasta);
@@ -421,10 +503,16 @@ function impedimentoBasico(t) {
   const { dir, erro } = pastaDaTarefa(t);
   if (erro) return erro;
   if (!fs.existsSync(dir)) return `pasta ${t.pasta} não existe`;
+  // A pasta tem de ser a RAIZ de um checkout. Numa pasta comum dentro de outro repositório (sobra de uma
+  // worktree removida, por exemplo) o git responderia pelo repositório de cima, e o commit iria para a branch dele.
+  const topo = git(dir, "rev-parse", "--show-prefix");
+  if (topo.ok && topo.out) return `pasta ${t.pasta} não é a raiz de um checkout git: fica dentro de outro repositório (${topo.out})`;
   const branch = git(dir, "branch", "--show-current").out;
   if (!branch) return `pasta ${t.pasta} não está numa branch`;
   if (["main", "master"].includes(branch)) return `pasta ${t.pasta} está na ${branch}: o robô não commita na main`;
-  if (git(dir, "status", "--porcelain").out) return `pasta ${t.pasta} tem mudanças sem commit`;
+  const estado = statusDaPasta(dir);
+  if (!estado.ok) return `não consegui conferir a pasta ${t.pasta} (o git status falhou ou demorou)`;
+  if (estado.sujo) return `pasta ${t.pasta} tem mudanças sem commit`;
   return null;
 }
 

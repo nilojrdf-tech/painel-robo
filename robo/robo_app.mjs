@@ -25,7 +25,7 @@ import {
   CONFIG, RAIZ_ROBO, FILA_PADRAO, PASTA_ESTADO, PASTA_DIARIO, ARQ_AUTOMATICO, ARQ_LOG, ARQ_PAUSAR,
   lerFila, avaliar, lerStatusRobo, processoVivo, roboAtivo, definirAtivo, lerVigia, lerLog, lerJSON,
   adicionarTarefa, mudarEstado, moverTarefa, pastasDisponiveis, proximoId, PRIORIDADES,
-  pastasDoProjeto, nomesDoProjeto, caminhoDaPasta, dadosRevisao, devolverTarefa, enviarTarefa, prontidao, toleranciaDe, impedeLiberar, detectarMerges,
+  pastasDoProjeto, nomesDoProjeto, caminhoDaPasta, dadosRevisao, devolverTarefa, enviarTarefa, prontidao, toleranciaDe, impedeLiberar, detectarMerges, gravarAtomico,
 } from "./escalonador.mjs";
 import * as memoria from "./memoria.mjs";
 // Atualização sem recarregar vem do painel/ (mesmo repositório); numa cópia só da pasta robo/ a tela fica sem atualização automática, nunca com reload.
@@ -53,8 +53,7 @@ const lerTexto = (arq) => { try { return fs.readFileSync(arq, "utf8"); } catch {
 
 function gravarAuto(m = {}) {
   Object.assign(auto, m);
-  fs.mkdirSync(PASTA_ESTADO, { recursive: true });
-  fs.writeFileSync(ARQ_AUTOMATICO, JSON.stringify({ ...auto, rodandoFilho: filho?.pid || null }, null, 2));
+  gravarAtomico(ARQ_AUTOMATICO, JSON.stringify({ ...auto, rodandoFilho: filho?.pid || null }, null, 2));
 }
 
 let ultimoFetch = 0;
@@ -349,6 +348,7 @@ function pagina(nonce) {
   const rodando = st?.estado === "rodando" && processoVivo(st.pid);
   const controle = `<section class="controle ${ativo && !CONFIG.somenteTela ? "on" : "off"}">
     <div><div class="estado">${CONFIG.somenteTela ? "SOMENTE TELA (não executa tarefas)" : ativo ? "ATIVO" : "PAUSADO"}</div>
+      ${CONFIG.erroConfig ? `<div class="erro"><b>Configuração com erro: ${esc(CONFIG.erroConfig)}.</b> Por segurança nada roda até consertar o arquivo ${esc(path.join(path.dirname(FILA_PADRAO), "config.json"))} e ligar a fila de novo.</div>` : ""}
       <div class="mut">${CONFIG.somenteTela ? "Esta tela só mostra a fila e o estado: não começa tarefa, não faz git fetch e não aceita comandos (config \"somenteTela\")." : ativo
         ? `Modo automático ligado: olha a fila a cada ${CONFIG.intervaloSegundos} s e sempre que ela muda; havendo tarefa liberada, o PainelRobô começa sozinho.`
         : "Não começa nenhuma tarefa nova. Se houver uma em andamento, ela termina normalmente."}</div>
