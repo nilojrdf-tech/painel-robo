@@ -14,10 +14,12 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, writeFileSync, appendFileSync, mkdirSync, renameSync, unlinkSync } from 'node:fs'
 import { join, resolve, relative, isAbsolute } from 'node:path'
-import { PASTA_GERENTE, lerTrabalhoDoDia, marcarProposta, descricaoParaFila } from './gerente_rodada.mjs'
+import { PASTA_GERENTE, lerTrabalhoDoDia, marcarProposta, descricaoParaFila, lerFontes } from './gerente_rodada.mjs'
+import { resumoGerente } from './gerente.mjs'
 import { ARQ_PROJETOS, absolutoNoProjeto } from './projetos.mjs'
 
 export const MAX_POR_DIA = 10
+export const MAX_RESPOSTAS_DIA = 10   // respostas gravadas sozinho no CONTROLE.md, por projeto e por dia
 export const MAX_FALHAS = 2
 export const TIPOS_LIVRES = ['teste', 'documentacao', 'plano', 'painel', 'conserto_pequeno']
 export const TIPOS = [...TIPOS_LIVRES, 'outro']
@@ -208,10 +210,16 @@ export function pastaParaTarefa(pastas, tarefasFila, opc = {}) {
 
 const ARQ_RESPONDIDAS = (pasta) => join(pasta, 'respondidas.json')
 const lerJson = (a, padrao) => { try { return JSON.parse(readFileSync(a, 'utf8')) } catch { return padrao } }
-function gravarAtomico(arq, texto) {
+export function gravarAtomico(arq, texto) {
   const tmp = `${arq}.tmp-${process.pid}-${Date.now()}`
-  writeFileSync(tmp, texto)
-  renameSync(tmp, arq)
+  try {
+    writeFileSync(tmp, texto)
+    renameSync(tmp, arq)
+  } catch (e) {
+    // A troca falhou (arquivo aberto, só leitura...): não deixa o temporário para trás na pasta do projeto.
+    try { unlinkSync(tmp) } catch { /* não chegou a existir */ }
+    throw e
+  }
 }
 
 /** Acrescenta UMA linha na seção "## Já decidido" (cria no fim se faltar). Não mexe em mais nada, byte a byte. */
@@ -239,6 +247,29 @@ export function acrescentarDecidido(arquivo, linha) {
 }
 
 const chavePergunta = (s) => normal(s).slice(0, 200)
+
+/** Perguntas que estão mesmo esperando o dono: os itens de "## Esperando" do CONTROLE.md e as linhas do local/PERGUNTAS.md. */
+export function perguntasPendentes(pj) {
+  const fontes = lerFontes(pj)
+  const doControle = resumoGerente({ plano: fontes.plano, controle: fontes.controle }).perguntas || []
+  const doArquivo = String(fontes.perguntas || '').split('\n').map((l) => l.replace(/^[\s#>*\-\d.)]+/, '').trim()).filter((l) => l.length >= 8)
+  return [...doControle, ...doArquivo].map(String)
+}
+const palavrasDe = (s) => new Set(normal(s).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter((w) => w.length >= 4))
+/** A pergunta respondida é uma das pendentes? Vale o texto de uma dentro da outra (12 letras ou mais) ou 60% das palavras em comum. */
+export function casaComPendente(pergunta, pendentes) {
+  const p = normal(pergunta), wp = palavrasDe(pergunta)
+  return (pendentes || []).some((x) => {
+    const n = normal(x)
+    if (!n || !p) return false
+    if ((p.includes(n) && n.length >= 12) || (n.includes(p) && p.length >= 12)) return true
+    const wx = palavrasDe(x), menor = Math.min(wp.size, wx.size)
+    if (menor < 2) return false
+    let comuns = 0
+    for (const w of wp) if (wx.has(w)) comuns++
+    return comuns / menor >= 0.6
+  })
+}
 
 /* ---------------- fila: travou 2 vezes ---------------- */
 
@@ -291,19 +322,26 @@ export function aplicarAuto(pj, deps, { pasta = PASTA_GERENTE, agora = new Date(
   // 1) perguntas simples -> CONTROLE.md
   const controle = absolutoNoProjeto(pj, pj.controle)
   const arqResp = ARQ_RESPONDIDAS(pasta)
+  let pendentes = null
   for (const x of r.respostas || []) {
+    try {
     const v = respostaPodeSozinha(x, pj, { pessoas })
     if (!v.ok || !controle) continue
     const todo = lerJson(arqResp, {})
     const mapa = (todo[pj.apelido] ||= {})
     const chave = chavePergunta(x.pergunta)
     if (mapa[chave]) continue
+    // Só responde pergunta que está mesmo esperando o dono (CONTROLE.md ou local/PERGUNTAS.md): a IA não inventa a pergunta.
+    pendentes ??= perguntasPendentes(pj)
+    if (!casaComPendente(x.pergunta, pendentes)) { reg('não respondeu', 'a pergunta não está entre as pendentes (CONTROLE.md ou local/PERGUNTAS.md)', x.pergunta); continue }
+    if (respondidasHoje(pj.apelido, opc) >= MAX_RESPOSTAS_DIA) { reg('não respondeu', `limite do dia (${MAX_RESPOSTAS_DIA} respostas sozinho)`, x.pergunta); break }
     acrescentarDecidido(controle, `${hojeISO(agora)} (decidido pelo gerente): ${String(x.pergunta).trim()} → ${String(x.resposta).trim()}. Motivo: ${v.motivo.replace(/[.\s]+$/, '')}`)
     mapa[chave] = { quando: agora.toISOString() }
     mkdirSync(pasta, { recursive: true })
     gravarAtomico(arqResp, JSON.stringify(todo, null, 2))
     reg('respondeu', v.motivo, x.pergunta, false)
     respondidas++
+    } catch (e) { reg('não respondeu', `não consegui gravar no CONTROLE.md: ${String(e?.message || e).slice(0, 200)}`, x?.pergunta) }
   }
 
   // 2) tarefas -> fila. Uma tarefa que dá erro não derruba as outras: fica registrada ("não pôs") e não é tentada de novo hoje.

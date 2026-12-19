@@ -233,7 +233,8 @@ test('aplicarAuto: gerente pausado não põe nada; pausar um projeto não pausa 
 })
 
 test('aplicarAuto: responde pergunta simples no CONTROLE.md uma única vez; sensível não', async () => {
-  const amb = ambiente()
+  // a pergunta respondida tem de estar esperando o dono no CONTROLE.md (antes o teste respondia uma que não estava em lugar nenhum)
+  const amb = ambiente({ controle: '# C\n\n## Esperando\n- Qual cor do botão?\n- x\n' })
   const resp = [
     { pergunta: 'Qual cor do botão?', resposta: 'Azul', simples: true, porque: 'fácil de mudar' },
     { pergunta: 'Qual senha do servidor?', resposta: 'x', simples: true, porque: 'x' },
@@ -453,4 +454,61 @@ test('areaDoEscopo sempre gera uma área que a fila aceita', async () => {
   assert.equal(areaDoEscopo(['__tests__/a.test.js']), 'tests__')
   assert.equal(areaDoEscopo(['painel/x.mjs']), 'painel')
   assert.equal(areaDoEscopo([]), 'geral')
+})
+
+/* ---- auditoria: resposta automática só para pergunta pendente, com teto por dia, e sem lixo na pasta do projeto ---- */
+test('aplicarAuto: resposta a pergunta que não está pendente não é gravada; a do local/PERGUNTAS.md é', async () => {
+  const amb = ambiente()                                   // "## Esperando" só tem "- x"
+  const resp = [{ pergunta: 'Qual cor do botão?', resposta: 'Azul', simples: true, porque: 'fácil de mudar' }]
+  await gravarDia(amb, { tarefas: [], respostas: resp, perguntas: [], riscos: [] })
+  const antes = readFileSync(join(amb.raiz, 'CONTROLE.md'), 'utf8')
+  assert.equal(aplicarAuto(amb.pj, amb.deps, amb.opc).respondidas, 0)
+  assert.equal(readFileSync(join(amb.raiz, 'CONTROLE.md'), 'utf8'), antes)
+  const dec = lerDecisoes({ pasta: amb.pasta })
+  assert.equal(dec.filter((d) => d.decisao === 'não respondeu' && /não está entre as pendentes/.test(d.motivo)).length, 1)
+  aplicarAuto(amb.pj, amb.deps, amb.opc)                   // não repete o registro
+  assert.equal(lerDecisoes({ pasta: amb.pasta }).length, dec.length)
+  // uma sessão escreveu a pergunta no local/PERGUNTAS.md do projeto: agora ela está pendente e é respondida
+  mkdirSync(join(amb.raiz, 'local'))
+  writeFileSync(join(amb.raiz, 'local', 'PERGUNTAS.md'), '## 1. Cor do botão\nSugestão: azul.\n')
+  assert.equal(aplicarAuto(amb.pj, amb.deps, amb.opc).respondidas, 1)
+  assert.match(readFileSync(join(amb.raiz, 'CONTROLE.md'), 'utf8'), /## Já decidido\n- .*Qual cor do botão\? → Azul/)
+})
+
+test('casaComPendente: mesma pergunta com outras palavras casa; assunto diferente não', async () => {
+  const { casaComPendente } = await import('./gerente_auto.mjs')
+  const pend = ['Qual cor usar no botão de salvar da tela de avisos?', 'Cor do botão', 'x']
+  assert.equal(casaComPendente('Qual cor do botão?', pend), true)
+  assert.equal(casaComPendente('No botão de salvar da tela de avisos, qual cor usar?', pend), true)
+  assert.equal(casaComPendente('Posso reorganizar as pastas do projeto?', pend), false)
+  assert.equal(casaComPendente('x', pend), false)            // texto curto demais não serve de prova
+  assert.equal(casaComPendente('Qual cor do botão?', []), false)
+})
+
+test('aplicarAuto: teto diário de respostas gravadas sozinho', async () => {
+  const { MAX_RESPOSTAS_DIA } = await import('./gerente_auto.mjs')
+  const amb = ambiente({ controle: '# C\n\n## Esperando\n- Qual cor do botão?\n- Qual o tamanho da letra do título?\n' })
+  const resp = [{ pergunta: 'Qual cor do botão?', resposta: 'Azul', simples: true, porque: 'fácil' }, { pergunta: 'Qual o tamanho da letra do título?', resposta: '18', simples: true, porque: 'fácil' }]
+  await gravarDia(amb, { tarefas: [], respostas: resp, perguntas: [], riscos: [] })
+  for (let i = 0; i < MAX_RESPOSTAS_DIA - 1; i++) registrarDecisao({ projeto: 'falso', decisao: 'respondeu', motivo: 'x', item: `antiga ${i}` }, { pasta: amb.pasta })
+  assert.equal(aplicarAuto(amb.pj, amb.deps, amb.opc).respondidas, 1)      // só cabe mais uma hoje
+  assert.ok(lerDecisoes({ pasta: amb.pasta }).some((d) => d.decisao === 'não respondeu' && /limite do dia \(10 respostas/.test(d.motivo)))
+  const ctrl = readFileSync(join(amb.raiz, 'CONTROLE.md'), 'utf8')
+  assert.match(ctrl, /Qual cor do botão\? → Azul/)
+  assert.doesNotMatch(ctrl, /tamanho da letra do título\? → 18/)
+})
+
+test('gravarAtomico: quando a troca falha, o arquivo temporário não fica na pasta', async () => {
+  const { gravarAtomico } = await import('./gerente_auto.mjs')
+  const { readdirSync } = await import('node:fs')
+  const dir = mkdtempSync(join(tmpdir(), 'ga-tmp-'))
+  const alvo = join(dir, 'CONTROLE.md')
+  mkdirSync(alvo); writeFileSync(join(alvo, 'dentro.txt'), 'x')        // o destino é uma pasta com conteúdo: a troca falha
+  assert.throws(() => gravarAtomico(alvo, 'novo'))
+  assert.deepEqual(readdirSync(dir), ['CONTROLE.md'])
+  // caso normal continua gravando
+  const b = join(dir, 'B.md')
+  gravarAtomico(b, 'ok')
+  assert.equal(readFileSync(b, 'utf8'), 'ok')
+  assert.deepEqual(readdirSync(dir).sort(), ['B.md', 'CONTROLE.md'])
 })
