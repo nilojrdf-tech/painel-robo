@@ -20,7 +20,8 @@ import {
   CONFIG, lerFila, marcar, gravarAtomico, avaliar, caminhoPasta, git, statusDaPasta, lerVigia, lerStatusRobo, processoVivo, toleranciaDe,
 } from "./escalonador.mjs";
 import { dentroDoEscopo } from "./escopo.mjs";
-import { escolherFila, argsClaude, registrarGasto } from "./modelos.mjs";
+import { escolherFila, argsClaude, registrarGasto, lerGasto } from "./modelos.mjs";
+import { tetoDoDia, escolherNoHorario, falhaDeLogin } from "./travas.mjs";
 import { blocoMemoria, extrairAprendizados, proporDescobertas } from "./memoria.mjs";
 
 const FILA = process.env.FILA || FILA_PADRAO;
@@ -227,9 +228,19 @@ gravarStatus();
 for (let ciclo = 1; ciclo <= MAX_CICLOS; ciclo++) {
   if (!SIMULAR && fs.existsSync(ARQ_PAUSAR)) encerrar("pausado", "pausa pedida (arquivo PAUSAR); nenhum ciclo novo aberto");
 
+  // Trava 1: teto de custo por dia (0 = sem teto). Parar aqui não gasta nada; o robô volta no dia seguinte.
+  if (!SIMULAR && CONFIG.tetoDiarioUSD > 0) {
+    const teto = tetoDoDia(lerGasto(), CONFIG.tetoDiarioUSD);
+    if (teto.atingido) encerrar("parado", `teto do dia atingido: ${teto.gasto.toFixed(2)} de ${teto.teto} dólares; volta amanhã`);
+  }
+
   const { tarefas } = lerFila(FILA);
   for (const t of tarefas) if (simulado[t.id]) t.status = simulado[t.id];
-  const { avaliadas, escolhida: t, elegiveis } = avaliar(tarefas, { jaTentadas });
+  const av = avaliar(tarefas, { jaTentadas });
+  const { avaliadas, elegiveis } = av;
+  // Trava 2: horário leve (dias úteis, 8h às 19h por padrão): só o essencial (prioridade ALTA ou CRITICA).
+  const t = SIMULAR ? av.escolhida : escolherNoHorario(elegiveis, new Date(), CONFIG.horarioLeve);
+  if (!SIMULAR && !t && elegiveis.length) encerrar("parado", "horário leve: só tarefa ALTA ou CRITICA roda agora; as outras esperam o fim do expediente");
 
   console.log(`\n=== Ciclo ${ciclo}/${MAX_CICLOS} ===`);
   for (const a of avaliadas) if (a.situacao !== "feita" && a.situacao !== "pronta") console.log(`  ${a.id} (${a.prioridade}): ${a.motivo}`);
@@ -262,6 +273,13 @@ for (let ciclo = 1; ciclo <= MAX_CICLOS; ciclo++) {
   const infra = `${res.stderr || ""}\n${saida}`.match(
     /failed to authenticate|oauth|please run \/login|not logged in|usage limit|rate limit|hit your (?:[\w-]+ )?limit|session limit|weekly limit|limit reached|ECONNREFUSED|ENOTFOUND|overloaded/i
   );
+  // Trava 3: token recusado ou sem login não volta sozinho: cria o PAUSAR e só "Retomar" (ou token novo) libera.
+  const login = CONFIG.pararSeLoginFalhar ? falhaDeLogin(`${res.stderr || ""}\n${saida}`) : null;
+  if (!res.estourou && login) {
+    try { fs.writeFileSync(ARQ_PAUSAR, `parado em ${new Date().toLocaleString("pt-BR")}: login recusado (${login}). Troque o token e use Retomar.\n`); } catch { /* o encerrar abaixo avisa de qualquer jeito */ }
+    gravarProgresso(t, 3, `parou: login recusado (${login})`);
+    encerrar("parado", `login recusado (${login}); robô pausado até você usar Retomar; a fila não foi alterada`, 1);
+  }
   if (!res.estourou && (res.error || (res.status !== 0 && infra))) {
     gravarProgresso(t, 3, `parou por problema de ambiente (${infra ? infra[0] : "erro"})`);
     encerrar("parado", `problema de ambiente (${infra ? infra[0] : res.error?.message}), não da tarefa ${t.id}; a fila não foi alterada`, 1);
