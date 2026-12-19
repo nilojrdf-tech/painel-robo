@@ -14,6 +14,7 @@ function projetoFalso() {
   writeFileSync(join(raiz, 'PLANO.md'), PLANO)
   writeFileSync(join(raiz, 'CONTROLE.md'), CONTROLE)
   mkdirSync(join(raiz, 'local'))
+  mkdirSync(join(raiz, 'src')) // a rodada confere se o escopo existe na pasta do projeto
   writeFileSync(join(raiz, 'local', 'PERGUNTAS.md'), '## 1. Cor do botão\nSugestão: azul.\n')
   return { raiz, projeto: { nome: 'Teste', apelido: 'teste', pasta: raiz, plano: 'PLANO.md', controle: 'CONTROLE.md' } }
 }
@@ -431,4 +432,21 @@ test('agenda: projeto recém-lançado espera antes de ser lançado de novo; os o
   const app = (await import('node:fs')).readFileSync(new URL('../robo/robo_app.mjs', import.meta.url), 'utf8')
   assert.match(app, /ag\.podeLancar\(gerenteLancados, x\.apelido, agora\)/)
   assert.match(app, /gerenteLancados\.set\(p\.apelido, agora\.getTime\(\)\)/)
+})
+
+test('conferirResposta confere o escopo na pasta do projeto (resumo.raiz)', () => {
+  const raiz = mkdtempSync(join(tmpdir(), 'raiz-'))
+  mkdirSync(join(raiz, 'painel'), { recursive: true })
+  writeFileSync(join(raiz, 'painel', 'a.mjs'), '')
+  const resumo = { pendentes: [{ fase: 1, texto: 'tela de login' }], trabalhando: [], raiz }
+  const t = (titulo, escopo) => ({ titulo, item: 'tela de login', escopo, mudar: 'criar a tela de login com e-mail e senha', teste: 'npm test' })
+  const r = conferirResposta({ tarefas: [
+    t('Existe', ['painel/a.mjs']), t('Novo', ['painel/novo.mjs']), t('Curinga', ['painel/*.mjs']),
+    t('Sem pasta', ['nada/x.mjs']), t('Curinga ruim', ['nada/*.mjs']),
+  ] }, resumo)
+  assert.deepEqual(r.tarefas.map((x) => x.titulo), ['Existe', 'Novo', 'Curinga'])
+  assert.ok(r.descartes.includes('Sem pasta: escopo com arquivo que não existe (nada/x.mjs)'))
+  assert.ok(r.descartes.includes('Curinga ruim: escopo com arquivo que não existe (nada/*.mjs)'))
+  const sem = conferirResposta({ tarefas: [t('Sem pasta', ['nada/x.mjs'])] }, { ...resumo, raiz: undefined })
+  assert.equal(sem.tarefas.length, 1)
 })
