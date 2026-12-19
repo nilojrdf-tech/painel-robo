@@ -10,7 +10,7 @@ import {
   podeSozinho, FAMILIAS, escolherPastaLivre, aplicarAuto, acrescentarDecidido, deveRodarPorFilaVazia, MAX_POR_DIA,
   gerentePausado, definirPausaGerente, lerDecisoes, registrarDecisao, comAuto, respostaPodeSozinha,
   resumoDoPiloto, blocoPiloto,
-  achaSensivel } from './gerente_auto.mjs'
+  achaSensivel, arquivosFaltando } from './gerente_auto.mjs'
 import { rodadaProjeto, lerTrabalhoDoDia } from './gerente_rodada.mjs'
 import { portaLivre } from './porta_livre.mjs'
 import { pastaParaTarefa as _pastaParaTarefa, escolherPastaLivre as _escolherLivre } from './gerente_auto.mjs'
@@ -124,12 +124,21 @@ test('acrescentarDecidido: cria a seção, não duplica e preserva o resto byte 
   assert.equal(readFileSync(c, 'utf8'), '# T\n## Já decidido\n- velha\n- nova')
 })
 
+test('arquivosFaltando: confere arquivo e pasta, ignora curinga e projeto sem pasta', () => {
+  const raiz = mkdtempSync(join(tmpdir(), 'ga-falta-'))
+  mkdirSync(join(raiz, 'painel'))
+  writeFileSync(join(raiz, 'painel', 'a.mjs'), '')
+  assert.deepEqual(arquivosFaltando({ pasta: raiz }, ['painel/a.mjs', 'painel/', 'painel/b.mjs', 'painel/*.test.mjs']), ['painel/b.mjs'])
+  assert.deepEqual(arquivosFaltando({}, ['x/y.js']), [])
+})
+
 /* ---- ambiente falso para aplicarAuto ---- */
 function ambiente({ pessoas = [], extra = {}, controle = '# C\n\n## Esperando\n- x\n' } = {}) {
   const raiz = mkdtempSync(join(tmpdir(), 'ga-'))
   const pasta = join(raiz, 'gerente'); mkdirSync(pasta)
   writeFileSync(join(raiz, 'PLANO.md'), '### Fase 1 — X: em andamento\n- [ ] item um\n')
   writeFileSync(join(raiz, 'CONTROLE.md'), controle)
+  mkdirSync(join(raiz, 'painel'))   // o escopo das tarefas de teste (painel/) precisa existir
   const pj = { nome: 'Falso', apelido: 'falso', pasta: raiz, plano: 'PLANO.md', controle: 'CONTROLE.md', gerente: true, gerenteAuto: true, gerenteBloqueia: [], ...extra }
   const fila = []
   const deps = {
@@ -178,6 +187,16 @@ test('aplicarAuto: fila pausada não recebe nada', async () => {
   await gravarDia(amb, { tarefas: [tarefaJson(1)], respostas: [], perguntas: [], riscos: [] })
   aplicarAuto(amb.pj, { ...amb.deps, filaAtiva: false }, amb.opc)
   assert.equal(amb.fila.length, 0)
+})
+
+test('aplicarAuto: arquivo do escopo que não existe não vira tarefa; avisa o dono', async () => {
+  const amb = ambiente()
+  await gravarDia(amb, { tarefas: [tarefaJson(1, { escopo: ['painel/nao_existe.mjs'] }), tarefaJson(2)], respostas: [], perguntas: [], riscos: [] })
+  const r = aplicarAuto(amb.pj, amb.deps, amb.opc)
+  assert.equal(r.postas, 1)
+  assert.equal(amb.fila.length, 1)
+  assert.ok(lerDecisoes({ pasta: amb.pasta }).some((d) => d.decisao === 'não pôs' && d.item === 'Tarefa 1' && /não existe: painel\/nao_existe\.mjs/.test(d.motivo)))
+  assert.ok(lerTrabalhoDoDia('falso', { pasta: amb.pasta }).perguntas.some((p) => /não existe/.test(p.texto)))
 })
 
 test('aplicarAuto: limite de 10 por dia, por projeto', async () => {

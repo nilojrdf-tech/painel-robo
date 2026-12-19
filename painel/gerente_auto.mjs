@@ -302,6 +302,13 @@ function anotarPergunta(apelido, pergunta, { pasta, agora }) {
 /** Área da fila a partir do 1º caminho do escopo. Sempre no formato que a fila aceita (começa com letra ou número;
     só minúsculas, números, - e _; até 30): "__tests__/x" vira "tests__", ".github/x" vira "github". */
 export const areaDoEscopo = (escopo) => (String(escopo?.[0] || 'geral').split(/[\\/]/)[0].toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[^a-z0-9]+/, '') || 'geral').slice(0, 30)
+/** Caminhos do escopo que não existem na pasta do projeto. Curingas (* ? [) são ignorados; sem pasta do projeto, não confere. */
+export function arquivosFaltando(pj, escopo) {
+  if (!pj?.pasta) return []
+  return [].concat(escopo || []).map((e) => String(e || '').trim()).filter((e) => e && !/[*?[]/.test(e))
+    .filter((e) => !existsSync(absolutoNoProjeto(pj, e)))
+}
+
 /** Começo do motivo quando a fila recusou a tarefa (erro ao gravar). Com ele registrado, a tarefa não é tentada de novo no dia. */
 export const ERRO_FILA = 'a fila recusou: '
 
@@ -355,6 +362,14 @@ export function aplicarAuto(pj, deps, { pasta = PASTA_GERENTE, agora = new Date(
     if (!v.ok) { reg('só propôs', v.motivo, t.titulo); continue }
     if (!deps.filaAtiva) continue                       // fila pausada: não põe nada (sem barulho)
     if (postasHoje(pj.apelido, opc) >= MAX_POR_DIA) { reg('não pôs', `limite do dia (${MAX_POR_DIA} tarefas sozinho)`, t.titulo); break }
+    const faltam = arquivosFaltando(pj, t.escopo)
+    if (faltam.length) {
+      const lista = faltam.join(', ')
+      reg('não pôs', `arquivo que não existe: ${lista}`, t.titulo)
+      anotarPergunta(pj.apelido, { texto: `A tarefa “${t.titulo}” cita arquivo que não existe: ${lista}. Não pus na fila.`,
+        mensagem: `Gerente: a tarefa “${t.titulo}” cita arquivo que não existe (${lista}). Qual é o caminho certo?`, sugestao: 'Corrigir o caminho no plano ou na tarefa.' }, opc)
+      continue
+    }
     const fila = deps.tarefasFila()
     const igual = fila.filter((f) => bate(f.descricao, t))
     const travou = contarTravadas(pj.apelido, t, fila, pasta)
