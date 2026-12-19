@@ -48,6 +48,7 @@ import { vigiarEmFilho } from './vigia.mjs'
 import { lerAndamento, andamentoHtml, lerGrupos, gruposDosProjetos, andamentoDoProjeto } from './andamento.mjs'
 import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo, paginaNovoAtividade, paginaNovoGraficos } from './novo.mjs'
 import { postDoPainel } from './origem_post.mjs'
+import { enderecosExtras, hostPermitido } from './rede_privada.mjs'
 import { validarPedido, gravarLayout, apagarLayout, LIMITES as LIM_LAYOUT } from './cartoes.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
@@ -56,7 +57,9 @@ const portaDoJson = () => { try { return Number(JSON.parse(readFileSync(ARQ_PROJ
 const PORTA = Number(process.env.PAINEL_PORTA) || portaDoJson() || 8766
 const ORIGEM = `http://127.0.0.1:${PORTA}`
 const FETCH_MS = 5 * 60_000
-const hostOk = (h) => h === `127.0.0.1:${PORTA}` || h === `localhost:${PORTA}`
+// Rede privada (Tailscale): PAINEL_TAILSCALE_IP liga um segundo endereço de escuta; só IP da faixa do Tailscale.
+const EXTRAS = enderecosExtras(process.env.PAINEL_TAILSCALE_IP)
+const hostOk = (h) => hostPermitido(h, PORTA, EXTRAS)
 const BASE = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' }
 const csp = (nonce, extra = '') => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'${extra}`
 
@@ -80,7 +83,7 @@ async function atender(req, res) {
   // ÚNICA ação que grava (exceção à regra "o painel só lê"; ver PLANO_MESTRE.md): ligar ou desligar os
   // ganchos de atividade. Só aceita formulário vindo da própria página do painel (Origin igual, mesmo site).
   if (req.method === 'POST' && rota === '/acao/ganchos') {
-    if (!postDoPainel(req.headers, PORTA)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    if (!postDoPainel(req.headers, PORTA, EXTRAS)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
@@ -95,7 +98,7 @@ async function atender(req, res) {
   // Cartões móveis da tela nova: grava só a ordem e o tamanho dos cartões de UMA página em local/painel/layouts.json
   // (ou apaga, no "Voltar ao padrão"). Corpo JSON pequeno e validado (só ids conhecidos, números limitados).
   if (req.method === 'POST' && rota === '/acao/layout') {
-    if (!postDoPainel(req.headers, PORTA)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    if (!postDoPainel(req.headers, PORTA, EXTRAS)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > LIM_LAYOUT.maxCorpo) return texto(res, 413, 'pedido grande demais') }
     const v = validarPedido(corpo, lerProjetos().lista.map((x) => x.apelido))
@@ -109,7 +112,7 @@ async function atender(req, res) {
   // Segunda exceção, também só sobre o próprio PainelRobô: pausar/ligar o gerente DE UM PROJETO (cria ou apaga
   // local/gerente/PAUSAR-<apelido>). Mesma checagem de Origin da ação dos ganchos.
   if (req.method === 'POST' && rota === '/acao/gerente') {
-    if (!postDoPainel(req.headers, PORTA)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    if (!postDoPainel(req.headers, PORTA, EXTRAS)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
@@ -124,7 +127,7 @@ async function atender(req, res) {
   // Quarta exceção, só em local/chat do PainelRobô: o dono manda uma mensagem ao robô (chat, etapa 1: só conversa).
   // Mesma checagem de Origin; corpo de até 8 KB; a resposta é gerada em segundo plano e a página volta com o chat aberto.
   if (req.method === 'POST' && rota === '/acao/chat') {
-    if (!postDoPainel(req.headers, PORTA)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    if (!postDoPainel(req.headers, PORTA, EXTRAS)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 8192) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
@@ -140,7 +143,7 @@ async function atender(req, res) {
   // Quinta exceção (chat, etapa 2): o dono decide um cartão do chat ("Confirmar" ou "Cancelar"). Só vale por este botão:
   // texto digitado no chat nunca confirma nada. Mesma checagem de Origin.
   if (req.method === 'POST' && rota === '/acao/chat-cartao') {
-    if (!postDoPainel(req.headers, PORTA)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    if (!postDoPainel(req.headers, PORTA, EXTRAS)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
@@ -157,7 +160,7 @@ async function atender(req, res) {
   // Terceira exceção, também só em local/painel do PainelRobô: marcar um aviso como "já resolvi" (só esconde
   // na tela; nada muda nos arquivos dos projetos) e desfazer. Mesma checagem de Origin.
   if (req.method === 'POST' && rota === '/acao/resolvido') {
-    if (!postDoPainel(req.headers, PORTA)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    if (!postDoPainel(req.headers, PORTA, EXTRAS)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 4096) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
@@ -336,15 +339,23 @@ async function atender(req, res) {
   }
 }
 
-const servidor = http.createServer((req, res) => {
+const tratar = (req, res) => {
   // Cliente que fecha a conexão no meio do envio, erro de disco ao gravar, cabeçalho já enviado: responde 500 se ainda dá; senão fecha.
   atender(req, res).catch((e) => {
     try { if (res.headersSent) res.destroy(); else texto(res, 500, 'Erro no painel: ' + (e?.message || e)) } catch { /* a conexão já caiu */ }
   })
-})
+}
+const servidor = http.createServer(tratar)
 servidor.on('clientError', (e, soquete) => { try { soquete.destroy() } catch { /* já fechado */ } })
 // Rede de segurança: erro numa tarefa de fundo (busca, avisos, vigia) fica anotado e o painel continua no ar.
 process.on('unhandledRejection', (e) => { console.error('[painel] erro não tratado:', e?.message || e) })
+// Um servidor a mais por IP do Tailscale (mesma porta, mesmo tratamento, mesma checagem de Host). Só esses IPs: nunca 0.0.0.0.
+for (const ip of EXTRAS) {
+  const extra = http.createServer(tratar)
+  extra.on('clientError', (e, soquete) => { try { soquete.destroy() } catch { /* já fechado */ } })
+  extra.on('error', (e) => console.error(`[painel] não consegui escutar em ${ip}:${PORTA}: ${e.message}`))
+  extra.listen(PORTA, ip, () => console.log(`PainelRobô também em http://${ip}:${PORTA}/ (rede privada do Tailscale)`))
+}
 servidor.listen(PORTA, '127.0.0.1', () => {
   console.log(`PainelRobô em ${ORIGEM}/  (Ctrl+C para desligar)`)
   // git fetch a cada 5 min em cada projeto do projetos.json (lido de novo a cada rodada), um por vez.

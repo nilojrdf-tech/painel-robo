@@ -54,7 +54,8 @@ export function montarFonte({ manual, fila, status, agora = Date.now() }) {
       depende_de: t.depende.filter((d) => ids.has(d)),
     }
   })
-  const proprios = (manual.tarefas || []).filter((t) => !/^t\d+$/.test(t.id))
+  // 'pronto' no andamento-fonte: sai da lista, mas conta como concluída (ver concluidasDe).
+  const proprios = (manual.tarefas || []).filter((t) => !/^t\d+$/.test(t.id) && t.situacao !== 'pronto')
   const ultimaDaFila = auto.length ? auto[auto.length - 1].id : null
   const marcos = (manual.marcos || []).filter((m) => !/^t\d+$/.test(m.tarefa))
   if (ultimaDaFila) {
@@ -63,6 +64,20 @@ export function montarFonte({ manual, fila, status, agora = Date.now() }) {
     marcos.push({ nome: 'Fila do robô terminada', tarefa: final.id })
   }
   return { palavra_dono: manual.palavra_dono, marcos, tarefas: [...auto, ...proprios] }
+}
+
+/** Quantas tarefas já terminaram: base escrita à mão + as [x] da fila + as marcadas 'pronto' na fonte. */
+export function concluidasDe({ manual, fila }) {
+  const feitas = fila.filter((t) => t.estado === 'x').length
+  const prontas = (manual.tarefas || []).filter((t) => !/^t\d+$/.test(t.id) && t.situacao === 'pronto').length
+  return Math.max(0, Number(manual.concluidas_base) || 0) + feitas + prontas
+}
+
+/** Geral: o que já terminou conta 100%. (concluidas*100 + soma dos percentuais visíveis) / (concluidas + visíveis). */
+export function geralDe(concluidas, tarefas) {
+  const n = concluidas + tarefas.length
+  if (!n) return 0
+  return Math.round((concluidas * 100 + tarefas.reduce((s, t) => s + (Number(t.percentual) || 0), 0)) / n)
 }
 
 /** Lê tudo, calcula e grava o painel.json. Devolve o painel. */
@@ -74,6 +89,8 @@ export function atualizarAndamento({ raiz = RAIZ, agora = new Date() } = {}) {
   const manual = lerJson(join(prog, 'andamento-fonte.json'), { tarefas: [], marcos: [] })
   const status = lerJson(join(raiz, 'local', 'robo', 'estado', 'robo_status.json'), null)
   const painel = montarPainel(montarFonte({ manual, fila, status, agora: agora.getTime() }), { agora })
+  painel.concluidas = concluidasDe({ manual, fila })
+  painel.geral = geralDe(painel.concluidas, painel.tarefas)
   const saida = join(prog, 'painel.json')
   writeFileSync(saida + '.tmp', JSON.stringify(painel, null, 2)); renameSync(saida + '.tmp', saida)
   return painel
