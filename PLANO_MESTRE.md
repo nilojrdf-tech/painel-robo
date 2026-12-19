@@ -79,7 +79,7 @@ Já feito antes das fases (base): painel, fila de tarefas e ganchos num projeto 
 3. Tela nova (Fase 6), já com o logo dos 4 estados e o chat. **Feito** (virou a tela principal em 18/12/2026).
 4. Robô na VPS (Fase 7): vai fazer, na VPS atual do dono e com a assinatura Max dele (decidido em 18/12/2026). Parada obrigatória: nada no servidor antes do OK dele.
 5. App instalável (Fase 8): feito no computador; no celular, espera a VPS.
-6. Painel confiável (Fase 9): em andamento (ronda de 30 minutos e "Trabalhando agora" real prontos em branch, falta juntar).
+6. Painel confiável (Fase 9): em andamento (ronda de 30 minutos e "Trabalhando agora" real juntados em 18/12/2026; a tarefa só com arquivo que existe também já está feita).
 
 ### Fase 1 — Botão de tema: feita (18/12/2026)
 
@@ -299,10 +299,10 @@ Para que serve: o painel não pode confiar só no que as sessões escrevem. Ele 
 4. Empurrador que não repete item já feito (entrega 56). **Feito.**
 5. Gerente a cada 2 horas e proposta/pergunta resolvida sai da tela (entrega 59). **Feito.** Substituído pela ronda do item 7.
 6. "Trabalhando agora" confere o git: linha já na main vai para "Pronto"; sem atividade há mais de 1 h vira "parado?" (entrega 57). **Feito.**
-7. Ronda a cada 30 minutos, todos os dias, sem IA quando nada mudou, passando para 1 hora perto do limite de uso (PR 65). Pronta em branch, **ainda não juntada**: falta juntar com a main (conflito só na lista de testes) e rodar todos os testes.
+7. Ronda a cada 30 minutos, todos os dias, sem IA quando nada mudou, passando para 1 hora perto do limite de uso. Juntado em 18/12/2026 (PR 65). **Feito.**
    - Partes que ainda não existem: tentar de novo uma vez a tarefa travada; empurrar sessão parada há mais de 30 min ou PR pronto sem juntar; responder perguntas simples na ronda sem IA; aviso curto no Chat_IA só quando depender do dono; fila com menos de 2 itens chama a rodada com IA.
 8. Tarefa só com arquivo que existe: o chat e a ronda do gerente conferem o escopo antes de pôr na fila (PRs 80 e 85). **Feito.**
-9. "Trabalhando agora" pela atividade real: pastas de trabalho, sessões e fila (PR 64). Pronta em branch, **ainda não juntada**.
+9. "Trabalhando agora" pela atividade real: pastas de trabalho, sessões e fila. Juntado em 18/12/2026 (PR 64). **Feito.**
 10. CI do último commit da main no painel (entrega 60). **Feito.**
 11. Vigia do painel: confere 9 defeitos a cada 1 hora e lista em "Alertas do painel" (entrega 62). **Feito** (primeira versão: só avisa e registra o que é seguro).
 12. Guia para outra pessoa começar do zero (docs/COMECAR.md, entrega 63). **Feito.**
