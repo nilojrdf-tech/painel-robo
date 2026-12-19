@@ -12,6 +12,8 @@ mkdirSync(join(pastaProj, '.trabalho', 'gerente-1'), { recursive: true })
 mkdirSync(join(pastaProj, '.trabalho', 'principal'), { recursive: true })
 writeFileSync(join(pastaProj, 'PLANO.md'), '### Fase 1 — Telas: em andamento\n- [ ] tela de listagem\n')
 writeFileSync(join(pastaProj, 'CONTROLE.md'), '## Esperando você\n- Nada\n## Já decidido\n- Sem servidor novo.\n')
+mkdirSync(join(pastaProj, 'src'), { recursive: true })
+writeFileSync(join(pastaProj, 'src', 'rodape.js'), '// rodapé\n')
 const projetos = join(raiz, 'projetos.json')
 const PESSOAS = [{ nome: 'Fulana Souza', projeto: 'teste', papel: 'contadora', assuntos: ['domínio', 'piloto'] }, { nome: 'Beltrana', projeto: 'outro', papel: 'validação', assuntos: ['fiscal'] }]
 writeFileSync(projetos, JSON.stringify({ projetos: [{ nome: 'Teste', apelido: 'teste', pasta: pastaProj, plano: 'PLANO.md', controle: 'CONTROLE.md', gerente: true, buscarNovidades: false }], pessoas: PESSOAS }))
@@ -115,6 +117,14 @@ test('executar fila: só pasta do gerente, fila pausada, limite de 10 por dia, s
   writeFileSync(join(e2.pastaGerente, 'decisoes.jsonl'), linhas)
   const l = await A.executar(norm(tarefa()), projeto, { ...e2.opc, forcado: true })   // nem confirmado passa do limite
   assert.equal(l.ok, false); assert.match(l.texto, /limite do dia/); assert.equal(e2.tarefas.length, 0)
+})
+
+test('executar fila: arquivo do escopo que não existe não entra na fila e registra o motivo', async () => {
+  const e = ambiente()
+  const r = await A.executar(norm(tarefa({ escopo: ['src/nao_existe.js'] })), projeto, e.opc)
+  assert.equal(r.ok, false)
+  assert.match(r.texto, /arquivo que não existe: src\/nao_existe\.js/)
+  assert.equal(e.tarefas.length, 0)
 })
 
 test('ordem tem validade e aparece; vencida some; o empurrador a enxerga', async () => {

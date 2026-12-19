@@ -17,7 +17,7 @@ import { existsSync, readFileSync, appendFileSync, mkdirSync, writeFileSync, unl
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { guardarMensagem, registrar, pastaChat, lerCartoes, gravarCartao, estadoDoCartao, VALIDADE_CARTAO_MS } from './chat.mjs'
-import { achaSensivel, podeSozinho, MAX_POR_DIA, TIPOS, pastaParaTarefa, registrarDecisao, postasHoje, arquivoPausa, acrescentarDecidido, bate, semAcento, lerPessoas } from './gerente_auto.mjs'
+import { achaSensivel, podeSozinho, MAX_POR_DIA, TIPOS, pastaParaTarefa, arquivosFaltando, registrarDecisao, postasHoje, arquivoPausa, acrescentarDecidido, bate, semAcento, lerPessoas } from './gerente_auto.mjs'
 import { PASTA_GERENTE, descricaoParaFila } from './gerente_rodada.mjs'
 import { absolutoNoProjeto, ARQ_PROJETOS, lerProjetos } from './projetos.mjs'
 import { pastasRobo } from './robo.mjs'
@@ -194,6 +194,8 @@ export async function executar(a, projeto, ctx = {}) {
       if (!fila.ativa()) { reg('não pôs (chat)', 'fila do robô pausada'); return { ok: false, texto: 'Não pus na fila: a fila do robô está pausada.' } }
       if (postasHoje(projeto.apelido, opc) >= MAX_POR_DIA) { reg('não pôs (chat)', `limite do dia (${MAX_POR_DIA} tarefas)`); return { ok: false, texto: `Não pus na fila: limite do dia (${MAX_POR_DIA} tarefas por projeto).` } }
       const t = tarefaDe(a)
+      const faltam = arquivosFaltando(projeto, t.escopo)
+      if (faltam.length) { reg('não pôs (chat)', `arquivo que não existe: ${faltam.join(', ')}`); return { ok: false, texto: `Não pus na fila: arquivo que não existe: ${faltam.join(', ')}. Confira o caminho.` } }
       const filaT = fila.tarefas()
       const iguais = filaT.filter((f) => bate(f.descricao, t))
       if (iguais.some((f) => [' ', '~', 'x'].includes(f.status))) { reg('não pôs (chat)', `já está na fila (${iguais[0].id})`); return { ok: false, texto: `Não pus na fila: já existe a tarefa ${iguais[0].id} igual.` } }
