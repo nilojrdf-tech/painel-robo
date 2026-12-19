@@ -60,4 +60,22 @@ let r = rodar("- [ ] T4 | ALTA | Area: a | Depende: nenhuma | Pasta: Proj | Esco
 conf("C. main com 2 merges de PR: o merge da tarefa desconta a main inteira", /- \[~\] T4/.test(r.fila) && r.d && !r.d.excecao && r.d.descontouMerge && r.d.arquivosTarefa.join() === "src/a.txt",
   JSON.stringify({ fila: r.fila, d: r.d && { ex: r.d.excecao, arq: r.d.arquivosTarefa, desc: r.d.descontouMerge } }));
 
+// E. "Pasta:" que não é a raiz de um checkout (pasta comum dentro do repositório do projeto, como a sobra de uma
+//    worktree removida) é impedimento: ali o git responderia pelo repositório de cima.
+const pai = clonar("Pai"); g(pai, "switch", "-q", "-c", "branch-do-dono");
+fs.writeFileSync(path.join(pai, ".gitignore"), ".trabalho/\n"); g(pai, "add", "-A"); g(pai, "commit", "-qm", "ignora .trabalho");
+fs.mkdirSync(path.join(pai, ".trabalho", "solta"), { recursive: true }); // pasta sem .git
+g(pai, "worktree", "add", "-q", "-b", "tarefa-boa", path.join(pai, ".trabalho", "boa"));
+const robo2 = path.join(tmp, "robo2"); fs.mkdirSync(robo2); // segunda cópia do código, com "projetos" na config
+for (const f of fs.readdirSync(R).filter((f) => f.endsWith(".mjs"))) fs.copyFileSync(path.join(R, f), path.join(robo2, f));
+fs.writeFileSync(path.join(robo2, "config.json"), JSON.stringify({ projetos: { p: { trabalho: path.join(pai, ".trabalho") } } }));
+process.env.ROBO_DADOS = robo2;
+const esc2 = await import(pathToFileURL(path.join(robo2, "escalonador.mjs")).href);
+process.env.ROBO_DADOS = robo;
+const FILA2 = path.join(robo2, "FILA_ATUAL.md");
+fs.writeFileSync(FILA2, "- [ ] E1 | ALTA | Area: a | Depende: nenhuma | Projeto: p | Pasta: solta | tarefa numa pasta que não é checkout\n- [ ] E2 | ALTA | Area: b | Depende: nenhuma | Projeto: p | Pasta: boa | tarefa numa worktree de verdade\n");
+const [e1, e2] = esc2.lerFila(FILA2).tarefas;
+conf("E. pasta comum dentro do repositório do projeto é impedimento", /não é a raiz de um checkout/.test(esc2.impedimentoDaPasta(e1) || ""), String(esc2.impedimentoDaPasta(e1)));
+conf("E. worktree de verdade continua pronta", esc2.impedimentoDaPasta(e2) === null, String(esc2.impedimentoDaPasta(e2)));
+
 fs.rmSync(tmp, { recursive: true, force: true });

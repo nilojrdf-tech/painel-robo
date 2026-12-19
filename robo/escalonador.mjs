@@ -431,6 +431,10 @@ function impedimentoBasico(t) {
   const { dir, erro } = pastaDaTarefa(t);
   if (erro) return erro;
   if (!fs.existsSync(dir)) return `pasta ${t.pasta} não existe`;
+  // A pasta tem de ser a RAIZ de um checkout. Numa pasta comum dentro de outro repositório (sobra de uma
+  // worktree removida, por exemplo) o git responderia pelo repositório de cima, e o commit iria para a branch dele.
+  const topo = git(dir, "rev-parse", "--show-prefix");
+  if (topo.ok && topo.out) return `pasta ${t.pasta} não é a raiz de um checkout git: fica dentro de outro repositório (${topo.out})`;
   const branch = git(dir, "branch", "--show-current").out;
   if (!branch) return `pasta ${t.pasta} não está numa branch`;
   if (["main", "master"].includes(branch)) return `pasta ${t.pasta} está na ${branch}: o robô não commita na main`;
