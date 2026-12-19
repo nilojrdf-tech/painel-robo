@@ -62,7 +62,7 @@ export function lerControle(texto = '') {
     }
     if (/^#\s/.test(l)) { alvo = null; continue }
     const item = /^\s*[-*]\s+(.+)$/.exec(l)
-    if (alvo && item && !/^nada( urgente)?\.?$/i.test(item[1].trim())) r[alvo].push(item[1].trim())
+    if (alvo && item && !/^\(?\s*(nada|nenhum[ao]?)\b[^.]*\)?\.?$/i.test(item[1].trim())) r[alvo].push(item[1].trim())
   }
   return r
 }
