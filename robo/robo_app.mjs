@@ -146,6 +146,7 @@ function filaDoProjetoVazia(pj) {
   const rodando = st?.estado === "rodando" && dele.some((t) => t.id === st.tarefa);
   return !rodando && !dele.some((t) => t.status === " ");
 }
+const gerenteLancados = new Map(); // apelido → hora (ms) do último lançamento da rodada (ver podeLancar em gerente_agenda.mjs)
 async function agendaGerente() {
   if (gerenteRodando || CONFIG.somenteTela || CONFIG.gerente === false || !roboAtivo() || !fs.existsSync(ARQ_GERENTE)) return;
   try {
@@ -164,31 +165,35 @@ async function agendaGerente() {
         }, { pessoas: ga.lerPessoas() });
       } catch (e) { console.error("gerente (sozinho):", e.message); }
     }
-    // 2) quando rodar: às 8h (uma vez por dia útil) ou quando a fila do projeto esvaziar (a cada 30 min, no máximo).
-    const porFilaVazia = (x) => {
-      if (!ga || !x.gerenteAuto) return false;
+    // 2) quando rodar: a cada 30 min (60 se bateu no limite de uso), todos os dias e a qualquer hora, contando da última
+    //    conferência; e na hora em que a fila do projeto esvaziar. Sem novidade (digital igual) a rodada só confere e não chama o Claude.
+    const ag = await import(pathToFileURL(path.join(path.dirname(ARQ_GERENTE), "gerente_agenda.mjs")).href);
+    const iv = ag.intervaloAtual(g.PASTA_GERENTE, agora).minutos;
+    const resto = (x) => {
       try {
+        if (!ag.podeLancar(gerenteLancados, x.apelido, agora)) return false; // acabou de ser lançada: dá a vez aos outros
         const r = g.lerTrabalhoDoDia(x.apelido, { agora });
-        if (ga.postasHoje(x.apelido, { agora }) >= ga.MAX_POR_DIA || (r?.rodadas || 0) >= (g.MAX_RODADAS_DIA || 10)) return false;
-        return ga.deveRodarPorFilaVazia(agora, r?.quando || null, filaDoProjetoVazia(x));
+        if (!r) return true; // ainda sem rodada hoje
+        if ((r.rodadas || 0) >= (g.MAX_RODADAS_DIA || ag.MAX_RODADAS_DIA)) return false;
+        const ult = ag.ultimaConferencia(r);
+        if (g.deveRodarDeNovo(agora, ult, { minutos: iv })) return true;
+        if (!ga || !x.gerenteAuto || ga.postasHoje(x.apelido, { agora }) >= ga.MAX_POR_DIA) return false;
+        return ga.deveRodarPorFilaVazia(agora, ult, filaDoProjetoVazia(x), { minutos: iv });
       } catch { return false; }
     };
-    // a cada 2 horas em dia útil (contando da última rodada), com teto diário de rodadas.
-    const aCada2h = (x) => {
-      try {
-        const r = g.lerTrabalhoDoDia(x.apelido, { agora });
-        if ((r?.rodadas || 0) >= (g.MAX_RODADAS_DIA || 10)) return false;
-        return g.deveRodarDeNovo(agora, r?.quando || null, { horas: 2 });
-      } catch { return false; }
-    };
-    const p = lista.find((x) => g.deveRodarAgora(agora, g.jaRodouAutomaticaHoje(x.apelido, { agora })) || aCada2h(x) || porFilaVazia(x));
+    const p = lista.find(resto);
     if (!p) return;
+    const filaTexto = (() => { const nomes = nomesDoProjeto(p); const st = lerStatusRobo(); return ag.filaParaDigital(lerFila(FILA_PADRAO).tarefas.filter((t) => nomes.includes(t.projeto)), st?.estado === "rodando" ? st.tarefa : ""); })();
     gerenteRodando = true;
+    gerenteLancados.set(p.apelido, agora.getTime());
     fs.mkdirSync(g.PASTA_GERENTE, { recursive: true });
     const log = fs.openSync(path.join(g.PASTA_GERENTE, "rodadas.log"), "a");
     fs.writeSync(log, `\n== ${agora.toLocaleString("pt-BR")} rodada automática: ${p.apelido}\n`);
-    const filho = spawn(process.execPath, [ARQ_GERENTE, p.apelido, "--automatica"], { cwd: path.dirname(path.dirname(ARQ_GERENTE)), windowsHide: true, stdio: ["ignore", log, log] });
-    const fim = () => { gerenteRodando = false; try { fs.closeSync(log); } catch {} };
+    const filho = spawn(process.execPath, [ARQ_GERENTE, p.apelido, "--automatica"], { cwd: path.dirname(path.dirname(ARQ_GERENTE)), windowsHide: true, stdio: ["ignore", log, log], env: { ...process.env, GERENTE_FILA: filaTexto } });
+    // Rodada pendurada (o processo não termina): mata depois de MAX_RODADA_MIN e libera o gerente, em vez de travar até reiniciar.
+    const relogio = setTimeout(() => { try { fs.writeSync(log, `rodada passou de ${ag.MAX_RODADA_MIN} min: encerrada pela fila\n`); } catch {} try { filho.kill(); } catch {} fim(); }, ag.MAX_RODADA_MIN * 60000);
+    let acabou = false;
+    const fim = () => { if (acabou) return; acabou = true; clearTimeout(relogio); gerenteRodando = false; try { fs.closeSync(log); } catch {} };
     filho.on("close", fim); filho.on("error", fim);
   } catch (e) { gerenteRodando = false; console.error("gerente:", e.message); }
 }

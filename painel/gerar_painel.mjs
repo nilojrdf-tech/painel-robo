@@ -41,9 +41,10 @@ import { lerEstadoFases, percentualFase, classePct, textoPct, detalhePct, NOTA_R
 import { lerRobo } from './robo.mjs'
 import { resumoCI, ROTULO_CI } from './ci_main.mjs'
 import { blocoGastoHtml, CSS_GASTO } from './modelos.mjs'
-import { lerTrabalhoDoDia, HORA_GERENTE } from './gerente_rodada.mjs'
+import { lerTrabalhoDoDia, HORA_GERENTE, PASTA_GERENTE } from './gerente_rodada.mjs'
 import { perguntasPendentes, trabalhoPendente } from './pergunta_feita.mjs'
 import { comAuto, blocoPiloto } from './gerente_auto.mjs'
+import { textosAgenda } from './gerente_agenda.mjs'
 import { ordensHtml } from './ordens.mjs'
 import { avaliarAviso, tarefaDeOutroDia, chaveAviso, lerResolvidos } from './avisos.mjs'
 import { CSS_TEMA, ICONE_ABA, marcaTopo, marcaSozinha, ehOKit, SCRIPT_TEMA, BOTAO_TEMA } from './marca/tema.mjs'
@@ -209,7 +210,8 @@ function blocoGerente(Pj) {
   const r = trabalhoPendente(lerTrabalhoDoDia(Pj.apelido), Pj)
   const custo = (x) => x?.custoUSD ? ` · custo desta rodada: US$ ${x.custoUSD.toFixed(2)}` : ''
   // Dias do piloto: custo e resultado de cada dia lado a lado (para decidir se o piloto continua).
-  const custos = `${blocoPiloto(Pj, { dias: 7 })}<p class="nota">Roda sozinho às ${HORA_GERENTE}h em dia útil.</p>`
+  const ta = textosAgenda(lerTrabalhoDoDia(Pj.apelido), PASTA_GERENTE)
+  const custos = `${blocoPiloto(Pj, { dias: 7 })}<p class="nota">Roda sozinho a cada 30 minutos, todos os dias. ${esc(ta.ultima)}. ${esc(ta.proxima)}.${ta.limite ? ` <b>${esc(ta.limite)}</b>.` : ''}</p>`
   if (!r) return '<section id="gerente"><h2>Trabalho do dia (gerente)</h2><p class="nota">O gerente ainda não rodou hoje.</p>' + custos + '</section>'
   if (!r.ok) return `<section id="gerente"><h2>Trabalho do dia (gerente)</h2><p class="nota aviso">Sem trabalho do dia: ${esc(r.aviso)}</p><p class="nota">Rodou às ${horaMin(Date.parse(r.quando))}${custo(r)}.</p>${custos}</section>`
   const tarefas = r.tarefas.map((x) => `<li><b>${esc(x.titulo)}</b> <span class="chip">${esc(x.prioridade)}</span>${x.fase ? ` <small>Fase ${esc(x.fase)}</small>` : ''}<br><small>Por quê: ${esc(x.porque || x.item)}</small><small class="tec"> · onde: ${esc(x.escopo.join(', '))} · até ${esc(x.maxArquivos)} arquivos</small></li>`).join('')

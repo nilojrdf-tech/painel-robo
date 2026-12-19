@@ -91,11 +91,9 @@ test('deveRodarPorFilaVazia', () => {
   assert.equal(deveRodarPorFilaVazia(seg(10), null, false), false)
   assert.equal(deveRodarPorFilaVazia(seg(10), seg(9, 45), true), false)
   assert.equal(deveRodarPorFilaVazia(seg(10), seg(9, 30), true), true)
-  assert.equal(deveRodarPorFilaVazia(seg(7, 59), null, true), false)
-  assert.equal(deveRodarPorFilaVazia(seg(19), null, true), false)
-  assert.equal(deveRodarPorFilaVazia(seg(18, 59), null, true), true)
-  assert.equal(deveRodarPorFilaVazia(new Date(2026, 11, 19, 10), null, true), false) // sábado
-  assert.equal(deveRodarPorFilaVazia(new Date(2026, 11, 20, 10), null, true), false) // domingo
+  assert.equal(deveRodarPorFilaVazia(seg(3), null, true), true) // qualquer hora
+  assert.equal(deveRodarPorFilaVazia(new Date(2026, 11, 19, 10), null, true), true) // sábado
+  assert.equal(deveRodarPorFilaVazia(new Date(2026, 11, 20, 10), null, true), true) // domingo
   assert.equal(deveRodarPorFilaVazia(seg(10), seg(9, 0).toISOString(), true), true)
 })
 

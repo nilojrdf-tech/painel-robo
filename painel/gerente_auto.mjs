@@ -384,13 +384,9 @@ export function aplicarAuto(pj, deps, { pasta = PASTA_GERENTE, agora = new Date(
 
 /* ---------------- quando rodar ---------------- */
 
-/** Fila do projeto vazia durante o dia útil (8h às 19h), no mínimo 30 minutos depois da última rodada. */
-export function deveRodarPorFilaVazia(agora, ultimaRodada, filaVazia, { minutos = 30, de = 8, ate = 19 } = {}) {
+/** Fila do projeto vazia, em qualquer dia e hora, no mínimo 30 minutos depois da última rodada ou conferência. */
+export function deveRodarPorFilaVazia(agora, ultimaRodada, filaVazia, { minutos = 30 } = {}) {
   if (!filaVazia) return false
-  const dia = agora.getDay()
-  if (dia === 0 || dia === 6) return false
-  const h = agora.getHours()
-  if (h < de || h >= ate) return false
   if (ultimaRodada == null || ultimaRodada === '') return true
   const t = ultimaRodada instanceof Date ? ultimaRodada.getTime() : typeof ultimaRodada === 'number' ? ultimaRodada : Date.parse(ultimaRodada)
   if (!Number.isFinite(t)) return true
