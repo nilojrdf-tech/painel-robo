@@ -113,6 +113,19 @@ const escopoValido = (e) => typeof e === 'string' && e.trim() && !isAbsolute(e) 
 /** A fila aceita este escopo? (mesma regra de robo/escopo.mjs: sem espaço nem acento, até 12 padrões.) Recusar aqui
     evita propor uma tarefa que a fila recusaria na hora de entrar. */
 const escopoDaFilaOk = (escopo) => { try { return lerEscopo(escopo.join(', ')).length > 0 } catch { return false } }
+/** Primeiro caminho do escopo que não existe na pasta do projeto (ou null). Existe o caminho, ou ao menos a pasta onde
+    ele fica (arquivo novo). Com * ou ?, só vale a parte antes do primeiro curinga. */
+const escopoInexistente = (escopo, raiz) => {
+  for (const e of escopo) {
+    const parte = e.split(/[*?]/)[0].replace(/\\/g, '/')
+    if (!parte) continue
+    if (existsSync(resolve(raiz, parte))) continue
+    const pasta = parte.includes('/') ? parte.slice(0, parte.lastIndexOf('/')) : ''
+    if (!pasta || existsSync(resolve(raiz, pasta))) continue
+    return e
+  }
+  return null
+}
 const norm = (s) => String(s || '').toLowerCase().replace(/[*`_]/g, '').replace(/\s+/g, ' ').trim()
 const PROIBIDO_SIMPLES = /dinheiro|pagamento|compra|assinatura|servidor|produ[çc][ãa]o|deploy|publicar|cliente|senha|segredo|chave|token|\.env|apagar|excluir|deletar/i
 
@@ -134,6 +147,8 @@ export function conferirResposta(obj, resumo) {
     const escopo = (Array.isArray(t.escopo) ? t.escopo : [t.escopo]).filter(Boolean)
     if (!escopo.length || !escopo.every(escopoValido)) { descartes.push(`"${titulo}": escopo inválido`); continue }
     if (!escopoDaFilaOk(escopo)) { descartes.push(`"${titulo}": escopo que a fila não aceita (use caminhos sem espaço e sem acento, no máximo 12)`); continue }
+    const faltando = resumo.raiz ? escopoInexistente(escopo, resumo.raiz) : null
+    if (faltando) { descartes.push(`${titulo}: escopo com arquivo que não existe (${faltando})`); continue }
     // Toda tarefa diz o que mudar, em quais arquivos (escopo) e como testar; sem isso quem pega a tarefa trava.
     const mudar = String(t.mudar || '').trim(), teste = String(t.teste || '').trim()
     if (mudar.length < 15) { descartes.push(`"${titulo}": não diz o que mudar`); continue }
@@ -238,7 +253,7 @@ async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta 
   else {
     const e = await executar(montarPedido(projeto, resumo, fontes.perguntas, arquivosDoProjeto(projeto.pasta), entregasDoProjeto(projeto.pasta, Date.now() - 3 * 86400000)), projeto.pasta, { modelo: process.env.GERENTE_MODELO || escolha.modelo, esforco: escolha.esforco, nivel: escolha.nivel, minutos: escolha.minutos, turnos: escolha.turnos, tarefa: anterior ? 'gerente_repeticao' : 'gerente_planejamento' })
     const obj = e.ok ? extrairJSON(e.texto) : null
-    r = obj ? { ...base, ok: true, ...conferirResposta(obj, resumo) }
+    r = obj ? { ...base, ok: true, ...conferirResposta(obj, { ...resumo, raiz: projeto.pasta }) }
       : { ...base, ok: false, aviso: e.ok ? 'a resposta não veio no formato combinado' : `o Claude falhou: ${e.erro}` }
     r.custoUSD = e.custoUSD || 0
     r.nivel = escolha.nivel; r.modelo = process.env.GERENTE_MODELO || escolha.modelo; r.esforco = escolha.esforco
