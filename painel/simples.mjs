@@ -26,6 +26,8 @@ const TROCAS = [
   [/\bcommits? (?:local|locais)\s+[0-9a-f]{7,40}\b/gi, 'salvo só neste computador'],
   [/\bcommit local\b/gi, 'salvo só neste computador'],
   [/\b(\d+)\s+commit\(s\)\s+não enviados\b/gi, 'trabalho salvo só neste computador'],
+  [/\b(\d+)\s+(?:trabalho|commit)\s*(?:salvo)?\(s\)\s+prontos?\b/gi, (m, n) => `${n} ${n === '1' ? 'trabalho salvo pronto' : 'trabalhos salvos prontos'}`],
+  [/\b[Ee]st[ae] branch\b/g, (m) => m[0] === 'E' ? 'Esta ramificação' : 'esta ramificação'],
   [/\bcommit\s+[0-9a-f]{7,40}\b/gi, 'trabalho salvo'],
   [/\bcommits?\b/gi, 'trabalho salvo'],
   [/\borigin\/main\b/gi, 'versão oficial (no GitHub)'],
@@ -56,7 +58,7 @@ const TROCAS = [
   [/\bPR\b/g, 'entrega'],
   [/\bpush\b/gi, 'envio'],
   [/\bmerge\b/gi, 'juntar'],
-  [/\bbranch(?:es)?\b/gi, 'ramo'],
+  [/\bbranch(?:es)?\b/gi, 'ramificação'],
   [/\bworktrees?\b/gi, 'mesa de trabalho'],
 ]
 export function simplificar(t) {
