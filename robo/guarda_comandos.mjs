@@ -24,6 +24,10 @@ if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(ferramenta)) {
   const alvo = String(entrada.tool_input?.file_path ?? entrada.tool_input?.notebook_path ?? "");
   const raiz = process.env.CLAUDE_PROJECT_DIR || entrada.cwd || process.cwd();
   const rel = relativoNaRaiz(raiz, alvo); // "/" sempre, letra do drive normalizada, "../" se fora
+  // Fora da pasta de trabalho nunca, com ou sem "Escopo:" (e nem o "Permite:" libera): a tarefa é feita NESTA
+  // pasta. Sem isto, tarefa sem Escopo podia editar a fila, a memória ou o checkout principal do projeto.
+  if (rel === ".." || rel.startsWith("../") || rel.startsWith("/") || /^[a-z]:/i.test(rel))
+    bloquear(`edição em ${alvo}: fora da pasta de trabalho desta tarefa`);
   const permitidos = String(process.env.ROBO_PERMITE || "")
     .split(/[,;]/).map((s) => s.trim().split(/\s/)[0].replace(/\\/g, "/")).filter(Boolean);
   if (permitidos.some((p) => rel.toLowerCase() === p.toLowerCase())) process.exit(0);
