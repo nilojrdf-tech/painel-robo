@@ -83,4 +83,10 @@ test('dois grupos: cada projeto com a própria hora final e o próprio contador 
   assert.match(h, /anx-grupo-t">Outro projeto/); assert.match(h, /anx-grupo-t">PainelRobô/)
   assert.match(h, /Andamento · 6 tarefas/)
 })
+test('o contador do bloco "Esperando por você" aparece inteiro: o que não está no arquivo vira uma linha "+ N no bloco"', () => {
+  mkdirSync(pasta, { recursive: true })
+  grava({ tarefas: [{ nome: '1. Decidir', percentual: 0, situacao: 'dono' }, { nome: '2. Fila', percentual: 0, situacao: 'fila' }] })
+  const h = andamentoHtml(lerAndamento({ arquivo: arq }), { esperando: 3 })
+  assert.match(h, /PRECISO DE VOCÊ \(3\)/); assert.match(h, /\+ 2 no bloco/)
+})
 after(() => rmSync(pasta, { recursive: true, force: true }))
