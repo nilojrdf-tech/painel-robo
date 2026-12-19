@@ -25,10 +25,13 @@ import { join } from 'node:path'
 import { pastasRobo } from './robo.mjs'
 import { lerProjetos, absolutoNoProjeto } from './projetos.mjs'
 import { lerControle } from './gerente.mjs'
+import { lerResolvidos, chaveAviso, avaliarAviso } from './avisos.mjs'
+import { execFile } from 'node:child_process'
 import { PASTA_GERENTE, lerTrabalhoDoDia, historicoCusto, deveRodarAgora, HORA_GERENTE } from './gerente_rodada.mjs'
 import { gerentePausado, resumoDoDia, lerDecisoes, MAX_POR_DIA } from './gerente_auto.mjs'
 import { CSS_CHAT, botaoChatHtml, painelChatHtml, lerCartoes, estadoDoCartao, pastaChat } from './chat.mjs'
 import { lerAtividade, doProjeto } from './atividade.mjs'
+import { contarAoVivo } from './ao_vivo.mjs'
 import { perguntasPendentes } from './pergunta_feita.mjs'
 
 const hojeISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -114,11 +117,29 @@ export function textoEspera(ms) {
   return m ? `${h} h ${m} min` : `${h} h`
 }
 
+/* Números das entregas (PRs) já juntadas na versão oficial de cada projeto (últimos 30 dias, "(#65)" no assunto do commit).
+   Lido em SEGUNDO PLANO (git log é lento em repositório grande e, síncrono, congelava o servidor): devolve o que já foi lido
+   (null na 1ª vez, e o aviso só some na página seguinte) e renova no máximo a cada 5 min. */
+const juntadasPorPasta = new Map()
+function entregasJuntadas(p) {
+  const c = juntadasPorPasta.get(p.pasta)
+  if ((!c || Date.now() - c.t > 5 * 60_000) && !c?.lendo && p.pasta && existsSync(p.pasta)) {
+    juntadasPorPasta.set(p.pasta, { ...(c || { t: 0, nums: null }), lendo: true })
+    const desde = new Date(Date.now() - 30 * 86400000).toISOString()
+    execFile('git', ['-C', p.pasta, 'log', 'origin/main', `--since=${desde}`, '--format=%s', '-n', '200'], { encoding: 'utf8', timeout: 15000, windowsHide: true }, (e, saida) => {
+      const nums = new Set()
+      if (!e) for (const m of String(saida).matchAll(/#(\d+)\b/g)) nums.add(Number(m[1]))
+      juntadasPorPasta.set(p.pasta, { t: Date.now(), nums: e ? (c?.nums ?? null) : (nums.size ? nums : null) })
+    })
+  }
+  return c?.nums ?? null
+}
+
 /**
  * O estado do robô. Tudo opcional (os testes passam pastas temporárias):
  *   agora, dados (pasta de dados da fila), pastaGerente, lista (projetos do projetos.json).
  */
-export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pastaGerente = PASTA_GERENTE, lista = lerProjetos().lista, atividade, pastaDoChat, entregas } = {}) {
+export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pastaGerente = PASTA_GERENTE, lista = lerProjetos().lista, atividade, pastaDoChat, entregas, aoVivo } = {}) {
   const gerentes = lista.filter((p) => p.gerente)
   // --- fila
   const filaPausada = existsSync(join(dados, 'PAUSAR'))
@@ -142,7 +163,19 @@ export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pas
   const mais = (i) => itens.push({ proj: '', ...i })
   for (const p of lista) {
     let c = []; try { c = lerControle(lerTexto(absolutoNoProjeto(p, p.controle))).esperando } catch { /* sem controle */ }
-    for (const t of c) mais({ proj: p.apelido, tipo: 'decisão', suas: true, texto: String(t) })
+    // Aviso que já não vale some da tela (nada muda no CONTROLE.md): marcado "Já resolvi", item [x], ou pedido de juntar
+    // uma entrega que já está na versão oficial. A chave é a mesma da tela antiga (painel/avisos.mjs), então a marca vale nas duas.
+    const marcas = lerResolvidos()
+    const juntados = entregasJuntadas(p)
+    for (const bruto of c) {
+      if (/^\[x\]/i.test(bruto)) continue
+      const t = String(bruto).replace(/^\[ \]\s*/, '').replace(/\s*Resposta esperada:\s*.+$/i, '')
+      const chave = chaveAviso(p.apelido, t)
+      if (marcas[chave]) continue
+      const av = avaliarAviso({ titulo: t, texto: '' }, { agora: agora.getTime(), juntados })
+      if (av.esconder) continue
+      mais({ proj: p.apelido, tipo: 'decisão', suas: true, texto: String(bruto), chave, titulo: t, velha: av.velha })
+    }
     if (p.gerente) for (const q of (() => { const g = lerTrabalhoDoDia(p.apelido, { pasta: pastaGerente, agora }); return g ? perguntasPendentes(g.perguntas, p, g.quando, entregas ? { entregas: entregas(p) } : {}) : [] })()) mais({ proj: p.apelido, tipo: 'pergunta', suas: true, texto: String(q.texto || '') })
   }
   let cartoes = {}; try { cartoes = lerCartoes(pastaDoChat) } catch { /* sem chat */ }
@@ -172,7 +205,8 @@ export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pas
   const esperando = suas
 
   const gerenteAgora = projetos.find((p) => p.rodando)
-  const trabalhando = filaRodando || !!gerenteAgora
+  let nVivo = aoVivo; if (nVivo === undefined) { try { nVivo = contarAoVivo({ lista, atividade: ativ, agora: agora.getTime() }) } catch { nVivo = 0 } }
+  const trabalhando = filaRodando || !!gerenteAgora || nVivo > 0
   const gerenteLigado = projetos.some((p) => !p.pausado)
   const tarefasHoje = projetos.reduce((s, p) => s + p.postasHoje, 0)
   let estado, agoraTexto = ''
@@ -180,7 +214,7 @@ export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pas
     estado = 'trabalhando'
     agoraTexto = filaRodando
       ? `${curto(status.descricao || naFila?.descricao || status.tarefa || 'uma tarefa da fila')} (${projetoDaPasta(status.pasta || naFila?.pasta, lista) || 'fila'})`
-      : `${gerenteAgora.rodando.texto || 'montando o plano do dia'} (${gerenteAgora.nome})`
+      : gerenteAgora ? `${gerenteAgora.rodando.texto || 'montando o plano do dia'} (${gerenteAgora.nome})` : `${nVivo} ${nVivo === 1 ? 'pasta ou sessão trabalhando' : 'pastas ou sessões trabalhando'}`
   } else if (total > 0) estado = 'precisa'
   else if (!filaPausada || gerenteLigado) estado = 'ligado'
   else estado = 'pausado'
@@ -188,7 +222,7 @@ export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pas
   const proxMs = estado === 'ligado' && gerenteLigado
     ? msAteProximaRodada(agora, gerentes.filter((p) => !projetos.find((x) => x.apelido === p.apelido).pausado), { filaVazia: !filaRodando && pendentes === 0, pasta: pastaGerente }) : null
   const alvoPausa = (gerenteAgora || projetos.find((p) => !p.pausado)) || null
-  return { estado, trabalhando, esperando, total, esperandoPartes: partes, porProjeto, itens,
+  return { estado, trabalhando, aoVivo: nVivo, esperando, total, esperandoPartes: partes, porProjeto, itens,
     filaPausada, filaRodando, tarefasHoje, agoraTexto, proximaRodadaMs: proxMs,
     proximaRodadaTexto: proxMs == null ? '' : textoEspera(proxMs),
     projetos, decisoes, alvoPausa: alvoPausa ? { apelido: alvoPausa.apelido, nome: alvoPausa.nome } : null }
@@ -314,7 +348,7 @@ export function barraEstadoHtml(est, { pills = '', formPausa = null, hrefVer = '
     const cont = est.total > 0 ? `<a class="estcont" href="${esc(hrefVer)}"${alvoVer ? ` target="${esc(alvoVer)}"` : ''} title="${esc(textoEsperando(est.esperando, est.total))}" aria-label="${esc(textoEsperando(est.esperando, est.total))}">${est.esperando}</a>` : ''
     const n = est.tarefasHoje
     texto = `<div class="esttxt"><div class="estnome" style="font-size:20px">Robô trabalhando${cont}</div><div class="estsub">${n ? `${n} ${n === 1 ? 'tarefa' : 'tarefas'} hoje · ` : ''}agora: ${esc(est.agoraTexto)}</div></div>`
-    if (formPausa && est.alvoPausa) extra = formPausa(est.alvoPausa.apelido, 'pausar', 'Pausar gerente', 'estpill verde')
+    if (formPausa && est.alvoPausa) extra = formPausa(est.alvoPausa.apelido, 'pausar', `Pausar gerente · ${est.alvoPausa.nome || est.alvoPausa.apelido}`, 'estpill verde')
   }
   return `<div class="estwrap"><input type="checkbox" id="est-tg" class="est-tg" aria-label="Abrir ou fechar o resumo do gerente">`
     + `<div class="estbar est-${e}" data-estado="${e}">${e === 'trabalhando' ? '<div class="eststripe-box"><div class="eststripe"></div></div>' : ''}${logo}${texto}${menuMovel && e !== 'trabalhando' && est.total > 0 ? `<a class="estcont nv-cm" href="${esc(hrefVer)}" title="${esc(textoEsperando(est.esperando, est.total))}" aria-label="${esc(textoEsperando(est.esperando, est.total))}">${est.esperando}</a>` : ''}<div class="estpills">${extra}${menuMovel ? '<input type="checkbox" id="nv-mt" class="nv-mt" aria-label="Abrir o menu (páginas, projetos, tema, conversa)">' : ''}${menuMovel ? '<div class="estmenu">' : ''}${chat ? botaoChatHtml({ conversa: chat.conversa }) : ''}${pills}${menuMovel ? '</div>' : ''}</div></div>`

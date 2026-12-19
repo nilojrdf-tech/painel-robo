@@ -62,7 +62,7 @@ export function lerControle(texto = '') {
     }
     if (/^#\s/.test(l)) { alvo = null; continue }
     const item = /^\s*[-*]\s+(.+)$/.exec(l)
-    if (alvo && item && !/^nada( urgente)?\.?$/i.test(item[1].trim())) r[alvo].push(item[1].trim())
+    if (alvo && item && !/^\(?\s*(nada|nenhum[ao]?)\b[^.]*\)?\.?$/i.test(item[1].trim())) r[alvo].push(item[1].trim())
   }
   return r
 }
@@ -76,12 +76,15 @@ export function resumoGerente({ plano = '', controle = '' } = {}) {
     if (f.feita) continue
     for (const i of f.itens) if (!i.feito) pendentes.push({ fase: f.n, faseTitulo: f.titulo, ...i })
   }
+  const feitos = []
+  for (const f of p.fases) for (const i of f.itens) if (f.feita || i.feito) feitos.push({ fase: f.n, texto: i.texto })
   pendentes.sort((a, b) => (b.alta - a.alta) || (a.fase - b.fase))
   return {
     aviso: p.aviso,
     fases: p.fases.map((f) => ({ n: f.n, titulo: f.titulo, situacao: f.situacao, feita: f.feita,
       faltam: f.itens.filter((i) => !i.feito).length, total: f.itens.length })),
     pendentes,
+    feitos,
     perguntas: c.esperando,
     decidido: c.decidido,
     trabalhando: c.trabalhando,

@@ -79,6 +79,7 @@ Já feito antes das fases (base): painel, fila de tarefas e ganchos num projeto 
 3. Tela nova (Fase 6), já com o logo dos 4 estados e o chat. **Feito** (virou a tela principal em 18/12/2026).
 4. Robô na VPS (Fase 7): vai fazer, na VPS atual do dono e com a assinatura Max dele (decidido em 18/12/2026). Parada obrigatória: nada no servidor antes do OK dele.
 5. App instalável (Fase 8): feito no computador; no celular, espera a VPS.
+6. Painel confiável (Fase 9): em andamento (ronda de 30 minutos e "Trabalhando agora" real prontos em branch, falta juntar).
 
 ### Fase 1 — Botão de tema: feita (18/12/2026)
 
@@ -125,6 +126,8 @@ Para que serve: eu não ficar copiando e colando entre sessões. Uma IA dentro d
 6. Decide sozinho o baixo risco (testes, documentação, plano, painel, consertos pequenos) e responde perguntas simples — ligado no projeto-piloto em 18/12/2026, antes do fim do piloto, a pedido do dono. **Feito.** Só nos projetos em que o dono ligou isso; os outros continuam só propondo.
 7. Travas, por projeto: no máximo 10 tarefas postas sozinho por dia (passou, ele para e avisa); se a mesma tarefa falhar 2 vezes, ele para de insistir e pede ajuda; botão "Pausar gerente" no painel e na tela da fila; o painel mostra por dia quantas tarefas ele pôs, quantas perguntas respondeu, o custo e o que decidiu e por quê. Banco de dados, segurança, separação entre empresas, LGPD, backup, servidor, chaves, dinheiro e dado real de cliente nunca são decididos sozinho: esperam o clique do dono. **Feito.**
    - 18/12/2026: "banco" sozinho não trava mais (no código é banco de dados); trava quando é dinheiro (banco com pagamento, conta bancária, Pix, cartão, boleto). Mexer de verdade no banco de dados continua travado (mexeNoBanco, escopo de banco ou migração, schema/SQL). Pergunta do gerente que a sessão já fez (entrou na main depois da pergunta uma entrega que cobre o pedido) sai sozinha de "Esperando por você" (`painel/pergunta_feita.mjs`). **Feito.**
+   - 18/12/2026: o Plano do dia não fica mais parado. O gerente de cada projeto com gerente ligado roda de novo sozinho a cada 2 horas em dia útil (das 8h às 19h, contando da última rodada) e quando a fila esvazia, no máximo 10 rodadas por dia; respeita a pausa. Antes de propor, o pedido leva as entregas juntadas nos últimos 3 dias e manda conferir no código e no plano se o item já foi feito. Na tela, proposta e pergunta cobertas por entrega juntada depois da rodada saem sozinhas (nunca as sensíveis nem as que já estão na fila/"agora não"; o arquivo não é regravado) e aparece "N já resolvidas saíram" (`trabalhoPendente`, `deveRodarDeNovo`). **Feito.**
+   - 18/12/2026: **ronda do gerente a cada 30 minutos**, todos os dias e a qualquer hora, em cada projeto com gerente ligado (e quando a fila esvazia); a rodada grande das 8h continua. Antes de chamar o Claude a ronda confere sem IA (commit novo na main, PR juntado, pergunta nova, CONTROLE.md, plano, tarefas da fila e seus estados) por uma impressão digital (`painel/gerente_agenda.mjs`); nada mudou = registra "nada novo" em `local/gerente/rodadas.log` e não conta como rodada com IA (teto de 24 com IA por dia). Limite de uso (erro de cota ou gasto acima de 80% da meta): intervalo de 60 minutos até o dia seguinte, com aviso em "Esperando por você". O pedido leva as entregas juntadas e os itens "Feito." do plano. O painel mostra a hora da última ronda e da próxima. Falta: ronda sem IA registrar quantas resolvidas saíram, aviso curto no Chat_IA, fila com menos de 2 pendentes, tentar de novo tarefa travada, empurrar sessão parada, responder pergunta simples sem IA. **Feito (parte).**
 8. Chat com o robô — etapa 1 (conversar e responder) **Feito.**; etapa 2 (agir: ordens, fila, pausar, cartões de confirmação, mensagens prontas) **Feito.**; etapa 3 (puxar conversa: avisos sozinho, bolinha de não lidos) **Feito.** Botão "Conversar com o robô" na barra de cima, em todas as páginas do painel; abre um painel lateral. O dono pergunta e o gerente responde lendo plano, CONTROLE.md, perguntas, fila e GitHub; ainda não age.
    - 18/12/2026: o botão e o painel do chat passaram a se chamar **Chat_IA**. Conserto: todos os formulários do painel (chat, cartões, "Já resolvi", gerente, ganchos) recebiam 403 porque a página mandava "no-referrer" e o navegador enviava "Origin: null"; agora a política é "same-origin" e há uma checagem única (painel/origem_post.mjs) que só aceita "Origin: null" com "Sec-Fetch-Site: same-origin". **Feito.**
    - 18/12/2026: no Chat_IA, Enter envia e Shift+Enter pula linha. Os avisos do robô saem numa mensagem só por vez, com a lista curta do que é (acabou o "e mais N coisas"); no máximo 10 mensagens por hora, o resto espera e sai junto. O gerente só põe tarefa que diga o que mudar, em quais arquivos e como testar. **Feito.**
@@ -254,6 +257,28 @@ Para que serve: abrir o PainelRobô como um aplicativo, com ícone próprio, no 
 - Computador (feito): `/app.webmanifest` (start_url `/novo`, display standalone), ícones PNG em `painel/app/icones/` (gerados uma vez por `ferramentas/gerar_icones.mjs`), `/sw.js` (sem cache nenhum; ver "Regra do app instalável" na Fase 6).
 - Avisos locais: a página consulta `GET /avisos.json?desde=<ms>` a cada 60 s (só leitura; título, projeto e quando; vem do registro do chat) e mostra Notification; o botão pede permissão só com clique. CSP das páginas `/novo` com `manifest-src 'self'` e `worker-src 'self'`. Código em `painel/app.mjs`, testes em `painel/app.test.mjs`.
 - **Pendente da Fase 7:** Web Push de verdade (aviso no celular com o app fechado) precisa do servidor na VPS, com chaves VAPID e a VPN (Tailscale); o app no celular também só depois disso.
+
+> Vigia do painel (18/12/2026): `painel/vigia.mjs` confere 7 defeitos a cada 1 h e mostra no cartão "Alertas do painel". Primeira versão: só avisa (e registra o que o painel já corrige ao mostrar); liberar pasta e rodar o gerente sozinhos ficam para depois.
+
+### Fase 9 — Painel confiável (o painel confere a realidade): em andamento
+
+Para que serve: o painel não pode confiar só no que as sessões escrevem. Ele confere sozinho o que de fato aconteceu (git, PRs juntados, CI, atividade real) e tira o que já foi resolvido.
+
+1. Gerente sem estourar as voltas: o pedido leva a lista de arquivos, no máximo 4 leituras, limite de 16 voltas; rodada que falha não apaga o plano bom (entrega 53). **Feito.**
+2. Gerente que não trava em "RODANDO": entregas num arquivo próprio, sem ciclo de importação (entrega 61). **Feito.**
+3. Pastas do gerente liberadas sozinhas (trabalho já na main) e tarefa esperando na fila em vez de recusada (entrega 58). **Feito.**
+4. Empurrador que não repete item já feito (entrega 56). **Feito.**
+5. Gerente a cada 2 horas e proposta/pergunta resolvida sai da tela (entrega 59). **Feito.** Substituído pela ronda do item 7.
+6. "Trabalhando agora" confere o git: linha já na main vai para "Pronto"; sem atividade há mais de 1 h vira "parado?" (entrega 57). **Feito.**
+7. Ronda a cada 30 minutos, todos os dias, sem IA quando nada mudou, passando para 1 hora perto do limite de uso (PR 65). Pronta em branch, **ainda não juntada**: falta juntar com a main (conflito só na lista de testes) e rodar todos os testes.
+   - Partes que ainda não existem: tentar de novo uma vez a tarefa travada; empurrar sessão parada há mais de 30 min ou PR pronto sem juntar; responder perguntas simples na ronda sem IA; aviso curto no Chat_IA só quando depender do dono; fila com menos de 2 itens chama a rodada com IA.
+8. Tarefa só com arquivo que existe (T13 na fila do robô). **Aberto.**
+9. "Trabalhando agora" pela atividade real: pastas de trabalho, sessões e fila (PR 64). Pronta em branch, **ainda não juntada**.
+10. CI do último commit da main no painel (entrega 60). **Feito.**
+11. Vigia do painel: confere 9 defeitos a cada 1 hora e lista em "Alertas do painel" (entrega 62). **Feito** (primeira versão: só avisa e registra o que é seguro).
+12. Guia para outra pessoa começar do zero (docs/COMECAR.md, entrega 63). **Feito.**
+
+**Saída:** o painel mostra a realidade (o que roda, o que parou, o que já foi resolvido) sem depender de alguém lembrar de apagar uma linha.
 
 ## 8. Fora do escopo
 

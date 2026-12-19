@@ -17,12 +17,12 @@ const pasta = () => resolve(process.env.PAINEL_LAYOUTS || join(RAIZ, 'local', 'p
 const arquivo = () => join(pasta(), 'layouts.json')
 
 export const IDS = {
-  geral: ['esperando', 'alertas', 'robo-faixa', 'projetos', 'plano-dia', 'sessoes'],
+  geral: ['esperando', 'alertas', 'alertas-painel', 'robo-faixa', 'projetos', 'plano-dia', 'sessoes'],
   robo: ['tarefa-atual', 'fila', 'espera', 'licoes', 'diario'],
-  projeto: ['esperando', 'git-pendente', 'alertas', 'trabalhando', 'gerente', 'fases', 'em-andamento', 'pronto', 'robo', 'decidido', 'sessoes'],
+  projeto: ['esperando', 'git-pendente', 'alertas', 'alertas-painel', 'trabalhando', 'gerente', 'fases', 'em-andamento', 'pronto', 'robo', 'decidido', 'sessoes'],
 }
 export const ROTULOS = {
-  esperando: 'Esperando por você', alertas: 'Alertas', 'robo-faixa': 'Robô', projetos: 'Projetos', 'plano-dia': 'Plano do dia', sessoes: 'Sessões do Claude',
+  andamento: 'Andamento', esperando: 'Esperando por você', alertas: 'Alertas', 'alertas-painel': 'Alertas do painel', 'robo-faixa': 'Robô', projetos: 'Projetos', 'plano-dia': 'Plano do dia', sessoes: 'Sessões do Claude',
   'tarefa-atual': 'Tarefa atual', fila: 'Fila', espera: 'Esperando você', licoes: 'Lições', diario: 'Diário',
   'git-pendente': 'Para enviar ou juntar', trabalhando: 'Trabalhando agora', gerente: 'Plano do dia', fases: 'Fases do plano', 'em-andamento': 'Em andamento',
   pronto: 'Pronto', robo: 'Robô neste projeto', decidido: 'Já decidido',

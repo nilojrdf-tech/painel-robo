@@ -17,8 +17,14 @@ import { join, isAbsolute, resolve } from 'node:path'
 import { readdirSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { resumoGerente } from './gerente.mjs'
+import { entregasDoProjeto } from './entregas.mjs'
 import { lerProjetos, PASTA_PAINEL, absolutoNoProjeto } from './projetos.mjs'
 import { escolher, argsClaude, registrarGasto } from '../robo/modelos.mjs'
+import { lerEscopo } from '../robo/escopo.mjs'
+import { deveRodarDeNovo, MAX_RODADAS_DIA, impressaoDigital, nadaNovo, lerDigital, gravarDigital, registrarLog, ehErroDeLimite, gastoPassouDe80, marcarIntervalo60 } from './gerente_agenda.mjs'
+
+// A agenda mora em gerente_agenda.mjs (sem importar este arquivo, que roda pela linha de comando).
+export { deveRodarDeNovo, MAX_RODADAS_DIA }
 
 export const PASTA_GERENTE = resolve(process.env.PAINEL_GERENTE_DADOS || join(PASTA_PAINEL, 'gerente'))
 export const MAX_TAREFAS = 5
@@ -53,7 +59,9 @@ export function arquivosDoProjeto(pasta, max = 150) {
   } catch { return [] }
 }
 
-export function montarPedido(projeto, resumo, perguntasTexto, arquivos = []) {
+export function montarPedido(projeto, resumo, perguntasTexto, arquivos = [], entregas = []) {
+  const feitos = (resumo.feitos || []).slice(-40).map((x) => `- ${x.texto}`).join('\n') || '- (nada)'
+  const juntadas = entregas.slice(0, 30).map((e) => `- ${e.titulo}`).join('\n') || '- (nada encontrado)'
   const pend = resumo.pendentes.slice(0, 40).map((p) => `- (Fase ${p.fase}) ${p.texto}`).join('\n') || '- (nada pendente encontrado)'
   return `Você é o gerente de projeto do PainelRobô para o projeto "${projeto.nome}". Hoje: ${hojeISO()}.
 Objetivo: a pessoa não ficar levando mensagens de uma sessão para outra. Você SÓ PROPÕE: não altere nada.
@@ -68,6 +76,12 @@ ${pend}
 
 JÁ DECIDIDO (respeite):
 ${resumo.decidido.map((x) => `- ${x}`).join('\n') || '- (nada)'}
+
+ENTREGAS JUNTADAS NOS ÚLTIMOS 3 DIAS (não proponha o que já foi feito):
+${juntadas}
+ITENS DO PLANO JÁ MARCADOS "Feito." (NÃO repita nem proponha de novo):
+${feitos}
+Antes de propor qualquer item, confira no código e no plano se ele já está feito; se estiver, não proponha nem pergunte.
 
 TRABALHANDO AGORA (não repita):
 ${resumo.trabalhando.map((x) => `- ${x}`).join('\n') || '- (nada)'}
@@ -96,6 +110,9 @@ function extrairJSON(texto) {
 }
 
 const escopoValido = (e) => typeof e === 'string' && e.trim() && !isAbsolute(e) && !/(^|[\\/])\.\.([\\/]|$)/.test(e) && !/^[a-z]:/i.test(e)
+/** A fila aceita este escopo? (mesma regra de robo/escopo.mjs: sem espaço nem acento, até 12 padrões.) Recusar aqui
+    evita propor uma tarefa que a fila recusaria na hora de entrar. */
+const escopoDaFilaOk = (escopo) => { try { return lerEscopo(escopo.join(', ')).length > 0 } catch { return false } }
 const norm = (s) => String(s || '').toLowerCase().replace(/[*`_]/g, '').replace(/\s+/g, ' ').trim()
 const PROIBIDO_SIMPLES = /dinheiro|pagamento|compra|assinatura|servidor|produ[çc][ãa]o|deploy|publicar|cliente|senha|segredo|chave|token|\.env|apagar|excluir|deletar/i
 
@@ -116,6 +133,7 @@ export function conferirResposta(obj, resumo) {
     if (emAndamento.some((a) => a.includes(norm(titulo)))) { descartes.push(`"${titulo}": já está em andamento`); continue }
     const escopo = (Array.isArray(t.escopo) ? t.escopo : [t.escopo]).filter(Boolean)
     if (!escopo.length || !escopo.every(escopoValido)) { descartes.push(`"${titulo}": escopo inválido`); continue }
+    if (!escopoDaFilaOk(escopo)) { descartes.push(`"${titulo}": escopo que a fila não aceita (use caminhos sem espaço e sem acento, no máximo 12)`); continue }
     // Toda tarefa diz o que mudar, em quais arquivos (escopo) e como testar; sem isso quem pega a tarefa trava.
     const mudar = String(t.mudar || '').trim(), teste = String(t.teste || '').trim()
     if (mudar.length < 15) { descartes.push(`"${titulo}": não diz o que mudar`); continue }
@@ -150,8 +168,10 @@ export function executarClaude(pedido, cwd, { modelo, esforco, minutos = 5, turn
   if (esforco) sel.esforco = esforco
   if (nivel) sel.nivel = nivel
   return new Promise((res) => {
-    const filho = spawn(`${cmd} -p --output-format json${argsClaude(sel)} --max-turns ${turnos} --permission-mode default --allowedTools "Read Grep Glob" --disallowedTools "Bash Edit Write NotebookEdit WebFetch WebSearch"`,
-      { cwd, shell: true, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    const filho = spawn(`${cmd} -p --output-format json${argsClaude(sel)} --max-turns ${turnos} --permission-mode default --allowedTools "Read Grep Glob" --disallowedTools "Bash PowerShell Edit Write NotebookEdit WebFetch WebSearch"`,
+      // PAINELROBO_SEM_EMPURRAO: esta chamada é do próprio PainelRobô (gerente ou chat); o gancho de parada
+      // (ganchos/empurrador.mjs) vê a variável e não manda a sessão "continuar com o próximo item".
+      { cwd, shell: true, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PAINELROBO_SEM_EMPURRAO: '1' } })
     let out = '', err = '', estourou = false
     filho.stdout.setEncoding('utf8').on('data', (d) => { if (out.length < 16e6) out += d })
     filho.stderr.setEncoding('utf8').on('data', (d) => { if (err.length < 1e6) err += d })
@@ -174,6 +194,9 @@ export function executarClaude(pedido, cwd, { modelo, esforco, minutos = 5, turn
         tokens: (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0),
         erro: j.is_error ? String(j.result || j.subtype || 'erro').slice(0, 300) : '' })
     })
+    // Se o Claude não abrir ou sair antes de ler o pedido, a escrita falha (EPIPE): sem isto o erro derrubava a rodada
+    // inteira antes de gravar o resultado. O "close" logo abaixo já devolve a falha.
+    filho.stdin.on('error', () => {})
     filho.stdin.end(pedido)
   })
 }
@@ -183,12 +206,26 @@ export async function rodadaProjeto(projeto, opc = {}) {
   // Marcador "rodando agora" (local/gerente/RODANDO-<apelido>, com o PID): a barra de estado do painel e da tela
   // da fila lê daqui. Apagado no fim; se este processo morrer, o PID morto faz o marcador valer nada.
   const pasta = opc.pasta || PASTA_GERENTE
+  // Economia: rodada automática só chama o Claude se algo mudou desde a última (digital diferente). Manual sempre roda.
+  const agora0 = opc.agora || new Date()
+  const filaTexto = opc.filaTexto ?? process.env.GERENTE_FILA ?? ''
+  const digital = digitalDoProjeto(projeto, lerFontes(projeto), filaTexto)
+  if (opc.origem === 'automatica') {
+    const hoje = lerTrabalhoDoDia(projeto.apelido, { pasta, agora: agora0 })
+    if (hoje && nadaNovo(lerDigital(projeto.apelido, pasta), digital)) {
+      hoje.conferidoEm = agora0.toISOString(); hoje.conferidoSemIA = true; hoje.nadaNovo = (hoje.nadaNovo || 0) + 1
+      writeFileSync(join(pasta, hojeISO(agora0), `${projeto.apelido}.json`), JSON.stringify(hoje, null, 2))
+      registrarLog(pasta, `${projeto.apelido}: nada novo (sem chamar o Claude)`, agora0)
+      return { ...hoje, pulou: true }
+    }
+  }
+  opc = { ...opc, digital }
   const marca = join(pasta, `RODANDO-${projeto.apelido}`)
   try { mkdirSync(pasta, { recursive: true }); writeFileSync(marca, JSON.stringify({ pid: process.pid, desde: Date.now(), texto: 'montando o plano do dia' })) } catch { /* marcador é só informação */ }
   try { return await rodadaProjetoInterna(projeto, opc) } finally { try { rmSync(marca, { force: true }) } catch { /* ok */ } }
 }
 
-async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta = PASTA_GERENTE, agora = new Date(), origem = 'manual' } = {}) {
+async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta = PASTA_GERENTE, agora = new Date(), origem = 'manual', digital = '', modelos, gasto } = {}) {
   const t0 = Date.now()
   const fontes = lerFontes(projeto)
   const resumo = resumoGerente({ plano: fontes.plano, controle: fontes.controle })
@@ -199,7 +236,7 @@ async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta 
   let r
   if (resumo.aviso) r = { ...base, ok: false, aviso: resumo.aviso }
   else {
-    const e = await executar(montarPedido(projeto, resumo, fontes.perguntas, arquivosDoProjeto(projeto.pasta)), projeto.pasta, { modelo: process.env.GERENTE_MODELO || escolha.modelo, esforco: escolha.esforco, nivel: escolha.nivel, minutos: escolha.minutos, turnos: escolha.turnos, tarefa: anterior ? 'gerente_repeticao' : 'gerente_planejamento' })
+    const e = await executar(montarPedido(projeto, resumo, fontes.perguntas, arquivosDoProjeto(projeto.pasta), entregasDoProjeto(projeto.pasta, Date.now() - 3 * 86400000)), projeto.pasta, { modelo: process.env.GERENTE_MODELO || escolha.modelo, esforco: escolha.esforco, nivel: escolha.nivel, minutos: escolha.minutos, turnos: escolha.turnos, tarefa: anterior ? 'gerente_repeticao' : 'gerente_planejamento' })
     const obj = e.ok ? extrairJSON(e.texto) : null
     r = obj ? { ...base, ok: true, ...conferirResposta(obj, resumo) }
       : { ...base, ok: false, aviso: e.ok ? 'a resposta não veio no formato combinado' : `o Claude falhou: ${e.erro}` }
@@ -211,6 +248,18 @@ async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta 
   // rodada que deu certo, com o aviso da falha ao lado.
   if (!r.ok && anterior?.ok) r = { ...anterior, quando: anterior.quando, origem: r.origem, ultimaFalha: { quando: base.quando, aviso: r.aviso }, custoUSD: r.custoUSD, tokens: r.tokens }
   else if (r.ok) delete r.ultimaFalha
+  // Limite de uso: erro de cota ou gasto do dia acima de 80% da meta -> intervalo de 60 min até amanhã, com aviso ao dono.
+  const limite = ehErroDeLimite(r.ok ? r.ultimaFalha?.aviso : r.aviso) ? 'o Claude avisou que o limite de uso foi atingido' : (gastoPassouDe80({ agora, ...(modelos ? { modelos } : {}), ...(gasto ? { gasto } : {}) }) ? 'o gasto de hoje passou de 80% da meta diária' : '')
+  if (limite) {
+    marcarIntervalo60(pasta, limite, agora)
+    r.avisoLimite = limite
+    r.perguntas = Array.isArray(r.perguntas) ? r.perguntas : []
+    const texto = `O gerente passou para o intervalo de 60 minutos até amanhã: ${limite}.`
+    if (!r.perguntas.some((p) => p.texto === texto)) r.perguntas.push({ texto, mensagem: '', sugestao: 'Nada a fazer: amanhã volta para 30 minutos. Para mudar a meta, edite local/modelos.json.' })
+    registrarLog(pasta, `${projeto.apelido}: intervalo de 60 min (${limite})`, agora)
+  }
+  if (r.ok && digital) gravarDigital(projeto.apelido, pasta, digital)
+  r.conferidoEm = agora.toISOString(); r.conferidoSemIA = false; r.nadaNovo = anterior?.nadaNovo || 0
   r.segundos = Math.round((Date.now() - t0) / 1000)
   // Custo do dia: soma de todas as rodadas do dia (a rodada nova substitui o resultado, não o custo).
   r.rodadas = (anterior?.rodadas || (anterior ? 1 : 0)) + 1
@@ -220,6 +269,16 @@ async function rodadaProjetoInterna(projeto, { executar = executarClaude, pasta 
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, `${projeto.apelido}.json`), JSON.stringify(r, null, 2))
   return r
+}
+
+/** Junta o que mudaria o plano do dia (sem IA): commit da main, plano, CONTROLE.md, perguntas e fila. Só leitura. */
+export function digitalDoProjeto(projeto, fontes, filaTexto = '') {
+  let commit = ''
+  try {
+    const x = spawnSync('git', ['-C', projeto.pasta, 'rev-parse', 'origin/main'], { encoding: 'utf8', windowsHide: true, timeout: 5000 })
+    if (x.status === 0) commit = x.stdout.trim()
+  } catch { /* sem git: a digital vale sem o commit */ }
+  return impressaoDigital({ commit, plano: fontes.plano, controle: fontes.controle, perguntas: fontes.perguntas, fila: filaTexto })
 }
 
 /** O painel lê aqui o resultado mais recente de hoje (ou null). */

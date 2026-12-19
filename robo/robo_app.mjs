@@ -25,7 +25,7 @@ import {
   CONFIG, RAIZ_ROBO, FILA_PADRAO, PASTA_ESTADO, PASTA_DIARIO, ARQ_AUTOMATICO, ARQ_LOG, ARQ_PAUSAR,
   lerFila, avaliar, lerStatusRobo, processoVivo, roboAtivo, definirAtivo, lerVigia, lerLog, lerJSON,
   adicionarTarefa, mudarEstado, moverTarefa, pastasDisponiveis, proximoId, PRIORIDADES,
-  pastasDoProjeto, nomesDoProjeto, caminhoDaPasta, dadosRevisao, devolverTarefa, enviarTarefa, prontidao, toleranciaDe, impedeLiberar, detectarMerges,
+  pastasDoProjeto, nomesDoProjeto, caminhoDaPasta, dadosRevisao, devolverTarefa, enviarTarefa, prontidao, toleranciaDe, impedeLiberar, detectarMerges, gravarAtomico,
 } from "./escalonador.mjs";
 import * as memoria from "./memoria.mjs";
 // Atualização sem recarregar vem do painel/ (mesmo repositório); numa cópia só da pasta robo/ a tela fica sem atualização automática, nunca com reload.
@@ -53,8 +53,7 @@ const lerTexto = (arq) => { try { return fs.readFileSync(arq, "utf8"); } catch {
 
 function gravarAuto(m = {}) {
   Object.assign(auto, m);
-  fs.mkdirSync(PASTA_ESTADO, { recursive: true });
-  fs.writeFileSync(ARQ_AUTOMATICO, JSON.stringify({ ...auto, rodandoFilho: filho?.pid || null }, null, 2));
+  gravarAtomico(ARQ_AUTOMATICO, JSON.stringify({ ...auto, rodandoFilho: filho?.pid || null }, null, 2));
 }
 
 let ultimoFetch = 0;
@@ -146,6 +145,7 @@ function filaDoProjetoVazia(pj) {
   const rodando = st?.estado === "rodando" && dele.some((t) => t.id === st.tarefa);
   return !rodando && !dele.some((t) => t.status === " ");
 }
+const gerenteLancados = new Map(); // apelido → hora (ms) do último lançamento da rodada (ver podeLancar em gerente_agenda.mjs)
 async function agendaGerente() {
   if (gerenteRodando || CONFIG.somenteTela || CONFIG.gerente === false || !roboAtivo() || !fs.existsSync(ARQ_GERENTE)) return;
   try {
@@ -164,23 +164,35 @@ async function agendaGerente() {
         }, { pessoas: ga.lerPessoas() });
       } catch (e) { console.error("gerente (sozinho):", e.message); }
     }
-    // 2) quando rodar: às 8h (uma vez por dia útil) ou quando a fila do projeto esvaziar (a cada 30 min, no máximo).
-    const porFilaVazia = (x) => {
-      if (!ga || !x.gerenteAuto) return false;
+    // 2) quando rodar: a cada 30 min (60 se bateu no limite de uso), todos os dias e a qualquer hora, contando da última
+    //    conferência; e na hora em que a fila do projeto esvaziar. Sem novidade (digital igual) a rodada só confere e não chama o Claude.
+    const ag = await import(pathToFileURL(path.join(path.dirname(ARQ_GERENTE), "gerente_agenda.mjs")).href);
+    const iv = ag.intervaloAtual(g.PASTA_GERENTE, agora).minutos;
+    const resto = (x) => {
       try {
+        if (!ag.podeLancar(gerenteLancados, x.apelido, agora)) return false; // acabou de ser lançada: dá a vez aos outros
         const r = g.lerTrabalhoDoDia(x.apelido, { agora });
-        if (ga.postasHoje(x.apelido, { agora }) >= ga.MAX_POR_DIA || (r?.rodadas || 0) >= 8) return false;
-        return ga.deveRodarPorFilaVazia(agora, r?.quando || null, filaDoProjetoVazia(x));
+        if (!r) return true; // ainda sem rodada hoje
+        if ((r.rodadas || 0) >= (g.MAX_RODADAS_DIA || ag.MAX_RODADAS_DIA)) return false;
+        const ult = ag.ultimaConferencia(r);
+        if (g.deveRodarDeNovo(agora, ult, { minutos: iv })) return true;
+        if (!ga || !x.gerenteAuto || ga.postasHoje(x.apelido, { agora }) >= ga.MAX_POR_DIA) return false;
+        return ga.deveRodarPorFilaVazia(agora, ult, filaDoProjetoVazia(x), { minutos: iv });
       } catch { return false; }
     };
-    const p = lista.find((x) => g.deveRodarAgora(agora, g.jaRodouAutomaticaHoje(x.apelido, { agora })) || porFilaVazia(x));
+    const p = lista.find(resto);
     if (!p) return;
+    const filaTexto = (() => { const nomes = nomesDoProjeto(p); const st = lerStatusRobo(); return ag.filaParaDigital(lerFila(FILA_PADRAO).tarefas.filter((t) => nomes.includes(t.projeto)), st?.estado === "rodando" ? st.tarefa : ""); })();
     gerenteRodando = true;
+    gerenteLancados.set(p.apelido, agora.getTime());
     fs.mkdirSync(g.PASTA_GERENTE, { recursive: true });
     const log = fs.openSync(path.join(g.PASTA_GERENTE, "rodadas.log"), "a");
     fs.writeSync(log, `\n== ${agora.toLocaleString("pt-BR")} rodada automática: ${p.apelido}\n`);
-    const filho = spawn(process.execPath, [ARQ_GERENTE, p.apelido, "--automatica"], { cwd: path.dirname(path.dirname(ARQ_GERENTE)), windowsHide: true, stdio: ["ignore", log, log] });
-    const fim = () => { gerenteRodando = false; try { fs.closeSync(log); } catch {} };
+    const filho = spawn(process.execPath, [ARQ_GERENTE, p.apelido, "--automatica"], { cwd: path.dirname(path.dirname(ARQ_GERENTE)), windowsHide: true, stdio: ["ignore", log, log], env: { ...process.env, GERENTE_FILA: filaTexto } });
+    // Rodada pendurada (o processo não termina): mata depois de MAX_RODADA_MIN e libera o gerente, em vez de travar até reiniciar.
+    const relogio = setTimeout(() => { try { fs.writeSync(log, `rodada passou de ${ag.MAX_RODADA_MIN} min: encerrada pela fila\n`); } catch {} try { filho.kill(); } catch {} fim(); }, ag.MAX_RODADA_MIN * 60000);
+    let acabou = false;
+    const fim = () => { if (acabou) return; acabou = true; clearTimeout(relogio); gerenteRodando = false; try { fs.closeSync(log); } catch {} };
     filho.on("close", fim); filho.on("error", fim);
   } catch (e) { gerenteRodando = false; console.error("gerente:", e.message); }
 }
@@ -336,6 +348,7 @@ function pagina(nonce) {
   const rodando = st?.estado === "rodando" && processoVivo(st.pid);
   const controle = `<section class="controle ${ativo && !CONFIG.somenteTela ? "on" : "off"}">
     <div><div class="estado">${CONFIG.somenteTela ? "SOMENTE TELA (não executa tarefas)" : ativo ? "ATIVO" : "PAUSADO"}</div>
+      ${CONFIG.erroConfig ? `<div class="erro"><b>Configuração com erro: ${esc(CONFIG.erroConfig)}.</b> Por segurança nada roda até consertar o arquivo ${esc(path.join(path.dirname(FILA_PADRAO), "config.json"))} e ligar a fila de novo.</div>` : ""}
       <div class="mut">${CONFIG.somenteTela ? "Esta tela só mostra a fila e o estado: não começa tarefa, não faz git fetch e não aceita comandos (config \"somenteTela\")." : ativo
         ? `Modo automático ligado: olha a fila a cada ${CONFIG.intervaloSegundos} s e sempre que ela muda; havendo tarefa liberada, o PainelRobô começa sozinho.`
         : "Não começa nenhuma tarefa nova. Se houver uma em andamento, ela termina normalmente."}</div>

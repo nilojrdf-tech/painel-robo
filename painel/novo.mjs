@@ -6,17 +6,23 @@
  */
 import { dadosGeral, dadosProjeto, estadoTarefas, linhasProntas, logoHtml, particular, estadoFetch } from './gerar_painel.mjs'
 import { lerRobo, lerLicoes } from './robo.mjs'
-import { lerTrabalhoDoDia } from './gerente_rodada.mjs'
+import { lerTrabalhoDoDia, PASTA_GERENTE } from './gerente_rodada.mjs'
+import { textosAgenda } from './gerente_agenda.mjs'
+import { trabalhoPendente } from './pergunta_feita.mjs'
 import { estadoRobo, tituloAba, barraEstadoHtml, CSS_ESTADO, textoPar, textoEsperando } from './estado_robo.mjs'
+import { linhasAoVivo, linhasAoVivoGeral, pastasGitComCache } from './ao_vivo.mjs'
 import { doProjeto, itensAlerta, blocoSessoes, duracao, lerAtividade, filtrar } from './atividade.mjs'
 import { resumoDoDia, lerDecisoes } from './gerente_auto.mjs'
 import { classePct, textoPct, detalhePct, NOTA_REGRA } from './fases_percentual.mjs'
 import { ICONE_ABA, SCRIPT_TEMA, BOTAO_TEMA, ehOKit } from './marca/tema.mjs'
 import { simplificar } from './simples.mjs'
 import { VERSAO } from './versao.mjs'
+import { lerResolvidos } from './avisos.mjs'
+import { lerAndamento, andamentoHtml } from './andamento.mjs'
 import { scriptParcial } from './atualizar_parcial.mjs'
 import { PWA_HEAD, BOTAO_AVISOS, SCRIPT_APP } from './app.mjs'
 import { gradeHtml, scriptCartoes } from './cartoes.mjs'
+import { vigiaParaPagina, cartaoVigiaHtml } from './vigia.mjs'
 
 export const CSS_NOVO = `/novo.css?v=${VERSAO.id}`
 // O modo da tela nova tem chave própria (a tela antiga guarda 'painel-modo'): a tela nova SEMPRE abre no modo simples, até o dono escolher os detalhes aqui.
@@ -28,6 +34,8 @@ var mv=document.querySelector('meta[name=painel-versao]'),fv=document.getElement
 if(bv)bv.addEventListener('click',function(){location.reload()});
 function vv(){fetch('/versao.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(mv&&fv&&j&&j.versao&&j.versao!==mv.content)fv.hidden=false}).catch(function(){})}
 setInterval(vv,60000);document.addEventListener('visibilitychange',function(){if(!document.hidden)vv()});window.addEventListener('focus',vv);
+function ad(){var s=document.getElementById('andamento');if(!s||document.hidden)return;fetch('/api/andamento?p='+encodeURIComponent(s.getAttribute('data-p')||''),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&typeof j.html==='string'&&j.html){var t=document.createElement('div');t.innerHTML=j.html;var n=t.firstElementChild;if(n)s.innerHTML=n.innerHTML}}).catch(function(){})}
+setInterval(ad,5000);
 var sel=document.querySelector('.nv-sel');
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;
 if(sel&&sel.open){sel.open=false;var sm=sel.querySelector('summary');if(sm)sm.focus();return}
@@ -79,14 +87,22 @@ function htmlItem(i, lista, robo) {
   if (i.tipo === 'travou') { const t = (robo?.avaliadas || []).find((x) => x.id === i.id); return `<b>${esc(i.id)}</b> · ${esc(String(i.texto).slice(0, 120))} travou${t?.motivo ? `: ${esc(t.motivo)}` : ''}` }
   return `${nome}${esc(limpo(i.texto).slice(0, 220))}`
 }
-const linhaItem = (i, lista, robo, extra = '') => `<div class="li"><span class="selo bco">${esc(i.tipo)}</span><span class="tx">${extra || htmlItem(i, lista, robo)}</span>${i.haMs != null ? `<span class="quando">há ${esc(duracao(i.haMs))}</span>` : ''}</div>`
+/* "Já resolvi": esconde o aviso na tela (grava só em local/painel do PainelRobô; nada muda no CONTROLE.md do projeto). */
+const botaoResolvi = (i, volta) => i.tipo === 'decisão' && i.chave && i.proj ? `<form method="post" action="/acao/resolvido" class="resolvi"><input type="hidden" name="acao" value="marcar"><input type="hidden" name="apelido" value="${esc(i.proj)}"><input type="hidden" name="titulo" value="${esc(i.titulo)}"><input type="hidden" name="texto" value="${esc(i.textoAviso || '')}"><input type="hidden" name="volta" value="${esc(volta)}"><button type="submit" title="Tira este aviso da tela. Não muda nenhum arquivo do projeto.">Já resolvi</button></form>` : ''
+const linhaItem = (i, lista, robo, extra = '', volta = '/novo') => `<div class="li"><span class="selo bco">${esc(i.tipo)}</span><span class="tx">${extra || htmlItem(i, lista, robo)}${i.velha && !extra ? '<span class="sub">ainda vale? (aviso com mais de 3 dias)</span>' : ''}</span>${i.haMs != null ? `<span class="quando">há ${esc(duracao(i.haMs))}</span>` : ''}${botaoResolvi(i, volta)}</div>`
+/* Os avisos marcados "Já resolvi" (de um projeto, ou de todos), com "Desfazer". */
+function resolvidosHtml(apelido, lista, volta) {
+  const marcas = Object.entries(lerResolvidos()).filter(([, m]) => !apelido || m.projeto === apelido).sort((a, b) => (b[1].quando || 0) - (a[1].quando || 0)).slice(0, 30)
+  if (!marcas.length) return ''
+  return `<details class="resolvidos"><summary>Já resolvidos por você (${marcas.length})</summary>${marcas.map(([chave, m]) => `<div class="li"><span class="tx mut">${apelido ? '' : `<b>${esc(nomeDe(lista, m.projeto))}</b> · `}${esc(String(m.titulo || '').slice(0, 160))}</span><form method="post" action="/acao/resolvido" class="resolvi"><input type="hidden" name="acao" value="desfazer"><input type="hidden" name="chave" value="${esc(chave)}"><input type="hidden" name="volta" value="${esc(volta)}"><button type="submit">Desfazer</button></form></div>`).join('')}</details>`
+}
 const par = (x) => textoPar(x?.suas || 0, x?.total || 0)
 /** A seção "Esperando por você": primeiro as suas; depois (se houver) as que só contam no total. enriquecer(i) pode devolver o HTML rico de um item. */
-function secaoEsperando(itens, est, lista, robo, { total = { suas: est.esperando, total: est.total }, enriquecer = () => '', extraFim = '' } = {}) {
+function secaoEsperando(itens, est, lista, robo, { total = { suas: est.esperando, total: est.total }, enriquecer = () => '', extraFim = '', volta = '/novo', apelido = '' } = {}) {
   const suas = itens.filter((i) => i.suas), resto = itens.filter((i) => !i.suas)
   return `<section id="esperando" class="espera" aria-label="Esperando por você"><h2>Esperando por você · ${esc(par(total))}</h2>
-${suas.map((i) => linhaItem(i, lista, robo, enriquecer(i))).join('') || '<div class="li"><span class="tx">Nada esperando por você agora.</span></div>'}
-${resto.length ? `<h3 class="sub-h">Na fila do robô · só contam no total (${resto.length})</h3>${resto.map((i) => linhaItem(i, lista, robo)).join('')}` : ''}${extraFim}
+${suas.map((i) => linhaItem(i, lista, robo, enriquecer(i), volta)).join('') || '<div class="li"><span class="tx">Nada esperando por você agora.</span></div>'}
+${resto.length ? `<h3 class="sub-h">Na fila do robô · só contam no total (${resto.length})</h3>${resto.map((i) => linhaItem(i, lista, robo)).join('')}` : ''}${resolvidosHtml(apelido, lista, volta)}${extraFim}
 <p class="nota tec">${esc(REGRA_ESPERANDO)}</p></section>`
 }
 
@@ -150,9 +166,12 @@ export function progressoPlano(plano) {
   if (pcts.every((x) => x == null)) return { pct: null, texto: `${fs.length} fases · sem percentual` }
   const pct = Math.round(pcts.reduce((s, x) => s + (x ?? 0), 0) / fs.length)
   const i = fs.findIndex((f) => (f.andamento?.pct ?? 0) < 100)
-  return { pct, texto: i < 0 ? `${fs.length} fases · todas feitas` : `${fs[i].n.toLowerCase()} de ${fs.length} · ${limpo(fs[i].titulo)}` }
+  return { pct, texto: i < 0 ? `${fs.length} fases · todas feitas` : `primeira fase que falta: ${fs[i].n.toLowerCase()} de ${fs.length} · ${limpo(fs[i].titulo)}` }
 }
 const barra = (pct, g = false) => `<div class="barra${g ? ' g' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`
+const textoAjudantes = (l) => l.ajudantes?.length ? ` · ${l.ajudantes.length} ${plural(l.ajudantes.length, 'ajudante rodando', 'ajudantes rodando')}: ${l.ajudantes.slice(0, 3).map((a) => String(a).slice(0, 60)).join('; ')}${l.ajudantes.length > 3 ? '…' : ''}` : ''
+const linhaTrab = (x) => `<div class="lin"><code style="min-width:180px">${esc(x.pasta)}</code><div style="flex:1;min-width:200px"><div class="barra${x.pct == null ? ' indet' : ''}"${x.pct != null ? ` role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${x.pct}"` : ' role="progressbar" aria-label="trabalhando"'}>${x.pct != null ? `<i style="width:${x.pct}%"></i>` : '<i></i>'}</div><div class="sub">${esc(x.texto)}</div></div>${selo(...x.quem)}</div>`
+const secaoTrabalhando = (linhas) => `<section class="card" id="trabalhando" aria-label="Trabalhando agora"><h2>Trabalhando agora · ${linhas.length}</h2>${linhas.map(linhaTrab).join('') || '<p class="vazio">Nada rodando agora.</p>'}</section>`
 const rotuloRobo = (est) => est.estado === 'trabalhando' ? ['ok', '● robô trabalhando'] : est.estado === 'pausado' ? ['mut', '● robô pausado'] : est.estado === 'precisa' ? ['am', '● robô precisa de você'] : ['ok', '● robô ativo']
 
 /* ================= visão geral ================= */
@@ -171,15 +190,23 @@ export async function paginaNovoGeral({ nonce = '' } = {}) {
     else if (!p.github) selos.push(selo('mut', 'sem GitHub'))
     else if (r.pr?.erro) selos.push(selo('al', 'GitHub indisponível'))
     else if (r.pr) {
-      selos.push(r.pr.vermelhos ? selo('al', 'CI vermelho') : selo('ok', 'CI verde'))
+      if (r.pr.abertos) selos.push(r.pr.vermelhos ? selo('al', 'CI vermelho') : selo('ok', 'CI verde'))
       selos.push(selo('mut', r.pr.abertos ? `${r.pr.abertos} ${plural(r.pr.abertos, 'PR', 'PRs')}` : 'sem PR'))
       if (r.pr.conflito) selos.push(selo('al', `${r.pr.conflito} em conflito`))
     }
     const pr = progressoPlano(r.plano)
-    const prog = pr ? `<div class="prog">${pr.pct != null ? barra(pr.pct) : ''}<div class="t">${esc(pr.texto)}${pr.pct != null ? ` · ${pr.pct}%` : ''}</div></div>` : '<div class="prog"><div class="t">plano ainda sendo lido</div></div>'
+    const prog = pr ? `<div class="prog">${pr.pct != null ? barra(pr.pct) : ''}<div class="t">${esc(pr.texto)}${pr.pct != null ? ` · ${pr.pct}%` : ''}</div></div>` : '<div class="prog"><div class="t">este projeto não tem plano cadastrado</div></div>'
     return `<a class="cartao card" href="/novo/p/${esc(p.apelido)}"><div class="cab">${logoNovo(p, true)}<div><h3>${nomeLogo(p)}</h3><div class="repo tec">${esc(p.github || '')}</div></div></div>
 <div class="selos">${selos.join('')}</div>${prog}<div class="quando tec">${esc(p.pasta)}${r.branch ? ` · branch ${esc(r.branch)}` : ''}${r.ultimo ? ` · último na ${esc(r.ref)}: ${esc(r.ultimo.hash)} ${ha(r.ultimo.quando)}` : ''}</div></a>`
   }
+  // Trabalhando agora, em todos os projetos: a fila, a ronda do gerente, pastas com arquivo mudando e sessões do Claude (mesmo fora dos projetos cadastrados).
+  const linhasGeral = []
+  const rsG = robo?.status
+  if (rsG?.estado === 'rodando') linhasGeral.push({ pasta: rsG.pasta || 'fila', pct: Math.round(((rsG.etapa || 1) / 3) * 100), texto: `etapa ${rsG.etapa || 1} de 3 · fila de tarefas ${rsG.tarefa || ''}: ${rsG.descricao || ''}`, quem: ['ok', 'fila'] })
+  for (const pg of est.projetos || []) if (pg.rodando) linhasGeral.push({ pasta: pg.nome || pg.apelido, pct: null, texto: 'gerente fazendo a ronda (lê o projeto e decide o próximo passo)', quem: ['ok', 'gerente'] })
+  const jaTem = new Set(linhasGeral.map((x) => String(x.pasta).toLowerCase()))
+  let vivasG = []; try { vivasG = linhasAoVivoGeral({ lista, atividade, agora: Date.now() }) } catch { /* sem git */ }
+  for (const l of vivasG.filter((x) => !jaTem.has(x.pasta.toLowerCase()))) linhasGeral.push({ pasta: l.proj ? `${nomeDe(lista, l.proj) || l.proj} · ${l.pasta}` : l.pasta, pct: null, texto: `${l.proj ? '' : 'pasta fora dos projetos cadastrados · '}${l.texto} · há ${duracao(Date.now() - l.desde)}${textoAjudantes(l)}`, quem: ['ok', 'agora'] })
   const [rc, rt] = rotuloRobo(est)
   const fila = robo.ausente || robo.erro ? null : robo
   const faixa = `<section class="card robo-faixa" aria-label="Robô">${selo(rc, rt)}<span class="tx">${est.estado === 'trabalhando' ? esc(est.agoraTexto) : est.estado === 'ligado' && est.proximaRodadaTexto ? `Nada rodando · próxima rodada em ${esc(est.proximaRodadaTexto)}` : est.estado === 'pausado' ? 'Robô pausado' : 'Nada rodando agora'}</span>
@@ -188,9 +215,12 @@ ${fila ? `<span class="sub">fila: ${fila.avaliadas.filter((t) => t.situacao === 
   const corpo = `${erro ? aviso(erro) : ''}${recusados.length ? aviso(`Projetos fora do seletor por erro no projetos.json: ${recusados.map((x) => `${x.nome} (${x.motivo})`).join('; ')}`) : ''}
 <div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>Visão geral</h1><p class="nv-sub">${esc(resumo)}</p></div>${botaoModo}</div>
 ${gradeHtml('geral', [
+  { id: 'andamento', w: 2, html: andamentoHtml(lerAndamento()) },
   { id: 'esperando', w: 2, html: secaoEsperando(itens, est, lista, robo) },
   { id: 'alertas', w: 2, html: nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : '' },
+  { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigiaParaPagina()) },
   { id: 'robo-faixa', w: 2, html: faixa },
+  { id: 'trabalhando', w: 2, html: secaoTrabalhando(linhasGeral) },
   { id: 'projetos', w: 2, html: `<section class="cartoes" aria-label="Projetos">${resumos.map(cartao).join('')}</section>` },
   { id: 'plano-dia', w: 2, html: resumoPlanosHtml(lista) },
   { id: 'sessoes', w: 2, html: `<section class="card sessoes" id="sessoes">${blocoSessoes(atividade, { titulo: 'h2', volta: '/novo' })}</section>` },
@@ -214,6 +244,16 @@ ${comLink && (projeto.painelBonito || projeto.plano) ? `<a class="mais" href="/n
 const ROT_ROBO = { feita: 'concluída', espera_voce: 'esperando revisão', travada: 'travou', pronta: 'pronta', aguarda: 'aguarda', area: 'área ocupada', pasta: 'pasta impedida', tentada: 'já tentada' }
 const CLASSE_ROBO = { feita: 'mut', espera_voce: 'am', travada: 'al', pronta: 'ink', aguarda: 'mut', area: 'mut', pasta: 'am', tentada: 'mut' }
 const CI = { verde: ['ok', 'verde'], vermelho: ['al', 'vermelho'], rodando: ['am', 'rodando'], sem: ['mut', 'não rodou'] }
+
+/* Linha da main: CI do último commit da main (rodando/verde/vermelho com link); "não rodou" só sem execução. */
+export function seloCIMain(a, c) {
+  if (a.branch === 'main' && c && !c.semGithub && !c.erro) {
+    const [cl, txt] = CI[c.estado] || CI.sem
+    const s = selo(cl, txt)
+    return c.url && c.estado !== 'sem' ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${s}</a>` : s
+  }
+  return selo('mut', 'não rodou')
+}
 
 export async function paginaNovoProjeto(projeto, { nonce = '', atualizarHref = '', prontoTodas = false } = {}) {
   const t0 = Date.now()
@@ -244,7 +284,11 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
   if (rs?.estado === 'rodando') linhasTrab.push({ pasta: rs.pasta, pct: Math.round(((rs.etapa || 1) / 3) * 100), texto: `etapa ${rs.etapa || 1} de 3 · robô ${rs.tarefa}: ${rs.descricao || ''}`, quem: ['ok', 'robô'] })
   for (const { t, p, parado, paradoQ, ultimaAtiv } of estadoTarefas(d).filter((x) => !x.antiga && !x.pronto))
     linhasTrab.push({ pasta: t.pasta, pct: p && !p.invalido ? Math.round((p.n / p.total) * 100) : null, texto: `${p && !p.invalido ? `etapa ${p.n} de ${p.total} · ` : ''}${simplificar(String(t.oque).replace(/^\s*PARAD[OA]\s*(\([^)]*\))?\s*[—–-]\s*/i, ''))}${paradoQ ? ` (parado? última atividade às ${ultimaAtiv})` : parado ? ' (parado)' : ''}`, quem: parado ? ['mut', paradoQ ? 'parado?' : 'parado'] : ['mut', 'sessão'] })
-  const trab = `<section class="card" aria-label="Trabalhando agora"><h2>Trabalhando agora · ${linhasTrab.length}</h2>${linhasTrab.map((x) => `<div class="lin"><code style="min-width:180px">${esc(x.pasta)}</code><div style="flex:1;min-width:200px"><div class="barra${x.pct == null ? ' indet' : ''}">${x.pct != null ? `<i style="width:${x.pct}%"></i>` : '<i></i>'}</div><div class="sub">${esc(x.texto)}</div></div>${selo(...x.quem)}</div>`).join('') || '<p class="vazio">Nada rodando agora.</p>'}</section>`
+  // O que acontece de verdade: pastas com arquivo mudando ou commit recente e sessões ativas (mesma pasta do CONTROLE.md = uma linha só).
+  const noControle = new Set(linhasTrab.map((x) => String(x.pasta).toLowerCase()))
+  let vivas = []; try { vivas = linhasAoVivo({ pastas: pastasGitComCache(projeto.pasta), sessoes: d.atividade?.trabalhando || [], agora: Date.now() }) } catch { /* sem git */ }
+  for (const l of vivas.filter((x) => !noControle.has(x.pasta.toLowerCase()))) linhasTrab.push({ pasta: l.pasta, pct: null, texto: `${l.texto} · há ${duracao(Date.now() - l.desde)}${textoAjudantes(l)}`, quem: ['ok', 'agora'] })
+  const trab = secaoTrabalhando(linhasTrab)
 
   // alertas
   const alertasSess = itensAlerta(d.atividade, { comProjeto: false })
@@ -258,7 +302,7 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
     const w = porPasta.get(a.pasta)
     const pr = w?.branch && v.prPorBranch.get(w.branch)
     const ci = pr ? CI[pr.ci] || CI.sem : null
-    return `<tr${a.ordem ? ' class="feito"' : ''}><td><code>${esc(a.nome)}</code>${a.fazendo ? `<small>${esc(a.fazendo.length > 110 ? a.fazendo.slice(0, 109) + '…' : a.fazendo)}</small>` : ''}</td><td><code>${esc(a.branch)}</code></td><td>${w?.naoEnviados > 0 ? `${w.naoEnviados} ${plural(w.naoEnviados, 'commit', 'commits')}` : '—'}</td><td>${pr ? `#${pr.numero}` : 'sem PR'}</td><td>${ci ? selo(ci[0], ci[1]) : selo('mut', 'não rodou')}</td><td>${a.situacao.map(([c, t]) => selo({ ok: 'ok', and: 'am', blq: 'al', pen: 'mut', ac: 'ok' }[c] || 'mut', t)).join(' ')}</td></tr>`
+    return `<tr${a.ordem ? ' class="feito"' : ''}><td><code>${esc(a.nome)}</code>${a.fazendo ? `<small>${esc(a.fazendo.length > 110 ? a.fazendo.slice(0, 109) + '…' : a.fazendo)}</small>` : ''}</td><td><code>${esc(a.branch)}</code></td><td>${w?.naoEnviados > 0 ? `${w.naoEnviados} ${plural(w.naoEnviados, 'commit', 'commits')}` : '—'}</td><td>${pr ? `#${pr.numero}` : 'sem PR'}</td><td>${ci ? selo(ci[0], ci[1]) : seloCIMain(a, d.vivo.ciMain)}</td><td>${a.situacao.map(([c, t]) => selo({ ok: 'ok', and: 'am', blq: 'al', pen: 'mut', ac: 'ok' }[c] || 'mut', t)).join(' ')}</td></tr>`
   }).join('')
   const emAnd = `<section class="card" aria-label="Em andamento"><h2>Em andamento</h2><div class="rolar"><table><thead><tr><th>Pasta</th><th>Branch</th><th>À frente</th><th>PR</th><th>CI</th><th>Situação</th></tr></thead><tbody>${andamento || '<tr><td colspan="6" class="vazio">Nenhuma pasta de trabalho.</td></tr>'}</tbody></table></div></section>`
 
@@ -301,9 +345,11 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
 <div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>${nomeLogo(projeto)}</h1><p class="nv-sub">${subt}</p></div>${botaoModo}</div>
 ${normais}
 ${gradeHtml(`p/${projeto.apelido}`, [
-  { id: 'esperando', w: 2, html: secaoEsperando(meus, est, lista, v.robo, { total: pj, enriquecer: rico, extraFim: `<p class="nota tec">${esc(controleNota)}</p>` }) },
+  { id: 'esperando', w: 2, html: secaoEsperando(meus, est, lista, v.robo, { total: pj, enriquecer: rico, volta: `/novo/p/${projeto.apelido}`, apelido: projeto.apelido, extraFim: `<p class="nota tec">${esc(controleNota)}</p>` }) },
+  { id: 'andamento', w: 2, html: andamentoHtml(lerAndamento(), { apelido: projeto.apelido }) },
   { id: 'git-pendente', w: 2, html: gitHtml },
   { id: 'alertas', w: 2, html: alertas },
+  { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigiaParaPagina(), projeto.apelido) },
   { id: 'trabalhando', w: 2, html: trab },
   { id: 'gerente', w: 1, html: gerente },
   { id: 'fases', w: 1, html: fasesHtml },
@@ -384,7 +430,7 @@ const hojeLocal = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-$
    "Pausar/Ligar gerente" usa o POST /acao/gerente que já existia (checa a origem). */
 export function planoDoDiaHtml(projeto, { volta, porta } = {}) {
   if (!projeto.gerente) return `<section class="card" id="gerente" aria-label="Plano do dia"><h2>Plano do dia</h2><p class="nota">Este projeto não tem gerente ligado.</p></section>`
-  const r = lerTrabalhoDoDia(projeto.apelido)
+  const r = trabalhoPendente(lerTrabalhoDoDia(projeto.apelido), projeto)
   let s = { pausado: false, postas: 0, limite: 0, respondidas: 0, custoUSD: 0 }
   let decisoes = []
   try { s = resumoDoDia(projeto) } catch { /* sem registro */ }
@@ -395,11 +441,12 @@ export function planoDoDiaHtml(projeto, { volta, porta } = {}) {
   let corpo
   if (!r) corpo = '<p class="nota">O gerente ainda não rodou hoje.</p>'
   else if (!r.ok) corpo = `<p class="nota aviso">Sem trabalho do dia: ${esc(r.aviso)}</p>`
-  else corpo = `${r.ultimaFalha ? `<p class="nota aviso">A rodada das ${horaMin(Date.parse(r.ultimaFalha.quando))} falhou (${esc(r.ultimaFalha.aviso)}); abaixo, o trabalho da última rodada que deu certo.</p>` : ''}<p class="nota" style="margin:0 0 8px">Só proposta: nada entra na fila sem o seu OK (ou sem as regras de pôr sozinho).</p>
+  else corpo = `${r.ultimaFalha ? `<p class="nota aviso">A rodada das ${horaMin(Date.parse(r.ultimaFalha.quando))} falhou (${esc(r.ultimaFalha.aviso)}); abaixo, o trabalho da última rodada que deu certo.</p>` : ''}<p class="nota" style="margin:0 0 8px">Só proposta: nada entra na fila sem o seu OK (ou sem as regras de pôr sozinho).${r.resolvidas ? ` · ${r.resolvidas} já resolvida(s) saíram` : ''}</p>
 ${(r.perguntas || []).map((x) => `<div class="lin"><span class="selo am">pergunta</span><span class="tx">${esc(x.texto)}${x.sugestao ? `<span class="sub">Sugestão: ${esc(x.sugestao)}</span>` : ''}</span></div>`).join('')}
 ${(r.tarefas || []).map((x) => `<div class="lin"><span class="selo ink">${esc(x.prioridade)}</span><span class="tx"><b>${esc(x.titulo)}</b>${x.fase ? ` <span class="quando">· Fase ${esc(x.fase)}</span>` : ''}<span class="sub">Por quê: ${esc(x.porque || x.item)}</span><span class="sub tec">onde: ${esc((x.escopo || []).join(', '))} · até ${esc(x.maxArquivos)} arquivos${x.dependeDe ? ` · depende de ${esc(x.dependeDe)}` : ''}</span></span>${estadoSelo(x)}${botoes(x)}</div>`).join('') || '<p class="vazio">Nenhuma tarefa proposta hoje.</p>'}`
   const dec = decisoes.length ? `<details class="rec" open><summary>Decisões de hoje · ${decisoes.length}</summary><ul class="lista-simples">${decisoes.map((d) => `<li><span class="quando">${horaMin(Date.parse(d.quando))}</span> <b>${esc(d.decisao)}</b>: ${esc(d.item)} <span class="mut">— ${esc(d.motivo)}</span></li>`).join('')}</ul></details>` : ''
-  const rodou = r?.quando ? `Rodou às ${horaMin(Date.parse(r.quando))}` : 'Ainda não rodou hoje'
+  const ta = textosAgenda(lerTrabalhoDoDia(projeto.apelido), PASTA_GERENTE)
+  const rodou = `${ta.ultima} · ${ta.proxima}${ta.limite ? ` · ${ta.limite}` : ''}`
   return `<section class="card plano-dia" id="gerente" aria-label="Plano do dia"><div class="topo"><h2>Plano do dia</h2>${selo(s.pausado ? 'mut' : 'ok', s.pausado ? 'gerente pausado' : 'gerente ligado')}${pausa}</div>
 <p class="nota" style="margin:0 0 8px">${esc(rodou)} · custo do dia US$ ${Number(s.custoUSD || 0).toFixed(2)} · ${s.postas}${s.limite ? ` de ${s.limite}` : ''} tarefas postas sozinho · ${s.respondidas} pergunta(s) respondida(s)</p>
 ${corpo}${dec}</section>`
@@ -408,7 +455,7 @@ ${corpo}${dec}</section>`
 /* Um resumo por projeto, para a visão geral. */
 export function resumoPlanosHtml(lista) {
   const cartoes = lista.filter((p) => p.gerente).map((p) => {
-    const r = lerTrabalhoDoDia(p.apelido)
+    const r = trabalhoPendente(lerTrabalhoDoDia(p.apelido), p)
     let s = { pausado: false, custoUSD: 0, postas: 0 }
     try { s = resumoDoDia(p) } catch { /* sem registro */ }
     const t = r?.ok ? r.tarefas || [] : []

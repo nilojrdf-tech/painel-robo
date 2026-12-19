@@ -59,7 +59,7 @@ test('trabalhando pelo gerente: marcador RODANDO com PID vivo; PID morto não co
   writeFileSync(arquivoRodando('teste', ger), JSON.stringify({ pid: process.pid, texto: 'montando o plano do dia' }))
   let e = est()
   assert.equal(e.estado, 'trabalhando'); assert.match(e.agoraTexto, /montando o plano do dia \(Projeto Teste\)/)
-  assert.match(barraEstadoHtml(e, { formPausa: (a, ac, r) => `<form>${a}${ac}${r}</form>` }), /<form>teste?pausarPausar gerente<\/form>|<form>testepausarPausar gerente<\/form>/)
+  assert.match(barraEstadoHtml(e, { formPausa: (a, ac, r) => `<form>${a}${ac}${r}</form>` }), /<form>teste?pausarPausar gerente · [^<]*<\/form>|<form>testepausarPausar gerente · [^<]*<\/form>/)
   writeFileSync(arquivoRodando('teste', ger), JSON.stringify({ pid: 2147483646 }))
   assert.notEqual(est().estado, 'trabalhando')
 })
@@ -94,6 +94,7 @@ test('prioridade: trabalhando ganha de precisa, e mostra o contador âmbar', () 
 async function portaLivre() { return new Promise((ok, er) => { const s = net.createServer().once('error', er).listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)) }) }) }
 
 test('a barra é a mesma no painel (gráficos) e na tela da fila', async () => {
+  process.env.PAINEL_AO_VIVO = '0' // sem leitura do git em segundo plano: o teste compara duas barras que precisam do mesmo estado fixo
   limpar(); fila('- [~] T1 | ALTA | Area: a | Depende: nenhuma | Pasta: P | uma\n')
   const porta = await portaLivre()
   writeFileSync(join(dados, 'config.json'), JSON.stringify({ pastaBase: '..', porta, intervaloSegundos: 1, somenteTela: true }))
@@ -107,6 +108,7 @@ test('a barra é a mesma no painel (gráficos) e na tela da fila', async () => {
     const miolo = (h) => /<div class="estbar[^"]*" data-estado="[a-z]+">.*?<div class="estpills">/s.exec(h)?.[0]
     assert.ok(miolo(tela), 'a tela da fila tem a barra')
     assert.equal(miolo(tela), miolo(painel.html))
+    delete process.env.PAINEL_AO_VIVO
     const titulo = (h) => /<title>([^<]*)<\/title>/.exec(h)?.[1]
     assert.equal(titulo(tela), '(1) PainelRobô'); assert.equal(painel.titulo, '(1) PainelRobô')
     assert.match(tela, /href="http:\/\/127\.0\.0\.1:\d+\/"[^>]*>← Voltar ao painel/)

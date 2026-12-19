@@ -10,7 +10,7 @@
 // O arquivo fica na pasta do robô, fora do git do projeto (não suja PR) e fora do git do robô.
 import fs from "node:fs";
 import path from "node:path";
-import { CONFIG, PASTA_DADOS, PASTA_ESTADO } from "./escalonador.mjs";
+import { CONFIG, PASTA_DADOS, PASTA_ESTADO, gravarAtomico } from "./escalonador.mjs";
 
 export const ARQ_DESCOBERTAS = path.resolve(PASTA_DADOS, CONFIG.arquivoDescobertas || "DESCOBERTAS.md");
 export const ARQ_PENDENTES = path.join(PASTA_ESTADO, "descobertas_pendentes.json");
@@ -46,13 +46,6 @@ const area = (a) => { const x = String(a || "").trim().toLowerCase(); return !x 
 /** Chave para não repetir: o texto sem acento, minúsculo, só letras e números, até 80 caracteres. */
 export function chave(texto) {
   return limparTexto(texto).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
-}
-
-function gravarAtomico(arq, conteudo) {
-  fs.mkdirSync(path.dirname(arq), { recursive: true });
-  const tmp = `${arq}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, conteudo);
-  fs.renameSync(tmp, arq);
 }
 
 /** Lições aprovadas: [{ chave, area, texto, origem, linha }]. */

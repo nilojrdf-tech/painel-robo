@@ -132,7 +132,7 @@ test('a cada 20 mensagens novas pede o resumo e guarda', async () => {
 const falso = join(raiz, 'claude-falso.mjs')
 writeFileSync(falso, `let e='';process.stdin.on('data',d=>e+=d).on('end',()=>{console.log(JSON.stringify({result:JSON.stringify({resposta:'Resposta de teste',resumo:null}),total_cost_usd:0.01,usage:{}}))})\n`)
 const PORTA = await portaLivre()
-const filho = spawn(process.execPath, [join(aqui, 'painel-servidor.mjs')], { env: { ...process.env, CHAT_DADOS: sub('chat-servidor'), PAINEL_PORTA: String(PORTA), CLAUDE_CMD: `"${process.execPath}" "${falso}"` }, stdio: 'ignore' })
+const filho = spawn(process.execPath, [join(aqui, 'painel-servidor.mjs')], { env: { ...process.env, CHAT_DADOS: sub('chat-servidor'), PAINEL_AO_VIVO: '0', PAINEL_PORTA: String(PORTA), CLAUDE_CMD: `"${process.execPath}" "${falso}"` }, stdio: 'ignore' })
 after(() => { try { filho.kill() } catch { /* ok */ } })
 const base = `http://127.0.0.1:${PORTA}`
 async function esperar() { for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/chat/geral.json')).ok) return } catch { /* ainda subindo */ } await new Promise((r) => setTimeout(r, 250)) } throw new Error('painel não subiu') }
@@ -208,4 +208,36 @@ test('chat no celular: tela cheia (100dvh), alvos >= 44px, fonte 16px e ajuste p
   for (const f of ['gerar_painel.mjs', 'novo.mjs']) {
     assert.match((await import('node:fs')).readFileSync(new URL('./' + f, import.meta.url), 'utf8'), /interactive-widget=resizes-content/)
   }
+})
+
+/* ---- auditoria do back end (18/12/2026) ---- */
+test('trava velha de outro processo (painel caiu no meio da resposta) não prende a conversa', () => {
+  const p = sub('trava-velha')
+  // processo vivo (o pai deste teste), mas a trava tem mais de 10 minutos: é sobra de uma queda
+  writeFileSync(join(p, 'teste.ocupado'), JSON.stringify({ pid: process.ppid, desde: Date.now() - chat.TRAVA_VELHA_MS - 1000 }))
+  assert.equal(chat.ocupada('teste', { pasta: p }), false)
+  // trava recente do mesmo processo vivo: continua valendo
+  writeFileSync(join(p, 'teste.ocupado'), JSON.stringify({ pid: process.ppid, desde: Date.now() }))
+  assert.equal(chat.ocupada('teste', { pasta: p }), true)
+})
+
+test('a tela não envia enquanto o robô responde e só apaga o rascunho quando envia', () => {
+  const src = readFileSync(join(aqui, 'chat.mjs'), 'utf8')
+  assert.match(src, /addEventListener\('submit',function\(ev\)\{if\(p\.classList\.contains\('ocupado'\)\)\{ev\.preventDefault\(\);return\}sessionStorage\.removeItem\(ch\)\}\)/)
+})
+
+test('cliente que fecha a conexão no meio do envio não derruba o painel', async () => {
+  await esperar()
+  const { connect } = await import('node:net')
+  for (const rota of ['/acao/chat', '/acao/ganchos', '/acao/resolvido']) {
+    await new Promise((ok) => {
+      const s = connect(PORTA, '127.0.0.1', () => {
+        s.write(`POST ${rota} HTTP/1.1\r\nHost: 127.0.0.1:${PORTA}\r\nOrigin: ${base}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 500\r\n\r\nconversa=teste&texto=pela+metade`)
+        setTimeout(() => { s.destroy(); ok() }, 150)
+      })
+      s.on('error', () => ok())
+    })
+  }
+  await new Promise((r) => setTimeout(r, 300))
+  assert.equal((await fetch(base + '/chat/geral.json')).status, 200)
 })

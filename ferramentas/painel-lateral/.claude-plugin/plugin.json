@@ -1,0 +1,1 @@
+{ "name": "painel-andamento", "version": "0.1.0", "description": "Painel na lateral com as tarefas do PainelRobô: barras, percentuais, previsão e hora de término", "types": "./types/index.d.ts" }

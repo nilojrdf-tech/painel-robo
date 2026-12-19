@@ -229,3 +229,206 @@ test('pedido leva a lista de arquivos e o limite de leituras', () => {
   assert.match(p, /ARQUIVOS DO PROJETO:\nsrc\/login\.mjs\nREADME\.md/)
   assert.match(p, /NO MÁXIMO 4 arquivos/)
 })
+
+import { deveRodarDeNovo } from './gerente_rodada.mjs'
+import { trabalhoPendente } from './pergunta_feita.mjs'
+
+test('agenda de 30 min: qualquer dia e hora; antes de 30 min não; sem última não', () => {
+  const sab = (h, m = 0) => new Date(2026, 11, 19, h, m)
+  const ult = sab(2, 0).toISOString()
+  assert.equal(deveRodarDeNovo(sab(2, 30), ult, { minutos: 30 }), true)
+  assert.equal(deveRodarDeNovo(sab(2, 29), ult), false)
+  assert.equal(deveRodarDeNovo(sab(23, 40), sab(23, 0).toISOString()), true)
+  assert.equal(deveRodarDeNovo(sab(14), ult, { minutos: 60 }), true)
+  assert.equal(deveRodarDeNovo(sab(2, 45), ult, { minutos: 60 }), false)
+  assert.equal(deveRodarDeNovo(sab(14), null), false)
+})
+
+test('pedido leva as entregas juntadas e a instrução de conferir', () => {
+  const resumo = resumoGerente({ plano: PLANO, controle: CONTROLE })
+  const p = montarPedido({ nome: 'Proj' }, resumo, '', [], [{ titulo: 'Tela de login nova' }])
+  assert.match(p, /ENTREGAS JUNTADAS NOS ÚLTIMOS 3 DIAS/)
+  assert.match(p, /- Tela de login nova/)
+  assert.match(p, /confira no código e no plano/)
+})
+
+test('trabalhoPendente: some o coberto por entrega posterior; sensível e com estado ficam', () => {
+  const quando = new Date(2026, 11, 14, 10).toISOString()
+  const depois = Date.parse(quando) + 3600000
+  const r = { ok: true, quando, perguntas: [{ texto: 'Posso fazer relatório mensal exportação planilhas?' }, { texto: 'Apagar banco relatório mensal exportação planilhas servidor?' }, { texto: 'Outra coisa totalmente diferente sobre cores' }],
+    tarefas: [{ titulo: 'Exportação planilhas relatório mensal', item: 'x' }, { titulo: 'Exportação planilhas relatório mensal', item: 'x', estado: 'na fila' }, { titulo: 'Algo sem relação nenhuma', item: 'y' }] }
+  const entregas = [{ titulo: 'Relatório mensal com exportação para planilhas', quando: depois }]
+  const o = trabalhoPendente(r, { pasta: 'x' }, { entregas })
+  assert.equal(o.tarefas.length, 2)
+  assert.ok(o.tarefas.some((t) => t.estado === 'na fila'))
+  assert.equal(o.perguntas.length, 2)
+  assert.equal(o.resolvidas, 2)
+  const antes = trabalhoPendente(r, { pasta: 'x' }, { entregas: [{ ...entregas[0], quando: Date.parse(quando) - 1000 }] })
+  assert.equal(antes.resolvidas, 0)
+  assert.equal(r.tarefas.length, 3)
+})
+
+test('teto diário de rodadas com IA é 24', async () => {
+  const { MAX_RODADAS_DIA } = await import('./gerente_rodada.mjs')
+  assert.equal(MAX_RODADAS_DIA, 24)
+})
+
+test('rodada pela linha de comando termina (sem ciclo de importação que deixa a rodada pendurada)', async () => {
+  const { spawnSync } = await import('node:child_process')
+  const { fileURLToPath } = await import('node:url')
+  const { raiz } = projetoFalso()
+  const vazio = join(raiz, 'projetos-vazio.json')
+  writeFileSync(vazio, JSON.stringify({ projetos: [] }))
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./gerente_rodada.mjs', import.meta.url)), 'nao-existe'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, PAINEL_PROJETOS: vazio, PAINEL_GERENTE_DADOS: join(raiz, 'ger-cli') } })
+  assert.doesNotMatch(`${r.stdout}${r.stderr}`, /unsettled top-level await/)
+})
+
+import { impressaoDigital, filaParaDigital, textosAgenda, intervaloAtual, ehErroDeLimite } from './gerente_agenda.mjs'
+
+const base = { commit: 'abc', plano: 'p', controle: 'c', perguntas: '', fila: 'T1:[ ]' }
+test('digital: igual não muda; commit novo, pergunta nova, fila mudada e tarefa travada mudam', () => {
+  const d = impressaoDigital(base)
+  assert.equal(impressaoDigital({ ...base }), d)
+  assert.notEqual(impressaoDigital({ ...base, commit: 'def' }), d)
+  assert.notEqual(impressaoDigital({ ...base, perguntas: '## nova' }), d)
+  assert.notEqual(impressaoDigital({ ...base, fila: filaParaDigital([{ id: 'T1', status: '!' }]) }), impressaoDigital({ ...base, fila: filaParaDigital([{ id: 'T1', status: 'x' }]) }))
+})
+
+async function rodar(origem, filaTexto, pasta, executar, extra = {}) {
+  const { projeto } = projetoFalso()
+  return { projeto, r: await rodadaProjeto(projeto, { pasta, origem, executar, filaTexto, ...extra }) }
+}
+const OK = (n) => async () => { n.v++; return { ok: true, texto: '{"tarefas":[],"respostas":[],"perguntas":[],"riscos":[]}', custoUSD: 0.1, tokens: 1 } }
+
+test('ronda automática: digital igual pula sem chamar o Claude e registra nada novo; fila diferente roda', async () => {
+  const pasta = mkdtempSync(join(tmpdir(), 'ger-'))
+  const { projeto } = projetoFalso()
+  const n = { v: 0 }
+  await rodadaProjeto(projeto, { pasta, origem: 'automatica', executar: OK(n), filaTexto: 'a' })
+  assert.equal(n.v, 1)
+  const r2 = await rodadaProjeto(projeto, { pasta, origem: 'automatica', executar: OK(n), filaTexto: 'a' })
+  assert.equal(n.v, 1); assert.equal(r2.pulou, true)
+  const dia = lerTrabalhoDoDia('teste', { pasta })
+  assert.equal(dia.nadaNovo, 1); assert.equal(dia.rodadas, 1); assert.ok(dia.conferidoEm)
+  assert.match(readFileSync(join(pasta, 'rodadas.log'), 'utf8'), /nada novo/)
+  assert.match(textosAgenda(dia, pasta).ultima, /nada novo/)
+  await rodadaProjeto(projeto, { pasta, origem: 'automatica', executar: OK(n), filaTexto: 'b' })
+  assert.equal(n.v, 2)
+  await rodadaProjeto(projeto, { pasta, origem: 'manual', executar: OK(n), filaTexto: 'b' })
+  assert.equal(n.v, 3) // manual sempre roda
+})
+
+test('limite de uso: erro de cota liga o intervalo de 60 min e avisa; texto da próxima ronda', async () => {
+  const pasta = mkdtempSync(join(tmpdir(), 'ger-'))
+  const { projeto } = projetoFalso()
+  const n = { v: 0 }
+  await rodadaProjeto(projeto, { pasta, origem: 'automatica', executar: OK(n), filaTexto: 'a', gasto: [], modelos: { metaDiariaUSD: 0 } })
+  const r = await rodadaProjeto(projeto, { pasta, origem: 'automatica', executar: async () => ({ ok: false, erro: 'Claude AI usage limit reached' }), filaTexto: 'z', gasto: [], modelos: { metaDiariaUSD: 0 } })
+  assert.match(r.avisoLimite, /limite/)
+  assert.equal(intervaloAtual(pasta).minutos, 60)
+  assert.ok(r.perguntas.some((p) => /60 minutos/.test(p.texto)))
+  const t = textosAgenda(lerTrabalhoDoDia('teste', { pasta }), pasta)
+  assert.match(t.limite, /60 min por causa do limite de uso/)
+  assert.match(t.proxima, /Próxima por volta das \d\d:\d\d/)
+  assert.equal(intervaloAtual(pasta, new Date(Date.now() + 2 * 86400000)).minutos, 30)
+  assert.ok(ehErroDeLimite('HTTP 429') && ehErroDeLimite('overloaded') && !ehErroDeLimite('erro qualquer'))
+})
+
+test('limite de uso: gasto do dia acima de 80% da meta liga 60 min', async () => {
+  const pasta = mkdtempSync(join(tmpdir(), 'ger-'))
+  const { projeto } = projetoFalso()
+  await rodadaProjeto(projeto, { pasta, origem: 'automatica', executar: OK({ v: 0 }), filaTexto: 'a', modelos: { metaDiariaUSD: 10 }, gasto: [{ quando: new Date().toISOString(), custoUSD: 8.5 }] })
+  assert.equal(intervaloAtual(pasta).minutos, 60)
+})
+
+test('pedido leva os itens Feito. do plano com a instrução de não repetir', () => {
+  const resumo = resumoGerente({ plano: PLANO, controle: CONTROLE })
+  const p = montarPedido({ nome: 'Proj' }, resumo, '')
+  assert.match(p, /JÁ MARCADOS "Feito\."[\s\S]*- cadastro/)
+})
+
+test('rodada pela linha de comando termina (sem ciclo de importação que deixa a rodada pendurada)', async () => {
+  const { spawnSync } = await import('node:child_process')
+  const { fileURLToPath } = await import('node:url')
+  const { raiz } = projetoFalso()
+  const vazio = join(raiz, 'projetos-vazio.json')
+  writeFileSync(vazio, JSON.stringify({ projetos: [] }))
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./gerente_rodada.mjs', import.meta.url)), 'nao-existe'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, PAINEL_PROJETOS: vazio, PAINEL_GERENTE_DADOS: join(raiz, 'ger-cli') } })
+  assert.doesNotMatch(`${r.stdout}${r.stderr}`, /unsettled top-level await/)
+})
+
+/* ---- auditoria: a chamada do gerente/chat avisa o gancho de parada para não empurrar ---- */
+function claudeFalso(raiz) {
+  // Faz o papel do "claude": devolve, no formato do --output-format json, as variáveis e os argumentos que recebeu.
+  const arq = join(raiz, 'claude-falso.mjs')
+  writeFileSync(arq, `process.stdin.resume(); process.stdin.on('data', () => {}); process.stdin.on('end', () => {
+  process.stdout.write(JSON.stringify({ result: JSON.stringify({ sem: process.env.PAINELROBO_SEM_EMPURRAO || '', args: process.argv.slice(2) }), total_cost_usd: 0 })) })\n`)
+  return `"${process.execPath}" "${arq}"`
+}
+test('executarClaude: a chamada leva PAINELROBO_SEM_EMPURRAO=1 (o gancho de parada não empurra o gerente nem o chat)', async () => {
+  const { executarClaude } = await import('./gerente_rodada.mjs')
+  const { raiz } = projetoFalso()
+  const antes = process.env.CLAUDE_CMD
+  process.env.CLAUDE_CMD = claudeFalso(raiz)
+  try {
+    const r = await executarClaude('oi', raiz, { registrar: false, minutos: 1 })
+    assert.equal(r.ok, true, r.erro)
+    assert.equal(JSON.parse(r.texto).sem, '1')
+  } finally { if (antes === undefined) delete process.env.CLAUDE_CMD; else process.env.CLAUDE_CMD = antes }
+})
+
+test('executarClaude: PowerShell também fica proibido para o gerente (só leitura)', async () => {
+  const { executarClaude } = await import('./gerente_rodada.mjs')
+  const { raiz } = projetoFalso()
+  const antes = process.env.CLAUDE_CMD
+  process.env.CLAUDE_CMD = claudeFalso(raiz)
+  try {
+    const r = await executarClaude('oi', raiz, { registrar: false, minutos: 1 })
+    const args = JSON.parse(r.texto).args
+    const proibidas = args[args.indexOf('--disallowedTools') + 1].split(' ')
+    for (const f of ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']) assert.ok(proibidas.includes(f), f)
+    assert.equal(args[args.indexOf('--allowedTools') + 1], 'Read Grep Glob')
+  } finally { if (antes === undefined) delete process.env.CLAUDE_CMD; else process.env.CLAUDE_CMD = antes }
+})
+
+test('executarClaude: Claude que sai sem ler o pedido vira falha comum, não derruba o processo', async () => {
+  const { raiz } = projetoFalso()
+  const sai = join(raiz, 'sai-logo.mjs')
+  writeFileSync(sai, 'process.exit(3)\n')
+  // Processo separado: no código antigo o erro de escrita (EPIPE) não tinha quem o recebesse e matava o processo.
+  const roda = join(raiz, 'roda.mjs')
+  writeFileSync(roda, `import { executarClaude } from ${JSON.stringify(new URL('./gerente_rodada.mjs', import.meta.url).href)}
+const r = await executarClaude('x'.repeat(8e6), ${JSON.stringify(raiz)}, { registrar: false, minutos: 1 })
+console.log('FIM ' + JSON.stringify({ ok: r.ok, erro: String(r.erro).slice(0, 40) }))\n`)
+  const { spawnSync } = await import('node:child_process')
+  const r = spawnSync(process.execPath, [roda], { encoding: 'utf8', timeout: 60000, env: { ...process.env, CLAUDE_CMD: `"${process.execPath}" "${sai}"` } })
+  assert.match(r.stdout, /FIM \{"ok":false,"erro":"saída do Claude ilegível/, `${r.stdout}${r.stderr}`.slice(0, 600))
+  assert.equal(r.status, 0)
+})
+
+test('conferirResposta descarta escopo que a fila recusaria (espaço, acento, mais de 12 padrões)', () => {
+  const resumo = { pendentes: [{ fase: 1, texto: 'tela de login' }], trabalhando: [] }
+  const t = (titulo, escopo) => ({ titulo, item: 'tela de login', escopo, mudar: 'criar a tela de login com e-mail e senha', teste: 'npm test' })
+  const r = conferirResposta({ tarefas: [
+    t('Com espaço', ['docs/guia do usuario.md']), t('Com acento', ['documentação/']), t('Demais', Array.from({ length: 13 }, (_, i) => `src/a${i}.js`)),
+    t('Boa', ['painel/', 'docs/*.md', '__tests__/x.test.js']),
+  ] }, resumo)
+  assert.deepEqual(r.tarefas.map((x) => x.titulo), ['Boa'])
+  for (const nome of ['Com espaço', 'Com acento', 'Demais']) assert.ok(r.descartes.some((d) => d.includes(`"${nome}"`) && /fila não aceita/.test(d)), nome)
+})
+
+// Auditoria do back end (18/12/2026): rodada que morre sem gravar o arquivo do dia era relançada a cada minuto, sem teto.
+test('agenda: projeto recém-lançado espera antes de ser lançado de novo; os outros não esperam', async () => {
+  const { podeLancar, ESPERA_RELANCAR_MIN, MAX_RODADA_MIN } = await import('./gerente_agenda.mjs')
+  const lancados = new Map()
+  const t0 = new Date('2026-12-18T10:00:00')
+  assert.equal(podeLancar(lancados, 'alfa', t0), true)
+  lancados.set('alfa', t0.getTime())
+  assert.equal(podeLancar(lancados, 'alfa', new Date(t0.getTime() + 60_000)), false)
+  assert.equal(podeLancar(lancados, 'beta', new Date(t0.getTime() + 60_000)), true)
+  assert.equal(podeLancar(lancados, 'alfa', new Date(t0.getTime() + ESPERA_RELANCAR_MIN * 60_000)), true)
+  assert.ok(MAX_RODADA_MIN > ESPERA_RELANCAR_MIN)
+  const app = (await import('node:fs')).readFileSync(new URL('../robo/robo_app.mjs', import.meta.url), 'utf8')
+  assert.match(app, /ag\.podeLancar\(gerenteLancados, x\.apelido, agora\)/)
+  assert.match(app, /gerenteLancados\.set\(p\.apelido, agora\.getTime\(\)\)/)
+})
