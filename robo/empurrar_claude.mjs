@@ -188,7 +188,9 @@ function executar(t, tol, sel) {
  * trabalho da própria tarefa.
  */
 function arquivosDaTarefa(dir, base) {
-  const merges = git(dir, "rev-list", "--merges", `${base}..HEAD`).out.split("\n").filter(Boolean);
+  // --first-parent: só os merges feitos NESTA branch. Sem isso entram os merges de PR que vieram junto com a
+  // main, e o "mais antigo" deixa de ser o da tarefa (o desconto fica pequeno e a tarefa estoura sem culpa).
+  const merges = git(dir, "rev-list", "--merges", "--first-parent", `${base}..HEAD`).out.split("\n").filter(Boolean);
   let de = base, descontou = null;
   if (merges.length) {
     const outroLado = git(dir, "rev-parse", `${merges[merges.length - 1]}^2`).out; // merge mais antigo da faixa

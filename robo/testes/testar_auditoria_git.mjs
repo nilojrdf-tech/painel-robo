@@ -43,4 +43,21 @@ for (const [modo, texto] of [["limite", "hit your session limit"], ["limite_sema
   conf(`B. limite do plano (${modo}) para a rodada sem marcar [!]`, r.status === 1 && /- \[ \] T1/.test(r.fila) && /- \[ \] T2/.test(r.fila) && !/MOTIVO/.test(r.fila) && r.saida.includes(`problema de ambiente (${texto}`), r.fila + r.saida.slice(-300));
 }
 
+// C. Main com merges de PR: o desconto do "Merge: main" tem de usar o merge da tarefa, não um merge de PR antigo.
+const gd = (cwd, data, ...a) => spawnSync("git", a, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_DATE: data, GIT_COMMITTER_DATE: data } });
+function prNaMain(nome, arquivos, data) { // branch + commit + merge --no-ff, como o botão "Merge pull request"
+  gd(outro, data, "switch", "-q", "-c", nome);
+  for (const f of arquivos) fs.writeFileSync(path.join(outro, f), nome + "\n");
+  gd(outro, data, "add", "-A"); gd(outro, data, "commit", "-qm", `trabalho do ${nome}`);
+  gd(outro, data, "switch", "-q", "main"); gd(outro, data, "merge", "-q", "--no-ff", "-m", `Merge pull request ${nome}`, nome);
+}
+g(outro, "branch", "-M", "main");
+prNaMain("pr1", ["pr1.txt"], "2020-01-01T12:00:00");
+prNaMain("pr2", Array.from({ length: 8 }, (_, i) => `pr2_${i}.txt`), "2020-02-01T12:00:00");
+g(outro, "push", "-q", "origin", "main");
+fs.writeFileSync(path.join(proj, "src", "b.txt"), "feature\n"); g(proj, "add", "-A"); g(proj, "commit", "-qm", "trabalho da feature"); g(proj, "fetch", "-q");
+let r = rodar("- [ ] T4 | ALTA | Area: a | Depende: nenhuma | Pasta: Proj | Escopo: src/** | MaxArquivos: 3 | Merge: main | Trazer a main e ajustar", "merge");
+conf("C. main com 2 merges de PR: o merge da tarefa desconta a main inteira", /- \[~\] T4/.test(r.fila) && r.d && !r.d.excecao && r.d.descontouMerge && r.d.arquivosTarefa.join() === "src/a.txt",
+  JSON.stringify({ fila: r.fila, d: r.d && { ex: r.d.excecao, arq: r.d.arquivosTarefa, desc: r.d.descontouMerge } }));
+
 fs.rmSync(tmp, { recursive: true, force: true });
