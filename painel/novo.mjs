@@ -129,7 +129,8 @@ function cabecalho({ lista, atual, aba, est, direita = '', volta }) {
     + `<a href="/novo/robo"${aba === 'robo' ? ' aria-current="page"' : ''}>Robô</a></nav>`
   const pills = `${sel}${nav}<div class="nv-direita">${direita}${BOTAO_AVISOS}${BOTAO_TEMA}</div>`
   const formPausa = (apelido, acao, rotulo, cls) => `<form method="post" action="/acao/gerente"><input type="hidden" name="apelido" value="${esc(apelido)}"><input type="hidden" name="acao" value="${esc(acao)}"><input type="hidden" name="volta" value="${esc(volta)}"><button class="${esc(cls)}">${esc(rotulo)}</button></form>`
-  return `<div class="nv-barra">${barraEstadoHtml(est, { pills, formPausa, hrefVer: '/novo#esperando', menuMovel: true, chat: { conversa: atual ? atual.apelido : 'geral', nome: atual ? atual.nome : 'Visão geral', volta } })}</div>`
+  const formFila = (acao, rotulo, cls) => `<form method="post" action="/acao/fila"><input type="hidden" name="acao" value="${esc(acao)}"><input type="hidden" name="volta" value="${esc(volta)}"><button class="${esc(cls)}">${esc(rotulo)}</button></form>`
+  return `<div class="nv-barra">${barraEstadoHtml(est, { pills, formPausa, formFila, hrefVer: '/novo#esperando', menuMovel: true, chat: { conversa: atual ? atual.apelido : 'geral', nome: atual ? atual.nome : 'Visão geral', volta } })}</div>`
 }
 
 function moldura({ titulo, nonce, corpo, barra }) {
