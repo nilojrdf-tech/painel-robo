@@ -235,7 +235,33 @@ export function impedeLiberar(t) {
 }
 
 /**
+ * "Squash and merge": o GitHub cria um commit NOVO na principal, e o commit da tarefa nunca vira ancestral
+ * dela. Aqui a tarefa só conta como "entrou" quando TODOS os arquivos que o commit dela mudou estão idênticos
+ * entre esse commit e a principal, e a principal de fato mudou algum deles desde o ponto em que a branch saiu
+ * (senão trazer a main para dentro da branch, ou um commit que desfaz o anterior, pareceria "entrou").
+ * Na dúvida (erro do git, commit sem arquivos, sem base em comum) responde não: a tarefa continua em [~].
+ */
+function entrouPorSquash(dir, hash, principal) {
+  const roda = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8", timeout: 20000, windowsHide: true });
+  const nomes = roda("diff", "--name-only", "--no-renames", "-z", `${hash}^`, hash);
+  const arquivos = nomes.status === 0 ? (nomes.stdout || "").split("\0").filter(Boolean) : [];
+  if (!arquivos.length) return false;
+  const base = roda("merge-base", hash, principal);
+  const saiuDe = base.status === 0 ? (base.stdout || "").trim() : "";
+  if (!saiuDe) return false;
+  let principalMudou = false;
+  for (let i = 0; i < arquivos.length; i += 50) { // em lotes: a linha de comando do Windows tem limite
+    const lote = arquivos.slice(i, i + 50);
+    if (roda("--literal-pathspecs", "diff", "--quiet", hash, principal, "--", ...lote).status !== 0) return false; // algum arquivo diferente (ou erro)
+    const mudou = roda("--literal-pathspecs", "diff", "--quiet", saiuDe, principal, "--", ...lote).status;
+    if (mudou === 1) principalMudou = true; else if (mudou !== 0) return false;
+  }
+  return principalMudou;
+}
+
+/**
  * Tarefas [~] cujo commit já está na branch principal (merge feito por fora) viram [x] sozinhas.
+ * Vale também o merge por squash (ver entrouPorSquash).
  * Faz "git fetch" (só leitura) em cada pasta, no máximo uma vez por chamada. Devolve os IDs liberados.
  */
 export function detectarMerges(caminho = FILA_PADRAO) {
@@ -251,9 +277,13 @@ export function detectarMerges(caminho = FILA_PADRAO) {
     }
     const nota = t.anotacoes.find((a) => a.tipo === "NOTA" && /^commit [0-9a-f]{7,}/.test(a.texto));
     if (!nota) continue;
-    const r = spawnSync("git", ["merge-base", "--is-ancestor", nota.texto.split(" ")[1], CONFIG.branchPrincipal], { cwd: dir, windowsHide: true });
-    if (r.status === 0) {
-      marcar(caminho, t, "x", `merge detectado: o commit está em ${CONFIG.branchPrincipal} (${new Date().toLocaleString("pt-BR")})`);
+    const hash = nota.texto.split(" ")[1];
+    const r = spawnSync("git", ["merge-base", "--is-ancestor", hash, CONFIG.branchPrincipal], { cwd: dir, windowsHide: true });
+    const squash = r.status === 1 && entrouPorSquash(dir, hash, CONFIG.branchPrincipal); // 1 = "não é ancestral" (outro código é erro)
+    if (r.status === 0 || squash) {
+      marcar(caminho, t, "x", squash
+        ? `merge detectado (squash): os arquivos do commit ${hash} estão iguais em ${CONFIG.branchPrincipal} (${new Date().toLocaleString("pt-BR")})`
+        : `merge detectado: o commit está em ${CONFIG.branchPrincipal} (${new Date().toLocaleString("pt-BR")})`);
       liberadas.push(t.id);
     }
   }

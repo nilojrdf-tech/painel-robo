@@ -94,4 +94,29 @@ conf("G. pasta sadia e limpa continua pronta", esc.impedimentoDaPasta(g3) === nu
 fs.writeFileSync(path.join(ruim, ".git", "index"), "isto não é um índice do git"); // o git status passa a falhar
 conf("G. git status que falha é impedimento (falha fechada)", /git status falhou/.test(esc.impedimentoDaPasta(g3) || ""), String(esc.impedimentoDaPasta(g3)));
 
+// J. PR juntado por "squash": o commit da tarefa nunca vira ancestral da main. A tarefa [~] vira [x] quando
+//    TODOS os arquivos que o commit dela mudou estão idênticos na origin/main, e só nesse caso.
+const sq = clonar("Squash"); g(sq, "switch", "-q", "-c", "tarefa-squash");
+fs.writeFileSync(path.join(sq, "src", "j1.txt"), "linha da tarefa\n"); fs.writeFileSync(path.join(sq, "src", "j2 com espaço.txt"), "outra linha\n");
+g(sq, "add", "-A"); g(sq, "commit", "-qm", "tarefa J1"); g(sq, "push", "-q", "origin", "tarefa-squash");
+const hashJ = g(sq, "rev-parse", "--short", "HEAD");
+const filaJ = (extra = "") => fs.writeFileSync(FILA, `- [~] J1 | ALTA | Area: a | Depende: nenhuma | Pasta: Squash | tarefa que vai entrar por squash\n  - NOTA: commit ${hashJ} tarefa J1\n${extra}`);
+const naMain = (f) => { g(outro, "switch", "-q", "main"); g(outro, "pull", "-q", "origin", "main"); f(); g(outro, "push", "-q", "origin", "main"); };
+filaJ();
+conf("J. antes de entrar na main: nada é marcado", esc.detectarMerges(FILA).length === 0 && /- \[~\] J1/.test(fs.readFileSync(FILA, "utf8")));
+// NEGATIVO: a main mexe nos mesmos arquivos, mas com outro conteúdo (ex.: o revisor mudou o PR antes de juntar)
+naMain(() => { fs.writeFileSync(path.join(outro, "src", "j1.txt"), "linha da tarefa\n"); fs.writeFileSync(path.join(outro, "src", "j2 com espaço.txt"), "conteúdo diferente\n"); g(outro, "add", "-A"); g(outro, "commit", "-qm", "parecido, mas não igual"); });
+conf("J. main com conteúdo diferente num dos arquivos NÃO marca", esc.detectarMerges(FILA).length === 0 && /- \[~\] J1/.test(fs.readFileSync(FILA, "utf8")), fs.readFileSync(FILA, "utf8"));
+// POSITIVO: squash de verdade (git merge --squash) da branch da tarefa na main
+naMain(() => { g(outro, "rm", "-q", "src/j1.txt", "src/j2 com espaço.txt"); g(outro, "commit", "-qm", "desfaz o parecido"); g(outro, "fetch", "-q", "origin"); g(outro, "merge", "--squash", "-q", "origin/tarefa-squash"); g(outro, "commit", "-qm", "tarefa J1 (#1)"); });
+conf("J. o commit da tarefa continua fora da história da main (é squash mesmo)", spawnSync("git", ["merge-base", "--is-ancestor", hashJ, "origin/main"], { cwd: outro }).status === 1 && g(outro, "rev-list", "--merges", "-1", "HEAD~1..HEAD") === ""
+  && g(outro, "log", "-1", "--format=%s") === "tarefa J1 (#1)" && fs.readFileSync(path.join(outro, "src", "j2 com espaço.txt"), "utf8").trim() === "outra linha");
+// Uma tarefa que só trouxe a main para a branch (sem entrar na main) não pode parecer "entrou"
+const tr = clonar("Trouxe"); g(tr, "switch", "-q", "-c", "so-trouxe", "HEAD~1"); fs.writeFileSync(path.join(tr, "src", "local.txt"), "trabalho que ainda não entrou\n");
+g(tr, "add", "-A"); g(tr, "commit", "-qm", "trabalho local"); g(tr, "merge", "-q", "--no-edit", "origin/main");
+filaJ(`- [~] J2 | ALTA | Area: b | Depende: nenhuma | Pasta: Trouxe | tarefa que só trouxe a main para a branch\n  - NOTA: commit ${g(tr, "rev-parse", "--short", "HEAD")} merge da main\n`);
+const libJ = esc.detectarMerges(FILA), fJ = fs.readFileSync(FILA, "utf8");
+conf("J. squash de verdade: a tarefa vira [x] sozinha", libJ.join() === "J1" && /- \[x\] J1[^\n]*\n  - NOTA: merge detectado \(squash\)/.test(fJ), fJ);
+conf("J. quem só trouxe a main para a branch continua em [~]", /- \[~\] J2/.test(fJ), fJ);
+
 fs.rmSync(tmp, { recursive: true, force: true });
