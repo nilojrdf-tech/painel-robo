@@ -173,14 +173,13 @@ const barra = (pct, g = false) => `<div class="barra${g ? ' g' : ''}" role="prog
 const textoAjudantes = (l) => l.ajudantes?.length ? ` · ${l.ajudantes.length} ${plural(l.ajudantes.length, 'ajudante rodando', 'ajudantes rodando')}: ${l.ajudantes.slice(0, 3).map((a) => String(a).slice(0, 60)).join('; ')}${l.ajudantes.length > 3 ? '…' : ''}` : ''
 const linhaTrab = (x) => `<div class="lin"><code style="min-width:180px">${esc(x.pasta)}</code><div style="flex:1;min-width:200px"><div class="barra${x.pct == null ? ' indet' : ''}"${x.pct != null ? ` role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${x.pct}"` : ' role="progressbar" aria-label="trabalhando"'}>${x.pct != null ? `<i style="width:${x.pct}%"></i>` : '<i></i>'}</div><div class="sub">${esc(x.texto)}</div></div>${selo(...x.quem)}</div>`
 /** Outros projetos no bloco Andamento da visão geral: os cadastrados com painel.json próprio + os de local/progresso/grupos.json (sem repetir). */
-const gruposDoPainel = (lista) => { const g = gruposDosProjetos(lista); const tem = new Set(g.map((x) => x.nome.toLowerCase())); return [...g, ...lerGrupos().filter((x) => !tem.has(x.nome.toLowerCase()))] }
 const secaoTrabalhando = (linhas) => `<section class="card" id="trabalhando" aria-label="Trabalhando agora"><h2>Trabalhando agora · ${linhas.length}</h2>${linhas.map(linhaTrab).join('') || '<p class="vazio">Nada rodando agora.</p>'}</section>`
 const rotuloRobo = (est) => est.estado === 'trabalhando' ? ['ok', '● robô trabalhando'] : est.estado === 'pausado' ? ['mut', '● robô pausado'] : est.estado === 'precisa' ? ['am', '● robô precisa de você'] : ['ok', '● robô ativo']
 
-/* O bloco "Andamento" vai no topo de TODAS as telas: o do projeto na tela de projeto, o geral (com os outros projetos) nas demais. */
+/* O bloco "Andamento" vai no topo de TODAS as telas: o do projeto na tela de projeto, o do próprio PainelRobô nas demais. Cada projeto só na sua tela: nada de misturar. */
 const andamentoTopo = ({ projeto = null, est, lista = [] }) => (projeto
   ? andamentoHtml(andamentoDoProjeto(projeto), { esperando: (est.porProjeto[projeto.apelido] || {}).suas ?? null })
-  : andamentoHtml(lerAndamento(), { esperando: est.esperando, grupos: gruposDoPainel(lista) }))
+  : andamentoHtml(lerAndamento(), { esperando: (est.porProjeto.painelrobo || {}).suas ?? null }))
 
 /** Põe `html` logo depois da linha do título (a div titulo-linha, contando as divs de dentro); sem título, no começo. */
 export function depoisDoTitulo(corpo, html) {
@@ -240,7 +239,7 @@ ${fila ? `<span class="sub">fila: ${fila.avaliadas.filter((t) => t.situacao === 
   const corpo = `${erro ? aviso(erro) : ''}${recusados.length ? aviso(`Projetos fora do seletor por erro no projetos.json: ${recusados.map((x) => `${x.nome} (${x.motivo})`).join('; ')}`) : ''}
 <div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>Visão geral</h1><p class="nv-sub">${esc(resumo)}</p></div>${botaoModo}</div>
 ${gradeHtml('geral', [
-  { id: 'andamento', w: 2, topo: true, html: andamentoHtml(lerAndamento(), { esperando: est.esperando, grupos: gruposDoPainel(lista) }) },
+  { id: 'andamento', w: 2, topo: true, html: andamentoHtml(lerAndamento(), { esperando: (est.porProjeto.painelrobo || {}).suas ?? null }) },
   { id: 'esperando', w: 2, html: secaoEsperando(itens, est, lista, robo) },
   { id: 'alertas', w: 2, html: nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : '' },
   { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigia) },
