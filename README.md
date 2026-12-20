@@ -188,6 +188,10 @@ O robô escolhe sozinho a opção **mais barata que dá conta** de cada trabalho
 - **No painel:** a aba **Fila de tarefas** (`/robo`) tem o bloco **Gasto de IA**: quanto gastou em cada um dos últimos 7 dias, quantas chamadas em cada nível, e qual modelo e esforço rodou em cada tarefa da fila. Passou da meta do dia: aviso âmbar. Os valores são estimativas (o custo que o Claude informa); servem para comparar dias. O registro fica em `local/gasto.jsonl`. A fila passou a rodar com `--output-format json` só para ler o custo.
 - **Meta sugerida: US$ 8 por dia.** Nos dados reais de 18/12 o gerente (16 rodadas) e o chat somaram cerca de US$ 5; com a regra, cerca de US$ 3,3; o resto da meta é folga para as tarefas da fila, que ainda não tinham custo medido.
 
+## Painel lateral
+
+Um painel ao lado da conversa com o Claude mostra o andamento das tarefas (azul = trabalhando, azul claro = fila, laranja = precisa de você), com o Geral % e a hora final. Passo a passo em [docs/PAINEL-LATERAL.md](docs/PAINEL-LATERAL.md); o painel está em `ferramentas/painel-lateral/` e um exemplo de dados em `exemplos/painel-lateral/`.
+
 ## Tela nova (agora a principal)
 
 Uma tela nova, no desenho aprovado (cores claro e escuro, fontes e cantos do design system), já com o logo dos 4 estados do robô e o botão do chat. Ela roda ao lado da atual, no mesmo servidor; nada mudou nas telas de sempre.
