@@ -221,9 +221,9 @@ Na tela nova (visão geral, cada projeto e a fila do robô) os cartões são seu
 - **Lembrar:** a arrumação (ordem, coluna 1 ou 2, tamanho, minimizado) é guardada por página em `local/painel/layouts.json` (fora do git; arrumação antiga, sem coluna, abre normalmente) e vale em qualquer janela, no navegador ou no app. "Voltar ao padrão" (no fim da página) apaga a arrumação daquela página.
 - **Celular:** uma coluna só; dá para arrastar pelo título e minimizar, mas não mudar o tamanho.
 
-## Tela principal e tela antiga
+## Uma tela só
 
-Desde 18/12/2026 a tela nova é a principal: http://127.0.0.1:8766/ abre a visão geral nova. A tela antiga continua guardada em http://127.0.0.1:8766/antigo (e /antigo/p/<projeto>). Para voltar a ter a antiga como principal, crie o arquivo vazio `local\painel\TELA-ANTIGA` e recarregue; apague-o para voltar à nova.
+Só existe a tela nova: http://127.0.0.1:8766/novo (o endereço `/` leva para ela). Os endereços antigos (`/antigo`, `/robo`, `/p/<projeto>`) só redirecionam para a tela nova.
 
 ## Instalar o PainelRobô como app
 

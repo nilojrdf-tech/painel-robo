@@ -28,7 +28,7 @@ const pedir = (caminho, { metodo = 'GET', corpo = null, origin = `http://127.0.0
   r.on('error', falha); if (corpo != null) r.write(corpo); r.end()
 })
 const salvar = (o, op) => pedir('/acao/layout', { metodo: 'POST', corpo: JSON.stringify(o), ...op })
-const ordemNaPagina = (html) => [...html.matchAll(/<div class="cm(?: [^"]*)?" id="cm-([a-z-]+)"/g)].map((m) => m[1])
+const ordemNaPagina = (html) => [...html.matchAll(/<div class="cm(?: [^"]*)?" id="cm-([a-z-]+)"/g)].map((m) => m[1]).filter((id) => id !== 'andamento')
 
 before(async () => {
   filho = spawn(process.execPath, [join(aqui, 'painel-servidor.mjs')], { stdio: 'ignore', env: { ...process.env,

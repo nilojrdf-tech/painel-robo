@@ -65,32 +65,3 @@ test('cores: 100 verde, parcial âmbar, 0 e "—" cinza', () => {
   assert.match(detalhePct({ fonte: 'nenhuma' }), /Sem como contar/)
 })
 
-test('página gerada: porcentagens, cores e detalhes com projeto temporário', async () => {
-  const raiz = mkdtempSync(join(tmpdir(), 'fases-'))
-  const pasta = join(raiz, 'proj'); mkdirSync(join(pasta, 'docs'), { recursive: true })
-  for (const d of ['progresso', 'atividade', 'robo']) mkdirSync(join(raiz, d))
-  writeFileSync(join(raiz, 'projetos.json'), JSON.stringify({ projetos: [] }))
-  process.env.PAINEL_PROJETOS = join(raiz, 'projetos.json')
-  process.env.PAINEL_ROBO_DADOS = join(raiz, 'robo')
-  process.env.PAINEL_PROGRESSO = join(raiz, 'progresso')
-  process.env.PAINEL_ATIVIDADE = join(raiz, 'atividade')
-  writeFileSync(join(pasta, 'docs', 'plano.md'), [
-    '### Fase 1 — Alicerce', '1. [x] um', '2. Feito. dois', '',
-    '### Fase 2 — Telas', '1. tela a', '2. tela b', '3. Já feito tela c', '4. tela d', '',
-    '### Fase 3 — Relatórios', '1. rel a', '',
-    '### Fase 4 — Sem nada', '1. x', '',
-  ].join('\n'))
-  writeFileSync(join(pasta, 'docs', 'estado.html'), '<script>const F=[{ n:"Fase 3", feito:["a"], falta:["b","c","d"] }]</script>')
-  const { gerarPainel } = await import('./gerar_painel.mjs')
-  const proj = { nome: 'Teste', apelido: 'teste', pasta, plano: 'docs/plano.md', estado: 'docs/estado.html', buscarNovidades: false }
-  const { html } = await gerarPainel(proj, { servidor: true, projetos: [proj] })
-  const chip = (n) => new RegExp(`<b>Fase ${n}</b>[^]*?<span class="chip (\\w+)">([^<]+)</span>`).exec(html)
-  assert.deepEqual(chip(1).slice(1), ['ok', '100%'])
-  assert.deepEqual(chip(2).slice(1), ['and', '25%'])
-  assert.deepEqual(chip(3).slice(1), ['and', '25%'])
-  assert.deepEqual(chip(4).slice(1), ['pen', '—'])
-  assert.match(html, /Contado pelo plano: 2 de 2 itens marcados/)
-  assert.match(html, /Contado pelo arquivo de estado \(docs\/estado\.html\): 1 feitos, 3 faltam/)
-  assert.match(html, /Sem como contar/)
-  assert.match(html, /class="nota tec">Como a porcentagem é contada/)
-})

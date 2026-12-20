@@ -1248,35 +1248,6 @@ function botaoRobo(r, ativo = false) {
 /* A aba mostra o robô lido dos arquivos dele (estado, fila, diário) e, quando o app do robô aceita
    aparecer dentro deste painel (config "painelOrigens" do robô), a tela do próprio app num iframe:
    o controle (ativar/pausar, revisar) fica num lugar só, o app. O painel não controla nada. */
-export async function paginaRobo({ projetos = [], origem = '', nonce = '' } = {}) {
-  const r = lerRobo()
-  const est = estadoRobo()
-  const porta = Number(r.porta) || 8770
-  const url = `http://127.0.0.1:${porta}/`
-  const aceita = (r.painelOrigens || []).includes(origem)
-  const app = r.ausente ? `<p class="nota aviso">Não achei os arquivos da fila de tarefas em ${esc(r.pasta)}. Diga onde ele está no bloco <code>"robo"</code> do projetos.json (ou nas variáveis PAINEL_ROBO e PAINEL_ROBO_DADOS).</p>`
-    : r.appVivo === false
-      ? `<p class="nota aviso"><b>A tela da fila de tarefas está desligada.</b> Para ligar: <code>node robo/robo_app.mjs</code> na pasta do PainelRobô (ou <code>iniciar.vbs</code> no Windows, <code>iniciar.sh</code> no Mac e no Linux) e atualize esta aba.</p>`
-      : aceita ? `<iframe src="${esc(url)}" title="Fila de tarefas"></iframe>`
-      : `<p class="nota">A tela de controle da fila de tarefas fica no app dela: <a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>. Para ela aparecer aqui dentro, acrescente <code>${esc(origem)}</code> em <code>painelOrigens</code> no <code>${esc(r.config)}</code> e reinicie o app do robô.</p>`
-  const geral = `<section id="agora"><h2>Agora</h2>${blocoRoboAgora(r) || '<p class="vazio">Sem estado da fila de tarefas.</p>'}</section>`
-  return { porta, html: `<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">${ICONE_ABA}
-<title>${esc(tituloAba(est))}</title><style>${CSS}${CSS_GASTO}
-iframe{display:block;width:100%;height:80vh;border:1px solid var(--bd);border-radius:12px;background:var(--card)}</style>
-<script${nonce ? ` nonce="${esc(nonce)}"` : ''}>${SCRIPT_TEMA}</script>
-<noscript><meta http-equiv="refresh" content="30"></noscript></head><body>
-${barraTopo(projetos, null, 'robo', r, '', est)}
-<header><h1>Fila de tarefas</h1><div class="atual">Atualizado em <b>${dataHora(Date.now())}</b></div><a class="btn" href="">Atualizar</a></header>
-${geral}
-${blocoGastoHtml()}
-${secaoFilaRobo(r)}
-<section><h2>Tela de controle da fila de tarefas</h2>${app}</section>
-<p class="nota" style="text-align:center">Lido dos arquivos de ${esc(r.pasta || '')} (fila, estado e diário), sem rodar nada. Esta página só mostra.</p>
-</body></html>` }
-}
-
-/* ---------------- visão geral: todos os projetos ---------------- */
 async function resumoProjeto(p) {
   if (!existsSync(p.pasta)) return { p, erro: `pasta não encontrada: ${p.pasta}` }
   const ref = await principal(p)
@@ -1303,17 +1274,6 @@ async function resumoProjeto(p) {
   return { p, ref, branch: atualBr.ok ? atualBr.saida : null, pastas, ultimo, pr, fetch: estadoFetch.get(p.pasta) }
 }
 
-/* Visão geral: (a) aprovações em "Esperando por você" e (b)/(c) alertas das sessões, no alto, antes dos cartões. */
-function secoesAtividadeGeral(a, est = null) {
-  const aprov = itensAprovacao(a), alertas = itensAlerta(a)
-  const vazio = a.ausente || a.erro ? 'Sem dados de atividade das sessões.' : 'Nenhuma sessão esperando aprovação.'
-  return `<section id="esperando"><h2>Esperando por você <span class="n">(${aprov.length})</span></h2><ul>${aprov.join('') || `<li class="vazio">${vazio}</li>`}</ul>
-<p class="nota">Aprovações pedidas pelas sessões do Claude (lidas dos ganchos). As decisões de cada projeto ficam na página dele.</p>${est?.total ? `<p class="nota"><b>O número do logo (${est.esperando} suas, ${est.total} no total)</b>: “suas” = ${est.esperandoPartes.controle} item(ns) “Esperando” do controle dos projetos, ${est.esperandoPartes.perguntas} pergunta(s) do gerente de hoje, ${est.esperandoPartes.cartoes} cartão(ões) do chat e ${est.esperandoPartes.aprovacoes} aprovação(ões) das sessões; “no total” soma ${est.esperandoPartes.revisao} tarefa(s) da fila esperando revisão e ${est.esperandoPartes.travadas} travada(s). Os detalhes estão na página de cada projeto e na <a href="/robo">fila de tarefas</a>.</p>` : ''}</section>
-${alertas.length ? `<section id="alertas"><h2>Alertas das sessões <span class="n">(${alertas.length})</span></h2><ul>${alertas.join('')}</ul></section>` : ''}`
-}
-
-/* Os DADOS da visão geral (sem HTML), para a página atual e para a tela nova (/novo). Os planos vêm do que já está
-   guardado em memória (paginaGuardada); o que ainda não está é lido por trás, sem a página esperar. */
 export async function dadosGeral() {
   const t0 = Date.now()
   const { lista, recusados, erro } = lerProjetos()
@@ -1326,58 +1286,6 @@ export async function dadosGeral() {
   return { t0, lista, recusados, erro, robo, est, atividade, resumos }
 }
 
-export async function paginaGeral(opc = {}) {
-  const { t0, lista, recusados, erro, robo, est, atividade, resumos } = await dadosGeral()
-  const cartao = (r) => {
-    const p = r.p
-    const chips = []
-    if (r.erro) chips.push(['blq', r.erro])
-    else {
-      chips.push(['pen', `${r.pastas} pasta${r.pastas === 1 ? '' : 's'} de trabalho`])
-      if (!p.github) chips.push(['pen', 'sem GitHub no projetos.json'])
-      else if (r.pr?.erro) chips.push(['blq', `GitHub: ${r.pr.erro}`])
-      else if (r.pr) {
-        chips.push([r.pr.abertos ? 'ac' : 'ok', `${r.pr.abertos} PR${r.pr.abertos === 1 ? '' : 's'} aberto${r.pr.abertos === 1 ? '' : 's'}${particular(p) ? ' no repositório público' : ''}`])
-        if (r.pr.vermelhos) chips.push(['blq', `${r.pr.vermelhos} com CI vermelho`])
-        if (r.pr.conflito) chips.push(['blq', `${r.pr.conflito} em conflito`])
-      }
-    }
-    const f = r.fetch
-    const fetchTxt = particular(p) ? TXT_SEM_BUSCA : !f ? 'GitHub ainda não consultado nesta sessão do painel' : f.rodando ? 'baixando novidades do GitHub agora' : f.ok ? `conferido com o GitHub ${haCurto(f.ultimoFim)}` : `git fetch falhou: ${f.erro || '?'}`
-    return `<a class="cartao" href="/p/${esc(p.apelido)}"><div class="cab">${logoHtml(p, 'logo grande')}<div><b>${esc(p.nome)}</b><small>${esc(p.pasta)}</small></div></div>
-<div class="lin">${chips.map(([c, t]) => `<span class="chip ${c}">${esc(t)}</span>`).join(' ')}</div>
-${r.ultimo ? `<div class="lin mut">Último na ${esc(r.ref)}: <code>${esc(r.ultimo.hash)}</code> ${esc(r.ultimo.assunto)} <span class="quando">· ${ha(r.ultimo.quando)}</span></div>` : ''}
-${r.branch ? `<div class="lin mut">Pasta principal na branch <code>${esc(r.branch)}</code></div>` : ''}
-<div class="lin mut"><small>${esc(fetchTxt)}</small></div></a>`
-  }
-  const rec = recusados.length ? `<div class="aviso-topo">Projetos fora do seletor por erro no projetos.json: ${recusados.map((x) => `${esc(x.nome)} (${esc(x.motivo)})`).join('; ')}.</div>` : ''
-  const resumoRobo = robo.ausente ? '' : `<section id="agora"><h2>Fila de tarefas</h2>${blocoRoboAgora(robo)}
-<p class="nota">${robo.erro ? '' : `Fila: ${robo.avaliadas.length} tarefas · ${robo.avaliadas.filter((t) => t.situacao === 'espera_voce').length} esperando você · ${robo.avaliadas.filter((t) => t.situacao === 'travada').length} travadas.`} Detalhes na aba <a href="/robo">Robô</a>.</p></section>`
-  return `<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">${ICONE_ABA}
-<title>${esc(tituloAba(est))}</title>
-<style>${CSS}
-.cartoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-bottom:14px}
-.cartao{display:block;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;color:var(--tx);text-decoration:none}.cartao:hover{border-color:var(--ac)}
-.cartao .cab{display:flex;gap:12px;align-items:center;margin-bottom:8px}.cartao .cab b{font-size:16px;color:var(--marca)}.cartao .cab small{display:block;color:var(--mut);font-size:11px;overflow-wrap:anywhere}
-.cartao .lin{margin:4px 0}</style>
-<script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT_TEMA}</script>
-<noscript><meta http-equiv="refresh" content="60"></noscript></head><body>
-${barraTopo(lista, null, 'geral', robo, `<div class="linha-estado"><span>Atualizado às ${horaMin(t0)} · <span id="recarga">atualiza a cada 30 s</span></span><a class="btn" href="">Atualizar</a></div>`, est)}
-${erro ? `<div class="aviso-topo">${esc(erro)}</div>` : ''}${rec}
-${secoesAtividadeGeral(atividade, est)}
-${ordensHtml(null, { classe: 'aviso-topo ordens' })}
-<div class="cartoes">${resumos.map(cartao).join('')}</div>
-<section id="sessoes">${blocoSessoes(atividade, { titulo: 'h2' })}</section>
-${resumoRobo}
-<p class="nota" style="text-align:center">Projetos lidos de ${esc(opc.arquivo || 'projetos.json')} (para acrescentar um, copie o bloco “_exemplo” do arquivo para a lista “projetos”). Atividade das sessões lida dos eventos dos ganchos${atividade.pasta ? ` em ${esc(atividade.pasta)}` : ''}. O servidor roda “git fetch origin” a cada 5 min em cada projeto (só baixa), menos nos marcados com “buscarNovidades”: false (pasta particular). Esta página só mostra; não tem botão que execute comando. Montada em ${((Date.now() - t0) / 1000).toFixed(1)} s.</p>
-<script${opc.nonce ? ` nonce="${esc(opc.nonce)}"` : ''}>${SCRIPT}</script>
-</body></html>`
-}
-
-/* ---------------- entrada ---------------- */
-/* O que custa caro numa página de projeto (git em cada pasta de trabalho, gh pr list, plano, página de
-   gráficos): lido uma vez e guardado (ver PAGINA_MS). Roda dentro de contexto.run do próprio projeto. */
 async function lerComandos() {
   const lidoEm = Date.now()
   const [wt, prs, main, plano, implantacao] = await Promise.all([lerWorktrees(), lerPRs(), lerMain(), lerPlano(), lerImplantacao()])
@@ -1416,27 +1324,4 @@ export async function dadosProjeto(projeto, opc = {}) {
   if (opc.forcar) invalidarCache(chavePagina(projeto))
   const ref = await principal(projeto)
   return contexto.run({ ...projeto, ref }, async () => ({ ...(await lerDadosDoContexto(projeto, Date.now(), opc.leve !== false)), ref }))
-}
-
-export async function gerarPainel(projeto, opc = {}) {
-  if (opc.forcar) invalidarCache(chavePagina(projeto))
-  const ref = await principal(projeto)
-  return contexto.run({ ...projeto, ref }, async () => {
-    const geradoEm = Date.now()
-    const { dados, visao, msComandos } = await lerDadosDoContexto(projeto, geradoEm)
-    const pagina = html(dados, visao, geradoEm, { ...opc, ms: Date.now() - geradoEm, msComandos })
-    return { html: pagina, dados, visao }
-  })
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const t0 = Date.now()
-  const { lista } = lerProjetos()
-  const projeto = lista.find((p) => p.apelido === process.argv[2]) || lista[0]
-  if (!projeto) { console.error('Nenhum projeto no projetos.json.'); process.exit(1) }
-  const { html: h, visao } = await gerarPainel(projeto, { projetos: lista })
-  console.log(`gerado em ${((Date.now() - t0) / 1000).toFixed(1)} s`)
-  const pasta = join(aqui, 'saida'); mkdirSync(pasta, { recursive: true })
-  writeFileSync(join(pasta, `${projeto.apelido}.html`), h)
-  console.log(`painel/saida/${projeto.apelido}.html gerado: ${visao.esperando.length} esperando, ${visao.alertas.length} alerta(s), ${visao.andamento.length} pasta(s).`)
 }

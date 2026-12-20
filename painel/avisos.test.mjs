@@ -67,33 +67,6 @@ test('e) tarefa de dia anterior é "terminada?"; a de hoje não', () => {
   assert.equal(tarefaDeOutroDia({ pasta: 'x', oque: 'sem hora' }, AGORA), false)
 })
 
-test('d) marcar, esconder e desfazer na página; arquivo só em PAINEL_RESOLVIDOS e CONTROLE.md intocado', async () => {
-  const o = new Date(Date.now() - 86_400_000), ontem = `${o.getDate()}/${o.getMonth() + 1}`
-  const ctl = ['# Controle', '', '## Esperando por você', '- **Escolher o plano** — decidir entre A e B. Resposta esperada: A ou B', '- **Aviso do dia** — outro pedido', '',
-    '## Trabalhando agora', `- PastaVelha | Fechamento de ${ontem} | 21:00`, ''].join('\n')
-  writeFileSync(join(proj, 'CONTROLE.md'), ctl)
-  let { html, visao } = await gerarPainel(projeto, { servidor: true, projetos: [projeto] })
-  assert.equal(visao.esperando.filter((e) => e.tipo === 'decisão').length, 2)
-  assert.match(html, /action="\/acao\/resolvido"/)
-  assert.match(html, /Já resolvi/)
-  const e0 = visao.esperando.find((e) => e.titulo === 'Escolher o plano')
-  assert.equal(e0.chave, chaveAviso('proj', e0.titulo, e0.texto))
-  marcarResolvido('proj', e0.titulo, e0.texto)
-  assert.ok(existsSync(join(dadosResolvidos, 'resolvidos.json')))
-  ;({ html, visao } = await gerarPainel(projeto, { servidor: true, projetos: [projeto] }))
-  assert.deepEqual(visao.esperando.map((e) => e.titulo), ['Aviso do dia'])
-  assert.equal(visao.resolvidosHoje.length, 1)
-  assert.match(html, /Desfazer/)
-  assert.equal(readFileSync(join(proj, 'CONTROLE.md'), 'utf8'), ctl)
-  assert.equal(desfazerResolvido(e0.chave), true)
-  assert.deepEqual(lerResolvidos(), {})
-  ;({ visao } = await gerarPainel(projeto, { servidor: true, projetos: [projeto] }))
-  assert.equal(visao.esperando.length, 2)
-  // e) no "Trabalhando agora": tarefa de ontem vai para "Talvez já terminadas"
-  assert.match(html, /Talvez já terminadas \(1\)/)
-  assert.match(html, /terminada\?/)
-})
-
 test('d) POST /acao/resolvido recusa sem Origin; com Origin grava, esconde e desfaz', async () => {
   const porta = await portaLivre() // porta livre: outra conferência em paralelo não responde por este teste
   const dados = join(raiz, 'srv-resolvidos')
@@ -110,11 +83,11 @@ test('d) POST /acao/resolvido recusa sem Origin; com Origin grava, esconde e des
   assert.equal((await post({ ...dados1, apelido: 'nao-existe' }, { origin: base })).status, 400)
   assert.equal((await post(dados1, { origin: base })).status, 303)
   assert.ok(existsSync(join(dados, 'resolvidos.json')))
-  let pagina = await (await fetch(base + '/antigo/p/proj?atualizar=1')).text()
-  assert.doesNotMatch(pagina, /Pedido unico<\/b>/)
+  let pagina = await (await fetch(base + '/novo/p/proj?atualizar=1')).text()
+  assert.doesNotMatch(pagina, /decisão<\/span>\s*<b>Pedido unico/)
   const chave = Object.keys(JSON.parse(readFileSync(join(dados, 'resolvidos.json'), 'utf8')))[0]
   assert.equal((await post({ acao: 'desfazer', chave }, { origin: base })).status, 303)
-  pagina = await (await fetch(base + '/antigo/p/proj')).text()
-  assert.match(pagina, /Pedido unico<\/b>/)
+  pagina = await (await fetch(base + '/novo/p/proj')).text()
+  assert.match(pagina, /Pedido unico/)
   filho.kill()
 })

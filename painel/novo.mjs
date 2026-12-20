@@ -178,8 +178,8 @@ const rotuloRobo = (est) => est.estado === 'trabalhando' ? ['ok', '● robô tra
 
 /* O bloco "Andamento" vai no topo de TODAS as telas: o do projeto na tela de projeto, o do próprio PainelRobô nas demais. Cada projeto só na sua tela: nada de misturar. */
 const andamentoTopo = ({ projeto = null, est, lista = [] }) => (projeto
-  ? andamentoHtml(andamentoDoProjeto(projeto), { esperando: (est.porProjeto[projeto.apelido] || {}).suas ?? null })
-  : andamentoHtml(lerAndamento(), { esperando: (est.porProjeto.painelrobo || {}).suas ?? null }))
+  ? andamentoHtml(andamentoDoProjeto(projeto), { esperando: (est.porProjeto[projeto.apelido] || {}).suas ?? null, chave: projeto.apelido })
+  : andamentoHtml(lerAndamento(), { esperando: (est.porProjeto.painelrobo || {}).suas ?? null, chave: 'painelrobo' }))
 
 /** Põe `html` logo depois da linha do título (a div titulo-linha, contando as divs de dentro); sem título, no começo. */
 export function depoisDoTitulo(corpo, html) {
@@ -239,7 +239,7 @@ ${fila ? `<span class="sub">fila: ${fila.avaliadas.filter((t) => t.situacao === 
   const corpo = `${erro ? aviso(erro) : ''}${recusados.length ? aviso(`Projetos fora do seletor por erro no projetos.json: ${recusados.map((x) => `${x.nome} (${x.motivo})`).join('; ')}`) : ''}
 <div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>Visão geral</h1><p class="nv-sub">${esc(resumo)}</p></div>${botaoModo}</div>
 ${gradeHtml('geral', [
-  { id: 'andamento', w: 2, topo: true, html: andamentoHtml(lerAndamento(), { esperando: (est.porProjeto.painelrobo || {}).suas ?? null }) },
+  { id: 'andamento', w: 2, topo: true, html: andamentoHtml(lerAndamento(), { esperando: (est.porProjeto.painelrobo || {}).suas ?? null, chave: 'painelrobo' }) },
   { id: 'esperando', w: 2, html: secaoEsperando(itens, est, lista, robo) },
   { id: 'alertas', w: 2, html: nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : '' },
   { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigia) },
@@ -381,7 +381,7 @@ ${e.resposta && e.resposta !== 'sua decisão' ? `<span class="sub">O que respond
 <div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>${nomeLogo(projeto)}</h1><p class="nv-sub">${subt}</p></div>${botaoModo}</div>
 ${normais}
 ${gradeHtml(`p/${projeto.apelido}`, [
-  { id: 'andamento', w: 2, topo: true, html: andamentoHtml(andProj, { esperando: pj?.suas ?? null }) },
+  { id: 'andamento', w: 2, topo: true, html: andamentoHtml(andProj, { esperando: pj?.suas ?? null, chave: projeto.apelido }) },
   { id: 'esperando', w: 2, html: secaoEsperando(meus, est, lista, v.robo, { total: pj, enriquecer: rico, volta: `/novo/p/${projeto.apelido}`, apelido: projeto.apelido, extraFim: `<p class="nota tec">${esc(controleNota)}</p>` }) },
   { id: 'alertas', w: 2, html: alertas },
   { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigiaParaPagina(), projeto.apelido) },
