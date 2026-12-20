@@ -122,7 +122,13 @@ ${dados.erro ? `<p class="nota aviso">${esc(dados.erro)}</p>` : ''}${blocoDono}$
 export function andamentoHtml(dados, { apelido = '', esperando = null, grupos = [] } = {}) {
   const extras = apelido ? [] : grupos.filter((g) => g?.dados?.tarefas?.length)
   const principal = corpoGrupo(dados, { apelido, esperando, titulo: extras.length ? 'PainelRobô' : '' })
-  if (!principal && !extras.length) return ''
+  if (!principal && !extras.length) {
+    // Nada pendente mas há tarefas concluídas: mostra o bloco assim mesmo ("tudo pronto"), em vez de sumir da tela.
+    const feitas = Number(dados?.concluidas) || 0
+    if (!dados?.existe || !feitas || apelido) return ''
+    const g = Number.isFinite(dados.geral) ? dados.geral : 100
+    return `<section id="andamento" class="card anx-bloco" data-p="" data-esp="${esperando ?? ''}" aria-label="Andamento"><h2>Andamento · tudo pronto</h2><div class="anx-geral"><div class="anx-trilho" role="progressbar" aria-label="Andamento geral" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${g}"><i style="width:${g}%"></i></div><span class="anx-sub">geral ${g}% · ${feitas} ${feitas === 1 ? 'tarefa concluída' : 'tarefas concluídas'} · nada na fila${(Number(esperando) || 0) ? ` · <span class="anx-esp">${esperando} esperando você</span>` : ''}</span></div></section>`
+  }
   const partes = [principal, ...extras.map((g) => `<div class="anx-grupo">${corpoGrupo(g.dados, { titulo: g.nome })}</div>`)].join('')
   const total = (dados?.tarefas || []).filter((t) => !apelido || t.projeto === apelido).length + extras.reduce((s, g) => s + g.dados.tarefas.length, 0)
   return `<section id="andamento" class="card anx-bloco" data-p="${esc(apelido)}" data-esp="${esperando ?? ''}" aria-label="Andamento"><h2>Andamento · ${total} ${total === 1 ? 'tarefa' : 'tarefas'}</h2>${partes}</section>`

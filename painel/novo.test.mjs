@@ -27,6 +27,12 @@ writeFileSync(join(raiz, 'projetos.json'), JSON.stringify({ projetos: [
   { nome: 'Ficticio Um', apelido: 'ficticio-um', pasta: semControle, cor: '#336699', buscarNovidades: false },
   { nome: 'Logo & Cia', apelido: 'logo-cia', gerente: true, pasta: comLogo, controle: 'CONTROLE.md', plano: 'PLANO.md', logo: 'logos/x.png', cor: '#993366', buscarNovidades: false },
 ] }))
+// Andamento de mentira: o do PainelRobô (PAINEL_ANDAMENTO) e o de um projeto (<pasta>/local/progresso/painel.json).
+const arqAnd = join(raiz, 'andamento-geral.json')
+const dadosAnd = { concluidas: 3, tarefas: [{ nome: 'Tarefa de teste', situacao: 'trabalhando', percentual: 50 }, { nome: 'Outra', situacao: 'fila', percentual: 0 }] }
+writeFileSync(arqAnd, JSON.stringify(dadosAnd))
+mkdirSync(join(semControle, 'local', 'progresso'), { recursive: true })
+writeFileSync(join(semControle, 'local', 'progresso', 'painel.json'), JSON.stringify(dadosAnd))
 const atividadeDir = sub('atividade'), gerenteDir = sub('gerente')
 const agora = new Date()
 const hojeISO = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`
@@ -49,7 +55,7 @@ const pedir = (caminho, { metodo = 'GET', host = `127.0.0.1:${PORTA}` } = {}) =>
 
 before(async () => {
   filho = spawn(process.execPath, [join(aqui, 'painel-servidor.mjs')], { stdio: process.env.DEPURAR ? 'inherit' : 'ignore', env: { ...process.env, PAINEL_AO_VIVO: '0',
-    PAINEL_PORTA: String(PORTA), PAINEL_PROJETOS: join(raiz, 'projetos.json'), PAINEL_ROBO_DADOS: roboDir, PAINEL_ATIVIDADE: atividadeDir,
+    PAINEL_PORTA: String(PORTA), PAINEL_ANDAMENTO: arqAnd, PAINEL_PROJETOS: join(raiz, 'projetos.json'), PAINEL_ROBO_DADOS: roboDir, PAINEL_ATIVIDADE: atividadeDir,
     PAINEL_PROGRESSO: sub('progresso'), PAINEL_GERENTE_DADOS: gerenteDir, CHAT_DADOS: sub('chat'), PAINEL_RESOLVIDOS: sub('resolvidos') } })
   for (let i = 0; i < 50; i++) { try { await pedir('/novo.css'); return } catch { await new Promise((r) => setTimeout(r, 200)) } }
   throw new Error('servidor de teste não subiu')
@@ -220,4 +226,14 @@ test('Pronto e Decisões de hoje usam o mesmo visual de recolher/expandir (class
   assert.match(p.corpo, /<details class="card pronto rec" id="pronto" data-lembrar="novo-pronto"/)
   const css = readFileSync(join(aqui, 'app', 'novo.css'), 'utf8')
   assert.match(css, /\.nv details\.rec>summary::before\{content:"▸"/)
+})
+
+test('o bloco Andamento é o primeiro em todas as telas (geral, projeto, gráficos, robô, atividade)', async () => {
+  for (const c of ['/novo', '/novo/p/ficticio-um', '/novo/p/ficticio-um/graficos', '/novo/robo', '/novo/atividade', '/novo/p/ficticio-um/atividade']) {
+    const r = await pedir(c)
+    assert.equal(r.status, 200, c)
+    assert.match(r.corpo, /geral 7\d% /, c)                       // (3×100+50)/5 = 70
+    const i = r.corpo.indexOf('id="andamento"'), t = r.corpo.indexOf('<h1'), j = r.corpo.search(/id="esperando"|id="aprovacoes"|aria-label="Gráficos do projeto"|aria-label="Fila"/)
+    assert.ok(i > 0 && i > t && (j < 0 || i < j), `Andamento deve vir logo depois do título, antes do resto, em ${c}`)
+  }
 })

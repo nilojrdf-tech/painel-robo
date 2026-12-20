@@ -114,3 +114,10 @@ test('barra: o "geral" da tela usa as concluídas e o texto conta as tarefas do 
   const h = andamentoHtml(lerAndamento({ arquivo: arq }))
   assert.match(h, /geral 92%/); assert.match(h, /1 esperando você/); assert.match(h, /TERMINA POR VOLTA DE/)
 })
+test('sem tarefas pendentes mas com concluídas: o bloco aparece como "tudo pronto"', () => {
+  grava({ concluidas: 26, tarefas: [] })
+  const h = andamentoHtml(lerAndamento({ arquivo: arq }))
+  assert.match(h, /Andamento · tudo pronto/); assert.match(h, /geral 100%/); assert.match(h, /26 tarefas concluídas/)
+  grava({ tarefas: [] })
+  assert.equal(andamentoHtml(lerAndamento({ arquivo: arq })), '')
+})
