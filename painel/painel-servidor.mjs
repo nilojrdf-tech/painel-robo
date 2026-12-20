@@ -46,7 +46,7 @@ import { arquivoMarca } from './marca/tema.mjs'
 import { VERSAO } from './versao.mjs'
 import { manifesto, SERVICE_WORKER, arquivoIcone, avisosDesde } from './app.mjs'
 import { vigiarEmFilho } from './vigia.mjs'
-import { lerAndamento, andamentoHtml, lerGrupos, gruposDosProjetos, andamentoDoProjeto } from './andamento.mjs'
+import { lerAndamento, andamentoDoPainel, andamentoHtml, lerGrupos, gruposDosProjetos, andamentoDoProjeto } from './andamento.mjs'
 import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo, paginaNovoAtividade, paginaNovoGraficos } from './novo.mjs'
 import { postDoPainel } from './origem_post.mjs'
 import { enderecosExtras, hostPermitido } from './rede_privada.mjs'
@@ -262,7 +262,7 @@ async function atender(req, res) {
       const projeto = ap ? lista.find((x) => x.apelido === ap) : null
       // Cada bloco é de um projeto só (nada de misturar): sem "p", vale o do próprio PainelRobô.
       const alvo = projeto || lista.find((x) => x.apelido === 'painelrobo')
-      const html = alvo ? andamentoHtml(andamentoDoProjeto(alvo), { esperando: e, chave: alvo.apelido }) : andamentoHtml(lerAndamento(), { esperando: e, chave: 'painelrobo' })
+      const html = alvo ? andamentoHtml(andamentoDoProjeto(alvo), { esperando: e, chave: alvo.apelido }) : andamentoHtml(andamentoDoPainel(lista), { esperando: e, chave: 'painelrobo' })
       return res.end(JSON.stringify({ html }))
     }
     if (rota === '/novo.css') {

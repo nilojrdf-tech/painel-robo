@@ -18,7 +18,7 @@ import { ICONE_ABA, SCRIPT_TEMA, BOTAO_TEMA, ehOKit } from './marca/tema.mjs'
 import { simplificar } from './simples.mjs'
 import { VERSAO } from './versao.mjs'
 import { lerResolvidos } from './avisos.mjs'
-import { lerAndamento, andamentoHtml, lerGrupos, gruposDosProjetos, andamentoDoProjeto, NOME_MAX } from './andamento.mjs'
+import { andamentoDoPainel, andamentoHtml, lerGrupos, gruposDosProjetos, andamentoDoProjeto, NOME_MAX } from './andamento.mjs'
 import { scriptParcial } from './atualizar_parcial.mjs'
 import { PWA_HEAD, BOTAO_AVISOS, SCRIPT_APP } from './app.mjs'
 import { gradeHtml, scriptCartoes } from './cartoes.mjs'
@@ -179,7 +179,7 @@ const rotuloRobo = (est) => est.estado === 'trabalhando' ? ['ok', '● robô tra
 /* O bloco "Andamento" vai no topo de TODAS as telas: o do projeto na tela de projeto, o do próprio PainelRobô nas demais. Cada projeto só na sua tela: nada de misturar. */
 const andamentoTopo = ({ projeto = null, est, lista = [] }) => (projeto
   ? andamentoHtml(andamentoDoProjeto(projeto), { esperando: (est.porProjeto[projeto.apelido] || {}).suas ?? null, chave: projeto.apelido })
-  : andamentoHtml(lerAndamento(), { esperando: (est.porProjeto.painelrobo || {}).suas ?? null, chave: 'painelrobo' }))
+  : andamentoHtml(andamentoDoPainel(lista), { esperando: (est.porProjeto.painelrobo || {}).suas ?? null, chave: 'painelrobo' }))
 
 /** Põe `html` logo depois da linha do título (a div titulo-linha, contando as divs de dentro); sem título, no começo. */
 export function depoisDoTitulo(corpo, html) {
@@ -239,7 +239,7 @@ ${fila ? `<span class="sub">fila: ${fila.avaliadas.filter((t) => t.situacao === 
   const corpo = `${erro ? aviso(erro) : ''}${recusados.length ? aviso(`Projetos fora do seletor por erro no projetos.json: ${recusados.map((x) => `${x.nome} (${x.motivo})`).join('; ')}`) : ''}
 <div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>Visão geral</h1><p class="nv-sub">${esc(resumo)}</p></div>${botaoModo}</div>
 ${gradeHtml('geral', [
-  { id: 'andamento', w: 2, topo: true, html: andamentoHtml(lerAndamento(), { esperando: (est.porProjeto.painelrobo || {}).suas ?? null, chave: 'painelrobo' }) },
+  { id: 'andamento', w: 2, topo: true, html: andamentoHtml(andamentoDoPainel(lista), { esperando: (est.porProjeto.painelrobo || {}).suas ?? null, chave: 'painelrobo' }) },
   { id: 'esperando', w: 2, html: secaoEsperando(itens, est, lista, robo) },
   { id: 'alertas', w: 2, html: nAl ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : '' },
   { id: 'alertas-painel', w: 2, html: cartaoVigiaHtml(vigia) },

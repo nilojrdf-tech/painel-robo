@@ -125,3 +125,18 @@ test('projeto sem andamento informado: o bloco aparece mesmo assim, avisando que
   assert.match(andamentoHtml({ existe: false, tarefas: [] }, { chave: 'sge' }), /Andamento · nada informado/)
   assert.equal(andamentoHtml({ existe: false, tarefas: [] }), '')   // sem dono do bloco (tela antiga de outro uso): continua vazio
 })
+
+/* ---------- andamento lido do git ---------- */
+import { tarefasDoGit } from './andamento_git.mjs'
+import { execFileSync } from 'node:child_process'
+test('git: branch com commit novo e recente vira tarefa; branch já juntada e pasta sem git não', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'and-git-'))
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@exemplo.com', ...a], { cwd: repo, stdio: 'ignore' })
+  g('init', '-q', '-b', 'main'); writeFileSync(join(repo, 'a.txt'), '1'); g('add', '.'); g('commit', '-qm', 'início')
+  g('checkout', '-q', '-b', 'feita'); g('checkout', '-q', 'main')                     // sem commits novos: já "juntada"
+  g('checkout', '-q', '-b', 'em-obra'); writeFileSync(join(repo, 'b.txt'), '2'); g('add', '.'); g('commit', '-qm', 'Trabalho em obra')
+  const l = tarefasDoGit(repo, { agora: Date.now(), ttlMs: 0 })
+  assert.equal(l.length, 1); assert.equal(l[0].nome, 'Trabalho em obra'); assert.equal(l[0].situacao, 'trabalhando')
+  assert.deepEqual(tarefasDoGit(mkdtempSync(join(tmpdir(), 'sem-git-')), { ttlMs: 0 }), [])
+  assert.deepEqual(tarefasDoGit(repo, { agora: Date.now() + 7 * 3600 * 1000, ttlMs: 0 }), [])   // commit com mais de 6 h não conta
+})
