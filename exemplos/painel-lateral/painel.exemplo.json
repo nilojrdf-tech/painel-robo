@@ -1,0 +1,48 @@
+{
+  "concluidas": 4,
+  "geral": 58,
+  "atualizado": "01/01 09:00",
+  "referencia": "2026-01-01T09:00:00-03:00",
+  "marcos": [
+    {
+      "nome": "Tudo pronto — hora final",
+      "minutos": 150
+    }
+  ],
+  "aviso": "Supõe que você responde logo a decisão laranja.",
+  "tarefas": [
+    {
+      "nome": "1. Escolher o fornecedor de e-mail",
+      "percentual": 0,
+      "situacao": "dono",
+      "estado": "espera a sua decisão",
+      "previsao": "responda e libera"
+    },
+    {
+      "nome": "2. ⚡ Montar a tela de cadastro",
+      "percentual": 60,
+      "situacao": "trabalhando",
+      "estado": "etapa 3 de 5: testes da tela",
+      "previsao": "falta ~40 min",
+      "critica": true
+    },
+    {
+      "nome": "3. Escrever o manual",
+      "percentual": 0,
+      "situacao": "fila",
+      "estado": "pode começar já · folga de 1 h",
+      "previsao": "~30 min"
+    },
+    {
+      "nome": "4. ⚡ Publicar a versão",
+      "percentual": 0,
+      "situacao": "fila",
+      "estado": "",
+      "previsao": "~20 min depois do item 2",
+      "critica": true,
+      "depende_de": [
+        2
+      ]
+    }
+  ]
+}
