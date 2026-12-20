@@ -110,6 +110,8 @@ export function lerProjetos() {
       // true (e "gerente": true): o gerente também decide sozinho o que é de baixo risco (gerente_auto.mjs). Padrão: desligado.
       gerenteAuto: p.gerente === true && p.gerenteAuto === true,
       // Palavras extras que impedem o gerente de decidir sozinho neste projeto.
+      // Palavra que o painel.json deste projeto usa em "situacao" para "precisa de você" (quando o arquivo não diz em palavra_dono).
+      palavraDono: typeof p.palavraDono === 'string' && /^[\w-]{2,20}$/.test(p.palavraDono.trim()) ? p.palavraDono.trim().toLowerCase() : '',
       gerenteBloqueia: Array.isArray(p.gerenteBloqueia) ? p.gerenteBloqueia.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()) : [],
     })
   }

@@ -90,3 +90,34 @@ test('o contador do bloco "Esperando por você" aparece inteiro: o que não est�
   assert.match(h, /PRECISO DE VOCÊ \(3\)/); assert.match(h, /\+ 2 no bloco/)
 })
 after(() => rmSync(pasta, { recursive: true, force: true }))
+
+/* ---------- Geral: concluídas contam ---------- */
+import { calcularGeral } from './andamento.mjs'
+test('calcularGeral: com concluidas, sem concluidas, lista vazia, tudo concluído', () => {
+  assert.equal(calcularGeral(24, [0, 0, 0, 0, 10, 0, 0]), 78)      // (2400+10)/31
+  assert.equal(calcularGeral(undefined, [50, 0]), 25)               // sem concluidas vale 0
+  assert.equal(calcularGeral(0, []), 0)                              // nada concluído e nada visível
+  assert.equal(calcularGeral(5, []), 100)                            // tudo concluído
+  assert.equal(calcularGeral(3, [100]), 100)
+})
+test('lerAndamento: usa concluidas do arquivo e a palavra do dono do projeto', () => {
+  grava({ concluidas: 9, tarefas: [{ nome: 'a', situacao: 'fila', percentual: 0 }, { nome: 'b', situacao: 'segura', percentual: 0 }] })
+  const a = lerAndamento({ arquivo: arq, palavraDono: 'segura' })
+  assert.equal(a.concluidas, 9); assert.equal(a.geral, 82)           // 900/11
+  assert.equal(a.tarefas.find((t) => t.nome === 'b').situacao, 'dono')
+  assert.equal(lerAndamento({ arquivo: arq }).tarefas.find((t) => t.nome === 'b').situacao, 'fila')
+  grava({ tarefas: [{ nome: 'a', situacao: 'fila', percentual: 40 }] })
+  assert.equal(lerAndamento({ arquivo: arq }).geral, 40)             // sem o campo concluidas: média das visíveis
+})
+test('barra: o "geral" da tela usa as concluídas e o texto conta as tarefas do dono', () => {
+  grava({ concluidas: 24, tarefas: [{ nome: 'a', situacao: 'fila', percentual: 0 }, { nome: 'b', situacao: 'voce', percentual: 0 }], referencia: new Date().toISOString(), marcos: [{ nome: 'fim', minutos: 90 }] })
+  const h = andamentoHtml(lerAndamento({ arquivo: arq }))
+  assert.match(h, /geral 92%/); assert.match(h, /1 esperando você/); assert.match(h, /TERMINA POR VOLTA DE/)
+})
+test('sem tarefas pendentes mas com concluídas: o bloco aparece como "tudo pronto"', () => {
+  grava({ concluidas: 26, tarefas: [] })
+  const h = andamentoHtml(lerAndamento({ arquivo: arq }))
+  assert.match(h, /Andamento · tudo pronto/); assert.match(h, /geral 100%/); assert.match(h, /26 tarefas concluídas/)
+  grava({ tarefas: [] })
+  assert.equal(andamentoHtml(lerAndamento({ arquivo: arq })), '')
+})

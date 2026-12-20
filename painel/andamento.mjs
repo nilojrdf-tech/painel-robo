@@ -15,7 +15,7 @@ const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const arquivoAndamento = () => process.env.PAINEL_ANDAMENTO || join(RAIZ, 'local', 'progresso', 'painel.json')
 /** O andamento de um projeto cadastrado: <pasta do projeto>/local/progresso/painel.json (só leitura). */
 export const arquivoDoProjeto = (projeto) => (projeto?.pasta ? join(String(projeto.pasta), 'local', 'progresso', 'painel.json') : '')
-export const andamentoDoProjeto = (projeto) => (projeto?.pasta ? lerAndamento({ arquivo: arquivoDoProjeto(projeto) }) : { existe: false, tarefas: [] })
+export const andamentoDoProjeto = (projeto) => (projeto?.pasta ? lerAndamento({ arquivo: arquivoDoProjeto(projeto), palavraDono: projeto.palavraDono }) : { existe: false, tarefas: [] })
 export const MIN_PARADA = 30   // minutos sem o arquivo mudar com tarefa "trabalhando" = parada?
 const SITUACOES = new Set(['trabalhando', 'fila', 'dono', 'pronto'])
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -23,15 +23,24 @@ const txt = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 
 const ultimoBom = new Map()   // última leitura boa, por arquivo
 
+/** Geral % = (concluídas×100 + soma dos percentuais visíveis) ÷ (concluídas + visíveis). Sem `concluidas` vale 0; lista vazia e nada
+ *  concluído: 0; tudo concluído e nada visível: 100. Única fonte do cálculo: lerAndamento e a tela usam esta. */
+export function calcularGeral(concluidas, pcts = []) {
+  const c = Math.max(0, Math.floor(Number(concluidas) || 0))
+  const lista = pcts.map((p) => Math.max(0, Math.min(100, Number(p) || 0)))
+  const n = c + lista.length
+  return n ? Math.round((c * 100 + lista.reduce((x, y) => x + y, 0)) / n) : 0
+}
+
 /** Lê e normaliza. Devolve { existe, erro, mtime, atualizado, tarefas: [...] } (tarefas prontas já ficam de fora). */
-export function lerAndamento({ arquivo = arquivoAndamento(), agora = Date.now() } = {}) {
+export function lerAndamento({ arquivo = arquivoAndamento(), agora = Date.now(), palavraDono: palavraPadrao = '' } = {}) {
   let bruto, mtime
   try { bruto = readFileSync(arquivo, 'utf8').replace(/^\uFEFF/, ''); mtime = statSync(arquivo).mtimeMs } catch { return { existe: false, tarefas: [] } }
   let j
   try { j = JSON.parse(bruto) } catch { return ultimoBom.get(arquivo) ? { ...ultimoBom.get(arquivo), erro: 'arquivo de andamento em escrita ou quebrado: mostrando a última leitura boa' } : { existe: true, erro: 'arquivo de andamento quebrado', tarefas: [] } }
   const lista = Array.isArray(j?.tarefas) ? j.tarefas : []
   const parada = (agora - mtime) / 60000 > MIN_PARADA
-  const palavraDono = txt(j?.palavra_dono, 20)   // a palavra que este arquivo usa para "precisa de você" (vem do arquivo, não do código)
+  const palavraDono = txt(j?.palavra_dono, 20) || String(palavraPadrao || '').slice(0, 20)   // a palavra que este arquivo usa para "precisa de você" (vem do arquivo, não do código)
   const tarefas = []
   for (const t of lista) {
     if (!t || typeof t !== 'object') continue
@@ -45,8 +54,9 @@ export function lerAndamento({ arquivo = arquivoAndamento(), agora = Date.now() 
   const ref = Date.parse(j?.referencia)
   const marcos = Number.isFinite(ref) && Array.isArray(j?.marcos) ? j.marcos.filter((m) => m && Number.isFinite(Number(m.minutos))).slice(0, 6).map((m) => ({ nome: txt(m.nome, 120), quando: ref + Number(m.minutos) * 60000, aviso: txt(m.aviso, 120) })) : []
   // 'geral' e 'concluidas' vêm do gerador: o que já terminou conta 100%, senão o geral despenca quando a tarefa pronta sai da lista.
-  const geral = Number.isFinite(Number(j?.geral)) && j.geral !== null ? Math.max(0, Math.min(100, Math.round(Number(j.geral)))) : null
-  const r = { existe: true, mtime, atualizado: txt(j?.atualizado, 40), tarefas, marcos, geral }
+  const concluidas = Math.max(0, Math.floor(Number(j?.concluidas) || 0))
+  const geral = Number.isFinite(Number(j?.geral)) && j.geral !== null ? Math.max(0, Math.min(100, Math.round(Number(j.geral)))) : calcularGeral(concluidas, tarefas.map((t) => t.pct))
+  const r = { existe: true, mtime, atualizado: txt(j?.atualizado, 40), tarefas, marcos, geral, concluidas }
   ultimoBom.set(arquivo, r)
   return r
 }
@@ -79,7 +89,7 @@ const curto = (n) => (n.length > NOME_MAX ? n.slice(0, NOME_MAX - 1).trimEnd() +
 function corpoGrupo(dados, { apelido = '', esperando = null, titulo = '' } = {}) {
   const todas = (dados?.tarefas || []).filter((t) => !apelido || t.projeto === apelido)
   if (!todas.length) return ''
-  const mediaVisivel = Math.round(todas.reduce((s, t) => s + t.pct, 0) / todas.length)
+  const mediaVisivel = calcularGeral(0, todas.map((t) => t.pct))
   const media = !apelido && Number.isFinite(dados?.geral) ? dados.geral : mediaVisivel
   const donos = todas.filter((t) => t.situacao === 'dono')
   const andando = todas.filter((t) => t.situacao === 'trabalhando')
@@ -112,7 +122,13 @@ ${dados.erro ? `<p class="nota aviso">${esc(dados.erro)}</p>` : ''}${blocoDono}$
 export function andamentoHtml(dados, { apelido = '', esperando = null, grupos = [] } = {}) {
   const extras = apelido ? [] : grupos.filter((g) => g?.dados?.tarefas?.length)
   const principal = corpoGrupo(dados, { apelido, esperando, titulo: extras.length ? 'PainelRobô' : '' })
-  if (!principal && !extras.length) return ''
+  if (!principal && !extras.length) {
+    // Nada pendente mas há tarefas concluídas: mostra o bloco assim mesmo ("tudo pronto"), em vez de sumir da tela.
+    const feitas = Number(dados?.concluidas) || 0
+    if (!dados?.existe || !feitas || apelido) return ''
+    const g = Number.isFinite(dados.geral) ? dados.geral : 100
+    return `<section id="andamento" class="card anx-bloco" data-p="" data-esp="${esperando ?? ''}" aria-label="Andamento"><h2>Andamento · tudo pronto</h2><div class="anx-geral"><div class="anx-trilho" role="progressbar" aria-label="Andamento geral" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${g}"><i style="width:${g}%"></i></div><span class="anx-sub">geral ${g}% · ${feitas} ${feitas === 1 ? 'tarefa concluída' : 'tarefas concluídas'} · nada na fila${(Number(esperando) || 0) ? ` · <span class="anx-esp">${esperando} esperando você</span>` : ''}</span></div></section>`
+  }
   const partes = [principal, ...extras.map((g) => `<div class="anx-grupo">${corpoGrupo(g.dados, { titulo: g.nome })}</div>`)].join('')
   const total = (dados?.tarefas || []).filter((t) => !apelido || t.projeto === apelido).length + extras.reduce((s, g) => s + g.dados.tarefas.length, 0)
   return `<section id="andamento" class="card anx-bloco" data-p="${esc(apelido)}" data-esp="${esperando ?? ''}" aria-label="Andamento"><h2>Andamento · ${total} ${total === 1 ? 'tarefa' : 'tarefas'}</h2>${partes}</section>`

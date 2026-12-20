@@ -177,6 +177,26 @@ const gruposDoPainel = (lista) => { const g = gruposDosProjetos(lista); const te
 const secaoTrabalhando = (linhas) => `<section class="card" id="trabalhando" aria-label="Trabalhando agora"><h2>Trabalhando agora · ${linhas.length}</h2>${linhas.map(linhaTrab).join('') || '<p class="vazio">Nada rodando agora.</p>'}</section>`
 const rotuloRobo = (est) => est.estado === 'trabalhando' ? ['ok', '● robô trabalhando'] : est.estado === 'pausado' ? ['mut', '● robô pausado'] : est.estado === 'precisa' ? ['am', '● robô precisa de você'] : ['ok', '● robô ativo']
 
+/* O bloco "Andamento" vai no topo de TODAS as telas: o do projeto na tela de projeto, o geral (com os outros projetos) nas demais. */
+const andamentoTopo = ({ projeto = null, est, lista = [] }) => (projeto
+  ? andamentoHtml(andamentoDoProjeto(projeto), { esperando: (est.porProjeto[projeto.apelido] || {}).suas ?? null })
+  : andamentoHtml(lerAndamento(), { esperando: est.esperando, grupos: gruposDoPainel(lista) }))
+
+/** Põe `html` logo depois da linha do título (a div titulo-linha, contando as divs de dentro); sem título, no começo. */
+export function depoisDoTitulo(corpo, html) {
+  if (!html) return corpo
+  const ini = corpo.indexOf('<div class="titulo-linha">')
+  if (ini < 0) return html + corpo
+  const re = /<div\b|<\/div>/g
+  re.lastIndex = ini
+  let nivel = 0, m
+  while ((m = re.exec(corpo))) {
+    nivel += m[0] === '</div>' ? -1 : 1
+    if (nivel === 0) return corpo.slice(0, re.lastIndex) + html + corpo.slice(re.lastIndex)
+  }
+  return html + corpo
+}
+
 /* ================= visão geral ================= */
 export async function paginaNovoGeral({ nonce = '' } = {}) {
   const g = await dadosGeral()
@@ -394,7 +414,7 @@ export async function paginaNovoGraficos(projeto, { lista = [], nonce = '' } = {
   const corpo = `<div class="titulo-linha"><div style="flex:1;min-width:200px"><h1>Gráficos e fases</h1><p class="nv-sub">${nomeLogo(projeto)}</p></div>${botaoModo}</div>
 <div class="nv-duas">${moldeGraf}<aside class="nv-lado">${fasesCard(d, projeto, { comLink: false })}</aside></div>
 <p class="rodape tec">A página de gráficos é a mesma da tela atual (/p/${esc(projeto.apelido)}/graficos), mostrada aqui dentro. Só leitura.</p>`
-  return moldura({ titulo: `Gráficos e fases — ${projeto.nome} — ${tituloAba(est)}`, nonce, corpo, barra: cabecalho({ lista, atual: projeto, aba: 'graficos', est, volta: `/novo/p/${projeto.apelido}/graficos`,
+  return moldura({ titulo: `Gráficos e fases — ${projeto.nome} — ${tituloAba(est)}`, nonce, corpo: depoisDoTitulo(corpo, andamentoTopo({ projeto, est, lista })), barra: cabecalho({ lista, atual: projeto, aba: 'graficos', est, volta: `/novo/p/${projeto.apelido}/graficos`,
     direita: `<span>atualizado às ${horaMin(geradoEm)} · <span id="recarga">atualiza a cada 60 s</span></span><a class="btn" href="${esc(`/novo/p/${projeto.apelido}/graficos`)}">Atualizar</a>` }) })
 }
 
@@ -436,7 +456,7 @@ export async function paginaNovoRobo({ lista = [], nonce = '' } = {}) {
   { id: 'diario', w: 2, html: diario },
 ])}`
   }
-  return moldura({ titulo: tituloAba(est), nonce, corpo, barra: cabecalho({ lista, atual: null, aba: 'robo', est, volta: '/novo/robo', direita: `<a class="btn" href="">Atualizar</a>` }) })
+  return moldura({ titulo: tituloAba(est), nonce, corpo: depoisDoTitulo(corpo, andamentoTopo({ est, lista })), barra: cabecalho({ lista, atual: null, aba: 'robo', est, volta: '/novo/robo', direita: `<a class="btn" href="">Atualizar</a>` }) })
 }
 
 /* ================= plano do dia (gerente) ================= */
@@ -504,5 +524,5 @@ export async function paginaNovoAtividade({ projeto = null, lista = [], nonce = 
 ${alertas.length ? `<section id="alertas" class="alerta" aria-label="Alertas">${ICONE_ALERTA}<ul>${alertas.join('')}</ul></section>` : ''}
 <section class="card sessoes" id="sessoes" aria-label="Sessões">${blocoSessoes(r, { comProjeto: !projeto, titulo: 'h2', volta: base })}</section>
 <p class="rodape tec">${projeto ? `Só o que é de ${esc(projeto.nome)}. ` : ''}Lido dos ganchos das sessões (lerAtividade); “sem resposta” = sem evento há ${esc(ok ? r.fantasmaMin ?? 30 : 30)} min. Só leitura.</p>`
-  return moldura({ titulo: `Atividade — ${tituloAba(est)}`, nonce, corpo, barra: cabecalho({ lista, atual: projeto, aba: 'atividade', est, volta: base, direita: `<a class="btn" href="">Atualizar</a>` }) })
+  return moldura({ titulo: `Atividade — ${tituloAba(est)}`, nonce, corpo: depoisDoTitulo(corpo, andamentoTopo({ projeto, est, lista })), barra: cabecalho({ lista, atual: projeto, aba: 'atividade', est, volta: base, direita: `<a class="btn" href="">Atualizar</a>` }) })
 }
