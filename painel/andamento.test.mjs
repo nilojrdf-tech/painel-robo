@@ -121,3 +121,7 @@ test('sem tarefas pendentes mas com concluídas: o bloco aparece como "tudo pron
   grava({ tarefas: [] })
   assert.equal(andamentoHtml(lerAndamento({ arquivo: arq })), '')
 })
+test('projeto sem andamento informado: o bloco aparece mesmo assim, avisando que não há lista', () => {
+  assert.match(andamentoHtml({ existe: false, tarefas: [] }, { chave: 'sge' }), /Andamento · nada informado/)
+  assert.equal(andamentoHtml({ existe: false, tarefas: [] }), '')   // sem dono do bloco (tela antiga de outro uso): continua vazio
+})

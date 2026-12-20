@@ -33,7 +33,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ligarGanchos, desligarGanchos, guardarMensagem } from './ganchos.mjs'
 import { atualizarAndamento } from '../ferramentas/andamento_auto.mjs'
-import { dadosGeral, gerarPainel, barraParaPortal, paginaGeral, paginaRobo, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
+import { dadosGeral, barraParaPortal, buscarOrigem, aquecerPainel, invalidarPagina } from './gerar_painel.mjs'
 import { paginaImplantacao, versaoImplantacao } from './implantacao.mjs'
 import { definirPausaGerente } from './gerente_auto.mjs'
 import { definirPausaFila, atualizarDecisoesDaPagina } from './estado_robo.mjs'
@@ -204,26 +204,15 @@ async function atender(req, res) {
     if (lido) { try { marcarLido(mc[1]) } catch { /* sem como marcar */ } }
     res.writeHead(200, { ...BASE, 'content-type': 'application/json; charset=utf-8' }); return res.end(JSON.stringify(estadoDaConversa(mc[1])))
   }
-  // TELA PRINCIPAL (18/12/2026, "pode trocar" do dono): a tela nova (/novo) é a principal. A antiga fica guardada em
-  // /antigo e /antigo/p/<apelido>. Para VOLTAR à antiga como principal, sem mexer no código: crie o arquivo
-  // local/painel/TELA-ANTIGA (pode estar vazio) e recarregue; apague-o para voltar à nova.
-  const antigaPrincipal = existsSync(process.env.PAINEL_TELA_ANTIGA || join(aqui, '..', 'local', 'painel', 'TELA-ANTIGA'))
+  // TELA ÚNICA (20/12/2026, pedido do dono): só a tela nova (/novo) existe. Os endereços antigos (/, /painel, /robo, /p/<apelido>,
+  // /antigo, /painel-antigo, /p-antigo/<apelido>) só redirecionam para ela. A página de gráficos de um projeto (/p/<apelido>/graficos)
+  // continua, porque a tela nova a mostra dentro dela.
   const ir = (destino) => { res.writeHead(302, { ...BASE, location: destino }); return res.end() }
-  try {
-    if (!antigaPrincipal) {
-      if (rota === '/' || rota === '/painel') return ir('/novo')
-      if (rota === '/robo') return ir('/novo/robo')
-      const mp = /^\/p\/([a-z0-9-]+)\/?$/.exec(rota)
-      if (mp && !atualizar) return ir(`/novo/p/${mp[1]}`)
-    }
-    if (rota === '/antigo' || rota === '/antigo/') rota = '/painel-antigo'
-    const ma = /^\/antigo\/p\/([a-z0-9-]+)\/?$/.exec(rota)
-    if (ma) rota = `/p-antigo/${ma[1]}`
-    const prefixoAntigo = ma || antigaPrincipal ? (antigaPrincipal ? '' : '/antigo') : ''
-    if (rota === '/' || rota === '/painel' || rota === '/painel-antigo') {
-      const nonce = randomBytes(16).toString('base64')
-      return pagina(res, await paginaGeral({ nonce, arquivo: ARQ_PROJETOS }), csp(nonce, "; connect-src 'self'"))
-    }
+    try {
+    if (rota === '/' || rota === '/painel' || rota === '/antigo' || rota === '/antigo/' || rota === '/painel-antigo') return ir('/novo')
+    if (rota === '/robo') return ir('/novo/robo')
+    const mp = /^\/(?:p|antigo\/p|p-antigo)\/([a-z0-9-]+)\/?$/.exec(rota)
+    if (mp && !atualizar) return ir(`/novo/p/${mp[1]}`)
     if (rota === '/app.webmanifest') {
       res.writeHead(200, { 'cache-control': cacheV(comV), 'x-content-type-options': 'nosniff', 'content-type': 'application/manifest+json; charset=utf-8' })
       return res.end(JSON.stringify(manifesto()))
@@ -271,8 +260,9 @@ async function atender(req, res) {
       const e = /^[0-9]{1,3}$/.test(String(new URL(req.url, 'http://x').searchParams.get('e') || '')) ? Number(new URL(req.url, 'http://x').searchParams.get('e')) : null
       const lista = lerProjetos().lista
       const projeto = ap ? lista.find((x) => x.apelido === ap) : null
-      const tem = new Set(gruposDosProjetos(lista).map((x) => x.nome.toLowerCase()))
-      const html = projeto ? andamentoHtml(andamentoDoProjeto(projeto), { esperando: e }) : andamentoHtml(lerAndamento(), { esperando: e, grupos: [...gruposDosProjetos(lista), ...lerGrupos().filter((x) => !tem.has(x.nome.toLowerCase()))] })
+      // Cada bloco é de um projeto só (nada de misturar): sem "p", vale o do próprio PainelRobô.
+      const alvo = projeto || lista.find((x) => x.apelido === 'painelrobo')
+      const html = alvo ? andamentoHtml(andamentoDoProjeto(alvo), { esperando: e, chave: alvo.apelido }) : andamentoHtml(lerAndamento(), { esperando: e, chave: 'painelrobo' })
       return res.end(JSON.stringify({ html }))
     }
     if (rota === '/novo.css') {
@@ -302,11 +292,6 @@ async function atender(req, res) {
       if (atualizar) { invalidarPagina(pj); res.writeHead(302, { ...BASE, location: `/novo/p/${pj.apelido}` }); return res.end() }
       const nonce = randomBytes(16).toString('base64')
       return pagina(res, await paginaNovoProjeto(pj, { nonce, prontoTodas: /[?&]pronto=todas\b/.test(req.url) }), cspNovo(nonce, "; connect-src 'self'"))
-    }
-    if (rota === '/robo') {
-      const nonce = randomBytes(16).toString('base64')
-      const { html, porta } = await paginaRobo({ projetos: lista, origem: ORIGEM, nonce })
-      return pagina(res, html, `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src http://127.0.0.1:${porta}; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`)
     }
     if (rota.startsWith('/marca/')) {
       const a = arquivoMarca(rota.slice('/marca/'.length))
@@ -340,12 +325,9 @@ async function atender(req, res) {
       if (embutido) return pagina(res, await paginaImplantacao(projeto, nonce, null, { embutido: true }), csp(nonce, "; connect-src 'self'").replace("frame-ancestors 'none'", "frame-ancestors 'self'"))
       return pagina(res, await paginaImplantacao(projeto, nonce, barraParaPortal(lista, projeto)), csp(nonce, "; connect-src 'self'"))
     }
-    // "Atualizar": esquece o guardado deste projeto e redireciona, para o F5 seguinte não forçar de novo.
-    if (atualizar) { invalidarPagina(projeto); res.writeHead(302, { ...BASE, location: `${prefixoAntigo}/p/${projeto.apelido}` }); return res.end() }
-    const nonce = randomBytes(16).toString('base64')
-    const { html } = await gerarPainel(projeto, { nonce, servidor: true, projetos: lista })
-    try { mkdirSync(join(aqui, 'saida'), { recursive: true }); writeFileSync(join(aqui, 'saida', `${projeto.apelido}.html`), html) } catch { /* cópia em disco é opcional */ }
-    return pagina(res, html, csp(nonce, "; connect-src 'self'"))
+    // Qualquer outro endereço antigo de projeto só leva para a tela nova.
+    if (atualizar) invalidarPagina(projeto)
+    return ir(`/novo/p/${projeto.apelido}`)
   } catch (e) {
     if (res.headersSent) return res.destroy()
     return texto(res, 500, 'Não consegui montar a página: ' + e.message)

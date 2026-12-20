@@ -237,3 +237,12 @@ test('o bloco Andamento é o primeiro em todas as telas (geral, projeto, gráfic
     assert.ok(i > 0 && i > t && (j < 0 || i < j), `Andamento deve vir logo depois do título, antes do resto, em ${c}`)
   }
 })
+
+test('o bloco Andamento sabe de quem é e a atualização automática não troca de projeto', async () => {
+  const tela = await pedir('/novo/p/ficticio-um')
+  assert.match(tela.corpo, /id="andamento"[^>]*data-p="ficticio-um"/)
+  const api = JSON.parse((await pedir('/api/andamento?p=ficticio-um')).corpo)
+  assert.match(api.html, /data-p="ficticio-um"/)
+  const geral = JSON.parse((await pedir('/api/andamento')).corpo)
+  assert.doesNotMatch(geral.html, /anx-grupo/)          // sem projetos de outros misturados
+})

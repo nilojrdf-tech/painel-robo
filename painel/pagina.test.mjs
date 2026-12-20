@@ -44,35 +44,6 @@ test('roboDoProjeto: só as tarefas das pastas do projeto; status e erro de fora
   assert.deepEqual(roboDoProjeto({ erro: 'arquivo ilegível' }, [{ pasta: repo }]), { ausente: true })
 })
 
-test('projeto com tarefas no robô: seção de serviço separado só com as dele', async () => {
-  const { html } = await gerarPainel(comRobo, { servidor: true, projetos: [comRobo, semRobo] })
-  assert.match(html, /3\. Fila de tarefas do PainelRobô — tarefas deste projeto/)
-  assert.match(html, /href="\/robo"/)
-  assert.match(html, /<b>T1<\/b>/)
-  assert.doesNotMatch(html, /<b>T2<\/b>/)
-  assert.doesNotMatch(html, /parou no meio/)   // o "morreu" é de outra pasta: fica na aba /robo
-  assert.match(html, /4\. Em andamento/)
-  assert.match(html, /6\. Fases do plano/)
-  // Modo simples é o padrão; o técnico fica atrás do botão "Detalhes técnicos".
-  assert.match(html, /<button id="modo"[^>]*>.*Detalhes técnicos/)
-  assert.match(html, /html:not\(\.tecnico\) \.tec\{display:none!important\}/)
-  assert.match(html, /<section id="esperando-s" class="simp">/)
-  assert.match(html, /<section id="esperando" class="tec">/)
-  assert.match(html, /<p class="nota tec" style="text-align:center">Gerado por/)
-})
-
-test('projeto sem tarefas no robô: a seção some e a numeração se ajusta', async () => {
-  const { html, visao } = await gerarPainel(semRobo, { servidor: true, projetos: [comRobo, semRobo] })
-  assert.doesNotMatch(html, /id="fila-robo"/)
-  assert.doesNotMatch(html, /Fila de tarefas do PainelRobô — tarefas/)
-  assert.doesNotMatch(html, /parou no meio|Não deu para ler o robô/)
-  assert.ok(!visao.esperando.some((e) => e.tipo === 'robô'))
-  assert.match(html, /3\. Em andamento/)
-  assert.match(html, /5\. Fases do plano/)
-  assert.match(html, /href="\/robo"[^>]*>Fila de tarefas<\/a>/)   // o botão da fila continua na barra de cima (o estado agora está no logo)
-  assert.match(html, /<title>[^<]*PainelRobô<\/title>/)
-})
-
 test('comCache: devolve o mesmo resultado, uma busca só, e invalidarCache força ler de novo', async () => {
   let n = 0
   const fn = async () => ({ n: ++n })
@@ -83,37 +54,6 @@ test('comCache: devolve o mesmo resultado, uma busca só, e invalidarCache forç
   assert.equal(n, 1)
   invalidarCache('t|')
   assert.deepEqual(await comCache('t|x', 60_000, fn), { n: 2 })
-})
-
-test('página guardada: 2ª visita usa o cache; o git fetch e o "Atualizar" invalidam; projetos não se misturam', async () => {
-  const p1 = await gerarPainel(semRobo, { servidor: true })
-  const p2 = await gerarPainel(semRobo, { servidor: true })
-  assert.equal(p2.dados.lidoEm, p1.dados.lidoEm)
-  assert.equal(p2.dados.wt, p1.dados.wt)
-  assert.ok(paginaGuardada(semRobo))
-  // Outro projeto: outra chave, outros dados.
-  const c = await gerarPainel(comRobo, { servidor: true })
-  assert.notEqual(c.dados.wt, p1.dados.wt)
-  assert.ok(c.dados.wt.lista.length >= 1)
-  assert.equal(p1.dados.wt.lista.length, 0)
-  // git fetch (aqui falha: a pasta não é repositório) invalida só aquele projeto.
-  await buscarOrigem(semRobo)
-  assert.equal(paginaGuardada(semRobo), null)
-  assert.ok(paginaGuardada(comRobo))
-  const p3 = await gerarPainel(semRobo, { servidor: true })
-  assert.ok(p3.dados.lidoEm > p1.dados.lidoEm)
-  // "Atualizar" (forcar) lê de novo.
-  await new Promise((ok) => setTimeout(ok, 5))
-  const p4 = await gerarPainel(semRobo, { servidor: true, forcar: true })
-  assert.ok(p4.dados.lidoEm > p3.dados.lidoEm)
-  assert.match(p4.html, /href="\?atualizar=1"/)
-})
-
-test('modo simples: um botão de verdade com dois estados (aria-pressed)', async () => {
-  const { html } = await gerarPainel(semRobo, { servidor: true, forcar: true })
-  assert.match(html, /<button id="modo" class="btn modo" type="button" aria-pressed="false"[^>]*>.*Modo simples.*Detalhes técnicos/)
-  assert.match(html, /setAttribute\('aria-pressed'/)
-  assert.doesNotMatch(html, /Voltar ao modo simples/)
 })
 
 test('barra de cima para a página de gráficos: isolada por prefixo e sem tocar na página do portal', async () => {
