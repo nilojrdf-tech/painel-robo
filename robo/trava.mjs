@@ -26,14 +26,14 @@ const emUso = new Map(); // caminho da trava -> { fundo, sinal }: pedidos repeti
 
 const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-function pidVivo(pid) {
+export function pidVivo(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } // EPERM: existe, é de outro usuário
 }
 
 export const caminhoDaTrava = (arquivo) => `${path.resolve(arquivo)}.lock`;
 
-function lerTrava(lock) {
+export function lerTrava(lock) {
   let bruto;
   try { bruto = fs.readFileSync(lock, "utf8"); } catch { return null; }
   const [pid, quando, sinal] = bruto.trim().split(" ");
@@ -41,7 +41,7 @@ function lerTrava(lock) {
 }
 
 /** Tenta criar a trava de uma vez, já completa. true se conseguiu. */
-function criar(lock, sinal) {
+export function criar(lock, sinal) {
   const tmp = `${lock}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   fs.writeFileSync(tmp, `${process.pid} ${Date.now()} ${sinal}\n`);
   try { fs.linkSync(tmp, lock); return true; }
@@ -58,7 +58,7 @@ function estaVelha(lock, dono, velhaMs) {
 }
 
 /** Tira do caminho uma trava velha. Só um processo consegue renomear; se era uma trava nova (outro já tomou), devolve. */
-function tomarVelha(lock, visto) {
+export function tomarVelha(lock, visto) {
   const lixo = `${lock}.velha.${process.pid}.${randomBytes(4).toString("hex")}`;
   try { fs.renameSync(lock, lixo); } catch { return; }
   let agora = "";
