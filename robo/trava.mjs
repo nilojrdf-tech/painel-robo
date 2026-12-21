@@ -8,7 +8,7 @@
  *    escreve num temporário e faz "link" para o nome final, que falha se a trava já existe. Ninguém lê a trava pela metade.
  *  - Quem não consegue espera alguns milissegundos e tenta de novo, até `esperaMs`. Passou disso: erro claro, nada é perdido.
  *  - Processo que morreu com a trava na mão (queda, kill, falta de luz): a trava é tomada quando o pid dela não existe mais
- *    ou quando ela é mais velha que `velhaMs` (as operações duram milissegundos; trava velha é de processo travado).
+ *    Trava de processo VIVO nunca é tomada por tempo. `velhaMs` só vale para trava ilegível (sem pid).
  *    Tomar é "renomear para outro nome" (só um consegue); se o que foi renomeado já era uma trava nova e viva, ela é devolvida.
  *  - Quem solta só apaga a trava se ela ainda for a sua (confere o sinal único): nunca apaga a trava de outro.
  *  - Dentro do mesmo processo a trava pode ser pedida de novo (uma função da fila chamando outra) sem travar a si mesma.
@@ -51,7 +51,10 @@ function criar(lock, sinal) {
 
 /** A trava é de um processo que não existe mais, ou está parada há tempo demais? */
 function estaVelha(lock, dono, velhaMs) {
-  if (dono && !pidVivo(dono.pid)) return true;
+  // Dono identificado: só é trava abandonada se o processo dono morreu. Processo vivo nunca perde a trava por tempo
+  // (uma operação lenta ou um processo parado continua dono; quem espera recebe erro claro em vez de entrar junto).
+  if (dono && Number.isInteger(dono.pid) && dono.pid > 0) return !pidVivo(dono.pid);
+  // Trava ilegível (ex.: queda no meio da escrita): só some pela idade.
   let idade;
   try { idade = Date.now() - fs.statSync(lock).mtimeMs; } catch { return false; }
   return idade > velhaMs;

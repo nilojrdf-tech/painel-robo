@@ -66,10 +66,20 @@ test('trava de processo que morreu é tomada na hora', () => {
   assert.equal(existsSync(caminhoDaTrava(arq)), false)
 })
 
-test('trava de processo vivo, mas parada há muito tempo, é tomada', () => {
+test('trava de processo vivo, mesmo parada há muito tempo, NÃO é tomada: quem espera recebe erro claro', () => {
   const arq = join(pasta(), 'v.txt')
   const lock = caminhoDaTrava(arq)
   writeFileSync(lock, `${process.pid} ${Date.now()} sinalvelho\n`)   // pid vivo (este mesmo)
+  const antigo = new Date(Date.now() - 120_000); utimesSync(lock, antigo, antigo)
+  assert.throws(() => comTrava(arq, () => 'ok', { esperaMs: 150, velhaMs: 30_000 }), /ocupada por outro processo/)
+  assert.match(readFileSync(lock, 'utf8'), /sinalvelho/, 'a trava do processo vivo continua')
+  rmSync(lock)
+})
+
+test('trava ilegível (sem pid) e antiga é tomada pelo tempo', () => {
+  const arq = join(pasta(), 'i.txt')
+  const lock = caminhoDaTrava(arq)
+  writeFileSync(lock, 'lixo quebrado')
   const antigo = new Date(Date.now() - 120_000); utimesSync(lock, antigo, antigo)
   assert.equal(comTrava(arq, () => 'ok', { esperaMs: 3000, velhaMs: 30_000 }), 'ok')
 })
