@@ -125,3 +125,17 @@ test('projeto sem andamento informado: o bloco aparece mesmo assim, avisando que
   assert.match(andamentoHtml({ existe: false, tarefas: [] }, { chave: 'sge' }), /Andamento · nada informado/)
   assert.equal(andamentoHtml({ existe: false, tarefas: [] }), '')   // sem dono do bloco (tela antiga de outro uso): continua vazio
 })
+
+test('cada tarefa tem uma chave estável (data-k): única, igual quando a ordem muda, e nomes repetidos não colidem', () => {
+  const t = (nome, situacao) => ({ nome, situacao, percentual: 10 })
+  const lista = [t('Fazer A', 'trabalhando'), t('Fazer B', 'fila'), t('Repetida', 'fila'), t('Repetida', 'fila'), t('Decidir X', 'voce')]
+  grava({ tarefas: lista })
+  const chaves = (h) => [...h.matchAll(/<li class="anx[^"]*" data-k="([^"]+)"/g)].map((m) => m[1])
+  const a = chaves(andamentoHtml(lerAndamento({ arquivo: arq })))
+  assert.equal(a.length, 5); assert.equal(new Set(a).size, 5, 'todas diferentes')
+  grava({ tarefas: [...lista].reverse() })
+  const b = chaves(andamentoHtml(lerAndamento({ arquivo: arq })))
+  assert.deepEqual([...b].sort(), [...a].sort(), 'mesmas chaves em outra ordem')
+  grava({ tarefas: [t('Fazer A', 'fila'), ...lista.slice(1)] })   // mudar de seção (trabalhando -> fila) não muda a chave
+  assert.ok(chaves(andamentoHtml(lerAndamento({ arquivo: arq }))).includes(a.find((k) => k.includes('fazer-a'))))
+})
