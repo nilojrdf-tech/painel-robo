@@ -19,7 +19,7 @@ import {
   FILA_PADRAO, PASTA_ESTADO, ARQ_STATUS, ARQ_PAUSAR, PASTA_DIARIO, pastaProgressoDe, RAIZ_ROBO, PASTA_DADOS,
   CONFIG, lerFila, marcar, gravarAtomico, avaliar, caminhoPasta, git, statusDaPasta, lerVigia, lerStatusRobo, processoVivo, toleranciaDe,
 } from "./escalonador.mjs";
-import { dentroDoEscopo } from "./escopo.mjs";
+import { foraDoEscopoReal } from "./escopo.mjs";
 import { escolherFila, argsClaude, registrarGasto, lerGasto } from "./modelos.mjs";
 import { tetoDoDia, escolherNoHorario, falhaDeLogin } from "./travas.mjs";
 import { adquirirExecucao } from "./trava_execucao.mjs";
@@ -303,10 +303,14 @@ for (let ciclo = 1; ciclo <= MAX_CICLOS; ciclo++) {
   const { arquivos: tocados, descontou } = houveCommit || sujo ? arquivosDaTarefa(dir, headAntes) : { arquivos: [], descontou: null };
   const vigiaTarefa = lerVigia(inicioTarefa, t.pasta);
   const permitidos = String(t.permite || "").split(/[,;]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
-  const foraEscopo = t.escopo.length ? tocados.filter((f) => !dentroDoEscopo(f, t.escopo) && !permitidos.includes(f.toLowerCase())) : [];
+  // Nome do git E caminho real: arquivo que é link para fora da pasta (ou passa por um) conta como fora,
+  // mesmo sem "Escopo:" e mesmo com "Permite:".
+  const foraEscopo = foraDoEscopoReal(dir, tocados, t.escopo)
+    .filter((x) => x.motivo === "fora da pasta" || !permitidos.includes(x.arquivo.toLowerCase()))
+    .map((x) => (x.motivo === "fora da pasta" ? `${x.arquivo} (sai da pasta)` : x.arquivo));
   let excecao = null;
   if (res.estourou) excecao = { tolerancia: "tempo", limite: `${tol.minutos} min`, real: `${Math.round((Date.now() - inicioTarefa) / 60000)} min`, detalhe: "o Claude foi encerrado (árvore de processos); a pasta ficou como estava, para inspeção" };
-  else if (foraEscopo.length) excecao = { tolerancia: "escopo", limite: t.escopo.join(", "), real: `${foraEscopo.length} fora`, detalhe: foraEscopo.slice(0, 15).join(", ") };
+  else if (foraEscopo.length) excecao = { tolerancia: "escopo", limite: t.escopo.join(", ") || "a pasta da tarefa", real: `${foraEscopo.length} fora`, detalhe: foraEscopo.slice(0, 15).join(", ") };
   else if (tocados.length > tol.maxArquivos) excecao = { tolerancia: "arquivos", limite: tol.maxArquivos, real: tocados.length, detalhe: tocados.slice(0, 15).join(", ") };
   else if (vigiaTarefa.some((v) => v.resultado === "liberou_no_teto")) excecao = { tolerancia: "vigia", limite: `${tol.rodadasVigia} rodadas`, real: "teto atingido", detalhe: "o vigia liberou a parada com teste ainda falhando" };
   if (excecao && descontou) excecao.detalhe += ` (já descontado o que veio do merge de ${descontou})`;
