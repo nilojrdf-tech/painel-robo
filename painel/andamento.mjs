@@ -89,6 +89,14 @@ const curto = (n) => (n.length > NOME_MAX ? n.slice(0, NOME_MAX - 1).trimEnd() +
 function corpoGrupo(dados, { apelido = '', esperando = null, titulo = '' } = {}) {
   const todas = (dados?.tarefas || []).filter((t) => !apelido || t.projeto === apelido)
   if (!todas.length) return ''
+  // Identidade estável de cada tarefa (nome + projeto, e o grupo): a tela usa isto para ligar o "aberto/fechado" dos detalhes e o foco à
+  // tarefa certa quando a lista muda de ordem ou de seção. Nomes repetidos ganham ~2, ~3 na ordem em que aparecem.
+  const chaves = new Map(), vistos = new Map()
+  for (const t of todas) {
+    const base = `${titulo}|${t.projeto || ''}|${t.nome}`.toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90)
+    const n = (vistos.get(base) || 0) + 1; vistos.set(base, n)
+    chaves.set(t, n > 1 ? `${base}~${n}` : base)
+  }
   const mediaVisivel = calcularGeral(0, todas.map((t) => t.pct))
   const media = !apelido && Number.isFinite(dados?.geral) ? dados.geral : mediaVisivel
   const donos = todas.filter((t) => t.situacao === 'dono')
@@ -101,12 +109,12 @@ function corpoGrupo(dados, { apelido = '', esperando = null, titulo = '' } = {})
   const semRaio = (n) => n.replace(/^((?:\d+\.\s*)?)⚡\s*/, '$1')
   const raio = (t) => (t.critica ? '<span class="anx-crit" title="Caminho crítico: atrasar esta atrasa tudo">⚡</span> ' : '')
   /* uma linha; o texto longo só aparece ao clicar */
-  const uma = (t, marca, extra = '') => { const n = semRaio(t.nome); return `<li class="anx anx-${t.visual}"><details class="anx-det"><summary class="anx-um" title="${esc(n)}">${marca}${raio(t)}${esc(curto(n))}${extra}</summary><div class="anx-sub anx-mais"><b>${esc(n)}</b>${t.estado ? ` · ${esc(t.estado)}` : ''}${t.previsao ? ` · ⏱ ${esc(t.previsao)}` : ''}</div></details></li>` }
+  const uma = (t, marca, extra = '') => { const n = semRaio(t.nome); return `<li class="anx anx-${t.visual}" data-k="${esc(chaves.get(t))}"><details class="anx-det"><summary class="anx-um" title="${esc(n)}">${marca}${raio(t)}${esc(curto(n))}${extra}</summary><div class="anx-sub anx-mais"><b>${esc(n)}</b>${t.estado ? ` · ${esc(t.estado)}` : ''}${t.previsao ? ` · ⏱ ${esc(t.previsao)}` : ''}</div></details></li>` }
   const conf = donos.filter((t) => /^(\d+\.\s*)?Conferir/i.test(semRaio(t.nome)))
   const decisoes = donos.filter((t) => !conf.includes(t))
   const foraDoArquivo = Math.max(0, nDono - donos.length)   // decisões e perguntas que estão no bloco "Esperando por você" e não no painel.json
   const blocoDono = donos.length || foraDoArquivo ? `<div class="anx-sec anx-sec-dono"><h3>⏸ PRECISO DE VOCÊ (${nDono})</h3><ul class="anx-lista">${decisoes.map((t) => uma(t, '⏸ ')).join('')}${conf.length ? `<li class="anx anx-dono"><span class="anx-um">⏸ ${conf.length} ${conf.length === 1 ? 'conferência pronta' : 'conferências prontas'}</span></li>` : ''}${foraDoArquivo ? `<li class="anx-sub">+ ${foraDoArquivo} no bloco “Esperando por você”, logo abaixo</li>` : ''}</ul></div>` : ''
-  const vivo = andando.map((t) => { const n = semRaio(t.nome); return `<li class="anx anx-${t.visual}"><div class="anx-cab"><span class="anx-nome" title="${esc(n)}">${raio(t)}${esc(curto(n))}</span><span class="anx-sinal">${esc(ROTULO[t.visual][0])} · ${t.pct}%${t.previsao ? ` · ⏱ ${esc(t.previsao)}` : ''}</span></div>
+  const vivo = andando.map((t) => { const n = semRaio(t.nome); return `<li class="anx anx-${t.visual}" data-k="${esc(chaves.get(t))}"><div class="anx-cab"><span class="anx-nome" title="${esc(n)}">${raio(t)}${esc(curto(n))}</span><span class="anx-sinal">${esc(ROTULO[t.visual][0])} · ${t.pct}%${t.previsao ? ` · ⏱ ${esc(t.previsao)}` : ''}</span></div>
 <div class="anx-trilho" role="progressbar" aria-label="${esc(n)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${t.pct}"><i style="width:${t.pct}%"></i></div>
 <details class="anx-det"><summary class="anx-sub">${t.estado ? esc(curto(t.estado)) : 'detalhes'}${t.visual === 'parado' ? ' · não atualiza há mais de ' + MIN_PARADA + ' min' : ''}</summary><div class="anx-sub anx-mais"><b>${esc(n)}</b>${t.estado ? ` · ${esc(t.estado)}` : ''}</div></details></li>` }).join('')
   const blocoVivo = andando.length ? `<div class="anx-sec"><h3>● TRABALHANDO AGORA (${andando.length})</h3><ul class="anx-lista">${vivo}</ul></div>` : ''

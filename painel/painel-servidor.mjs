@@ -50,6 +50,9 @@ import { lerAndamento, andamentoHtml, lerGrupos, gruposDosProjetos, andamentoDoP
 import { paginaNovoGeral, paginaNovoProjeto, paginaNovoRobo, paginaNovoAtividade, paginaNovoGraficos } from './novo.mjs'
 import { postDoPainel } from './origem_post.mjs'
 import { enderecosExtras, hostPermitido } from './rede_privada.mjs'
+import { ehRemoto, carregarSenha, criarAcesso, cabecalhoCookie, cabecalhoCookieLimpo, paginaEntrar, voltaSegura, caminhoLivre } from './acesso_remoto.mjs'
+import { agirNaProposta } from './acao_proposta.mjs'
+import { pastaLocal } from '../ferramentas/pasta-local.mjs'
 import { validarPedido, gravarLayout, apagarLayout, LIMITES as LIM_LAYOUT } from './cartoes.mjs'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
@@ -59,7 +62,18 @@ const PORTA = Number(process.env.PAINEL_PORTA) || portaDoJson() || 8766
 const ORIGEM = `http://127.0.0.1:${PORTA}`
 const FETCH_MS = 5 * 60_000
 // Rede privada (Tailscale): PAINEL_TAILSCALE_IP liga um segundo endereço de escuta; só IP da faixa do Tailscale.
-const EXTRAS = enderecosExtras(process.env.PAINEL_TAILSCALE_IP)
+const EXTRAS_PEDIDOS = enderecosExtras(process.env.PAINEL_TAILSCALE_IP)
+// Acesso de fora do computador exige senha (painel/acesso_remoto.mjs). Sem senha válida, o endereço da rede privada NÃO abre (falha fechada).
+let ACESSO = null
+let EXTRAS = []
+if (EXTRAS_PEDIDOS.length) {
+  const s = carregarSenha({ arquivo: join(process.env.PAINEL_ACESSO || join(pastaLocal(), 'painel'), 'senha-rede.txt') })
+  if (s.erro) console.error('[painel] acesso pela rede privada DESLIGADO: ' + s.erro)
+  else {
+    ACESSO = criarAcesso(s.senha); EXTRAS = EXTRAS_PEDIDOS
+    console.log(s.criada ? `[painel] criei a senha do acesso remoto em ${s.origem} (leia o arquivo; ela não é mostrada aqui)` : `[painel] acesso remoto com senha (${s.origem === 'ambiente' ? 'PAINEL_SENHA_REDE' : s.origem})`)
+  }
+}
 const hostOk = (h) => hostPermitido(h, PORTA, EXTRAS)
 const BASE = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin' }
 const csp = (nonce, extra = '') => `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'${extra}`
@@ -81,6 +95,38 @@ async function atender(req, res) {
   if (!hostOk(req.headers.host)) return texto(res, 403, 'host não permitido')
   let rota, atualizar = false, lido = false, embutido = false, comV = false
   try { const u = new URL(req.url, 'http://x'); rota = decodeURIComponent(u.pathname); atualizar = u.searchParams.get('atualizar') === '1'; lido = u.searchParams.get('lido') === '1'; embutido = u.searchParams.get('embutido') === '1'; comV = u.searchParams.get('v') === VERSAO.id } catch { rota = null }
+  // Pedido de fora do computador (rede privada ou intermediário): senha primeiro, para leitura e para ações.
+  if (ehRemoto(req)) {
+    if (!ACESSO) return texto(res, 403, 'acesso remoto desligado: falta a senha (veja docs/REDE_PRIVADA.md)')
+    const origem = req.socket.remoteAddress || '?'
+    const caminho = rota ?? ''
+    const htmlEntrar = (codigo, opc, extra = {}) => { res.writeHead(codigo, { ...BASE, ...extra, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" }); res.end(paginaEntrar(opc)) }
+    if (caminho === '/entrar') {
+      const espera = ACESSO.bloqueadoPor(origem)
+      const volta = voltaSegura(new URL(req.url, 'http://x').searchParams.get('volta'))
+      if (req.method === 'GET') return htmlEntrar(espera ? 429 : 200, { volta, espera, erro: espera ? `Muitas tentativas. Tente de novo em ${Math.ceil(espera / 60)} min.` : '' }, espera ? { 'retry-after': String(espera) } : {})
+      if (req.method !== 'POST') return texto(res, 405, 'método não permitido')
+      if (!postDoPainel(req.headers, PORTA, EXTRAS)) return texto(res, 403, 'pedido recusado: só vale na página de entrada do painel')
+      let corpo = ''
+      for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
+      const p = new URLSearchParams(corpo)
+      const vo = voltaSegura(p.get('volta'))
+      if (espera) return htmlEntrar(429, { volta: vo, espera, erro: `Muitas tentativas. Tente de novo em ${Math.ceil(espera / 60)} min.` }, { 'retry-after': String(espera) })
+      if (!ACESSO.entrar(origem, String(p.get('senha') || ''))) {
+        const e2 = ACESSO.bloqueadoPor(origem)
+        return htmlEntrar(e2 ? 429 : 401, { volta: vo, espera: e2, erro: e2 ? 'Muitas tentativas. Tente de novo em 15 min.' : 'Senha incorreta.' })
+      }
+      const s = ACESSO.novaSessao()
+      res.writeHead(303, { ...BASE, location: vo, 'set-cookie': cabecalhoCookie(s.valor, s.maxAge) }); return res.end()
+    }
+    if (caminho === '/sair') { res.writeHead(303, { ...BASE, location: '/entrar', 'set-cookie': cabecalhoCookieLimpo() }); return res.end() }
+    if (!caminhoLivre(caminho) && !ACESSO.autorizado(req.headers, origem)) {
+      const espera = ACESSO.bloqueadoPor(origem)
+      if (espera) return texto(res, 429, 'muitas tentativas de senha; tente de novo mais tarde')
+      if (req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) { res.writeHead(303, { ...BASE, location: '/entrar?volta=' + encodeURIComponent(voltaSegura(caminho)) }); return res.end() }
+      res.writeHead(401, { ...BASE, 'content-type': 'text/plain; charset=utf-8', 'www-authenticate': 'Bearer realm="PainelRobo"' }); return res.end('senha necessária')
+    }
+  }
   // ÚNICA ação que grava (exceção à regra "o painel só lê"; ver PLANO_MESTRE.md): ligar ou desligar os
   // ganchos de atividade. Só aceita formulário vindo da própria página do painel (Origin igual, mesmo site).
   if (req.method === 'POST' && rota === '/acao/ganchos') {
@@ -89,7 +135,7 @@ async function atender(req, res) {
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
     const acao = p.get('acao')
-    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const volta = voltaSegura(p.get('volta'))
     let r
     try { r = acao === 'ligar' ? ligarGanchos() : acao === 'desligar' ? desligarGanchos() : { ok: false, texto: 'ação desconhecida' } }
     catch (e) { r = { ok: false, texto: e.message } }
@@ -118,7 +164,7 @@ async function atender(req, res) {
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
     const acao = p.get('acao')
-    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const volta = voltaSegura(p.get('volta'))
     let r
     try { r = acao === 'pausar' || acao === 'ligar' ? definirPausaGerente(String(p.get('apelido') || ''), acao === 'pausar', lerProjetos().lista) : { ok: false, texto: 'ação desconhecida' } }
     catch (e) { r = { ok: false, texto: e.message } }
@@ -132,10 +178,25 @@ async function atender(req, res) {
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
     const acao = p.get('acao')
-    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const volta = voltaSegura(p.get('volta'))
     if (acao !== 'pausar' && acao !== 'ligar') return texto(res, 400, 'ação desconhecida')
-    try { definirPausaFila(acao === 'pausar') } catch (e) { return texto(res, 500, 'não consegui: ' + e.message) }
+    let rf
+    try { rf = definirPausaFila(acao === 'pausar') } catch (e) { return texto(res, 500, 'não consegui: ' + e.message) }
+    if (rf && rf.ok === false) return texto(res, rf.somenteTela ? 409 : 400, rf.texto)
     res.writeHead(303, { ...BASE, location: volta }); return res.end()
+  }
+  // Propostas do gerente: "Pôr na fila" e "Agora não" pelo painel (também no acesso remoto com senha; a porta do robô fica só local).
+  // Mesma checagem de Origin; recusa em somenteTela. O clique do dono vale como confirmação, e a fila ainda aplica as regras dela.
+  if (req.method === 'POST' && rota === '/acao/proposta') {
+    if (!postDoPainel(req.headers, PORTA, EXTRAS)) return texto(res, 403, 'pedido recusado: só vale clicando no painel')
+    let corpo = ''
+    for await (const c of req) { corpo += c; if (corpo.length > 4096) return texto(res, 413, 'pedido grande demais') }
+    const p = new URLSearchParams(corpo)
+    const volta = voltaSegura(p.get('volta'))
+    const r = await agirNaProposta({ apelido: p.get('apelido'), titulo: p.get('titulo'), decisao: p.get('decisao') }, { lista: lerProjetos().lista })
+    if (!r.ok) return texto(res, r.status || 400, r.texto)
+    guardarMensagem(r)
+    res.writeHead(303, { ...BASE, location: volta + '#gerente' }); return res.end()
   }
   // Quarta exceção, só em local/chat do PainelRobô: o dono manda uma mensagem ao robô (chat, etapa 1: só conversa).
   // Mesma checagem de Origin; corpo de até 8 KB; a resposta é gerada em segundo plano e a página volta com o chat aberto.
@@ -144,7 +205,7 @@ async function atender(req, res) {
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 8192) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
-    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const volta = voltaSegura(p.get('volta'))
     const lista = lerProjetos().lista
     const conversa = String(p.get('conversa') || '')
     if (!conversaValida(conversa, lista)) return texto(res, 400, 'conversa desconhecida')
@@ -160,7 +221,7 @@ async function atender(req, res) {
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
-    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const volta = voltaSegura(p.get('volta'))
     const lista = lerProjetos().lista
     const conversa = String(p.get('conversa') || '')
     const decisao = String(p.get('decisao') || '')
@@ -177,7 +238,7 @@ async function atender(req, res) {
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 4096) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
-    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const volta = voltaSegura(p.get('volta'))
     const acao = p.get('acao')
     try {
       if (acao === 'marcar') {
