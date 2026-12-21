@@ -4,7 +4,8 @@
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { lerFila, FILA_PADRAO } from "../robo/escalonador.mjs";
+import { lerFila, gravarAtomico, FILA_PADRAO } from "../robo/escalonador.mjs";
+import { comTrava } from "../robo/trava.mjs";
 
 const RE_LINHA = /^\s*- \[ \]\s*(.*)$/;
 const partesDa = (linha) => (RE_LINHA.exec(linha)?.[1] ?? "").split("|").map((s) => s.trim());
@@ -54,8 +55,14 @@ function principal() {
     const r = spawnSync("gh", ["issue", "create", "--title", issue.titulo, "--label", issue.etiqueta, "--body-file", "-"], { input: issue.corpo, encoding: "utf8" });
     const n = /\/issues\/(\d+)/.exec(r.stdout || "")?.[1];
     if (r.status !== 0 || !n) { console.log(`  Falhou: ${(r.stderr || "").trim()}`); continue; }
-    linhas[t.indice] = marcarLinha(linhas[t.indice], n);
-    fs.writeFileSync(caminho, linhas.join("\n")); // grava a cada issue, para não perder o número
+    // Relê a fila na hora de gravar (o gh demorou; o robô ou o painel podem ter mexido) e grava com a trava, para não apagar a mudança deles.
+    comTrava(caminho, () => {
+      const atual = lerFila(caminho);
+      const alvo = atual.tarefas.find((x) => x.id === t.id);
+      if (!alvo) return;
+      atual.linhas[alvo.indice] = marcarLinha(atual.linhas[alvo.indice], n);
+      gravarAtomico(caminho, atual.linhas.join("\n")); // grava a cada issue, para não perder o número
+    });
     console.log(`  Criada: #${n}`);
   }
 }

@@ -10,6 +10,7 @@
 // Estados: [ ] pendente | [~] commit feito, aguardando você/CI/merge | [!] travou | [x] concluída.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { comTrava } from "./trava.mjs";
 import { lerEscopo } from "./escopo.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,8 +37,8 @@ export const ROTULO_STATUS = { " ": "pendente", "~": "aguardando você", "!": "t
 /**
  * Grava o arquivo inteiro de uma vez: escreve num temporário ao lado e troca pelo nome final (rename).
  * Quem lê (a tela, o painel, outra rodada) nunca pega o arquivo pela metade, e uma queda no meio da
- * gravação não deixa a fila ou o estado cortado. É só atomicidade: NÃO é trava entre processos
- * (se dois gravarem ao mesmo tempo, continua valendo o último).
+ * gravação não deixa a fila ou o estado cortado. É só atomicidade: NÃO é trava entre processos.
+ * Quem lê, muda e grava a fila usa comTrava (robo/trava.mjs) em volta de tudo isso.
  */
 export function gravarAtomico(arq, conteudo) {
   fs.mkdirSync(path.dirname(arq), { recursive: true });
@@ -121,6 +122,9 @@ export function toleranciaDe(t) {
 
 /** Grava o novo estado de uma tarefa (e uma anotação abaixo dela). Só o robô chama. */
 export function marcar(caminho, tarefa, status, anotacao) {
+  return comTrava(caminho, () => marcarSemTrava(caminho, tarefa, status, anotacao));
+}
+function marcarSemTrava(caminho, tarefa, status, anotacao) {
   // Acha a tarefa pelo ID na fila de AGORA: a fila pode ter mudado (tela, edição à mão) desde que foi lida.
   const { linhas, tarefas } = lerFila(caminho);
   const atual = tarefas.find((x) => x.id === tarefa.id);
@@ -185,7 +189,11 @@ export function proximoId(tarefas) {
 }
 
 /** Acrescenta uma tarefa pendente no fim da fila. Devolve o ID criado. */
-export function adicionarTarefa(caminho, { prioridade, area, depende = [], pasta, descricao, permite = "", escopo = "", maxArquivos = "" }) {
+export function adicionarTarefa(caminho, dados) {
+  // Ler a fila, escolher o ID e gravar é uma operação só, protegida entre processos (senão dois criam o mesmo ID ou um apaga a tarefa do outro).
+  return comTrava(caminho, () => adicionarSemTrava(caminho, dados));
+}
+function adicionarSemTrava(caminho, { prioridade, area, depende = [], pasta, descricao, permite = "", escopo = "", maxArquivos = "" }) {
   const { linhas, tarefas } = lerFila(caminho);
   prioridade = String(prioridade || "").toUpperCase();
   area = String(area || "").trim().toLowerCase();
@@ -292,6 +300,9 @@ export function detectarMerges(caminho = FILA_PADRAO) {
 
 /** Muda o estado à mão. Só as passagens que cabem a você: [~]→[x] (liberar) e [!]→[ ] (tentar de novo). */
 export function mudarEstado(caminho, id, acao) {
+  return comTrava(caminho, () => mudarEstadoSemTrava(caminho, id, acao));
+}
+function mudarEstadoSemTrava(caminho, id, acao) {
   const { tarefas } = lerFila(caminho);
   const t = tarefas.find((x) => x.id === id);
   if (!t) throw new Error(`tarefa ${id} não existe`);
@@ -304,6 +315,9 @@ export function mudarEstado(caminho, id, acao) {
 
 /** Sobe ou desce uma tarefa (com as anotações dela) uma posição. */
 export function moverTarefa(caminho, id, direcao) {
+  return comTrava(caminho, () => moverSemTrava(caminho, id, direcao));
+}
+function moverSemTrava(caminho, id, direcao) {
   const { linhas, tarefas } = lerFila(caminho);
   const i = tarefas.findIndex((x) => x.id === id);
   if (i < 0) throw new Error(`tarefa ${id} não existe`);
@@ -380,6 +394,9 @@ export function dadosRevisao(t, diario = null) {
 
 /** Devolve uma tarefa [~] para a fila com o seu ajuste; o robô refaz em cima do commit que já fez. */
 export function devolverTarefa(caminho, id, comentario) {
+  return comTrava(caminho, () => devolverSemTrava(caminho, id, comentario));
+}
+function devolverSemTrava(caminho, id, comentario) {
   const texto = String(comentario || "").replace(/\s+/g, " ").trim();
   if (texto.length < 5 || texto.length > 1000) throw new Error("ajuste: escreva de 5 a 1000 caracteres");
   const { tarefas } = lerFila(caminho);

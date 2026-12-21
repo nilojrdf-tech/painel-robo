@@ -10,7 +10,7 @@ const R = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."); // p
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cmd-robo-"));
 const robo = path.join(tmp, "robo"); fs.mkdirSync(robo);
 process.env.ROBO_DADOS = robo; // dados do teste ficam na pasta temporária
-for (const f of ["caminhos.mjs", "escalonador.mjs", "config.mjs", "robo_app.mjs", "modelos.mjs", "travas.mjs", "escopo.mjs", "memoria.mjs"]) fs.copyFileSync(path.join(R, f), path.join(robo, f));
+for (const f of ["caminhos.mjs", "escalonador.mjs", "config.mjs", "robo_app.mjs", "modelos.mjs", "travas.mjs", "escopo.mjs", "memoria.mjs", "trava.mjs"]) fs.copyFileSync(path.join(R, f), path.join(robo, f));
 fs.writeFileSync(path.join(robo, "config.json"), JSON.stringify({ pastaBase: "..", porta: PORTA, intervaloSegundos: 3600 }));
 fs.writeFileSync(path.join(robo, "PAUSAR"), ""); // pausado: nada dispara durante o teste
 for (const p of ["Proj", "Proj2"]) { const d = path.join(tmp, p); fs.mkdirSync(d); spawnSync("git", ["init", "-q"], { cwd: d }); }
