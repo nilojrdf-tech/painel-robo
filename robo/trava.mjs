@@ -9,12 +9,11 @@
  *  - Quem não consegue espera alguns milissegundos e tenta de novo, até `esperaMs`. Passou disso: erro claro, nada é perdido.
  *  - Processo que morreu com a trava na mão (queda, kill, falta de luz): a trava é tomada quando o pid dela não existe mais
  *    Trava de processo VIVO nunca é tomada por tempo. `velhaMs` só vale para trava ilegível (sem pid).
- *    Tomar é "renomear para outro nome" (só um consegue); se o que foi renomeado já era uma trava nova e viva, ela é devolvida.
+ *    A recuperação é serializada e confere novamente o conteúdo antes de remover a trava abandonada.
  *  - Quem solta só apaga a trava se ela ainda for a sua (confere o sinal único): nunca apaga a trava de outro.
  *  - Dentro do mesmo processo a trava pode ser pedida de novo (uma função da fila chamando outra) sem travar a si mesma.
  *
- * Limite conhecido: duas corridas ao mesmo tempo sobre uma trava velha podem, muito raramente, deixar dois processos
- * dentro juntos por alguns milissegundos. Mesmo assim a gravação continua atômica (nunca arquivo cortado).
+ * Se o recuperador morrer durante essa operação, o arquivo .recuperando exige verificação e remoção manual.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -60,14 +59,22 @@ function estaVelha(lock, dono, velhaMs) {
   return idade > velhaMs;
 }
 
-/** Tira do caminho uma trava velha. Só um processo consegue renomear; se era uma trava nova (outro já tomou), devolve. */
+/** Serializa a recuperação e só remove a mesma trava observada. Na dúvida, mantém a trava. */
 function tomarVelha(lock, visto) {
-  const lixo = `${lock}.velha.${process.pid}.${randomBytes(4).toString("hex")}`;
-  try { fs.renameSync(lock, lixo); } catch { return; }
-  let agora = "";
-  try { agora = fs.readFileSync(lixo, "utf8"); } catch { /* sumiu */ }
-  if (visto !== null && agora !== visto) { try { fs.linkSync(lixo, lock); } catch { /* alguém já criou outra */ } }
-  fs.rmSync(lixo, { force: true });
+  if (visto === null) return false;
+  const recuperando = `${lock}.recuperando`;
+  let fd;
+  try { fd = fs.openSync(recuperando, "wx"); }
+  catch (e) { if (e.code === "EEXIST") return false; throw e; }
+  try {
+    let atual;
+    try { atual = fs.readFileSync(lock, "utf8"); } catch { return false; }
+    if (atual !== visto) return false;
+    try { fs.unlinkSync(lock); return true; } catch (e) { if (e.code === "ENOENT") return false; throw e; }
+  } finally {
+    fs.closeSync(fd);
+    fs.rmSync(recuperando, { force: true });
+  }
 }
 
 /**
@@ -84,7 +91,7 @@ export function comTrava(arquivo, fn, { esperaMs = ESPERA_PADRAO_MS, velhaMs = V
   for (let volta = 0; !criar(lock, sinal); volta++) {
     const dono = lerTrava(lock);
     if (dono === null && !fs.existsSync(lock)) continue; // soltaram entre uma tentativa e outra
-    if (estaVelha(lock, dono, velhaMs)) { tomarVelha(lock, dono ? dono.bruto : null); continue; }
+    if (estaVelha(lock, dono, velhaMs) && tomarVelha(lock, dono ? dono.bruto : null)) continue;
     if (Date.now() > limite) throw new Error(`a fila está ocupada por outro processo (${path.basename(lock)}, pid ${dono?.pid ?? "?"}); tente de novo em instantes`);
     dormir(Math.min(60, 8 + volta * 4 + Math.floor(Math.random() * 8)));
   }
