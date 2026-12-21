@@ -209,10 +209,23 @@ async function atender(req, res) {
     const lista = lerProjetos().lista
     const conversa = String(p.get('conversa') || '')
     if (!conversaValida(conversa, lista)) return texto(res, 400, 'conversa desconhecida')
-    const r = enviarDoDono(conversa, String(p.get('texto') || ''), { lista })
+    const textoDono = String(p.get('texto') || '')
+    const r = enviarDoDono(conversa, textoDono, { lista })
     if (!r.ok && r.motivo === 'mensagem vazia') return texto(res, 400, r.motivo)
-    // Ocupado (já está respondendo): não grava de novo; a página mostra "Pensando…".
-    res.writeHead(303, { ...BASE, location: volta + '#chat' }); return res.end()
+    // Com script (cabeçalho x-painel-fetch: 1) a resposta é JSON: a tela só limpa o rascunho quando vem { ok: true }.
+    const comScript = req.headers['x-painel-fetch'] === '1'
+    const json = (codigo, o) => { res.writeHead(codigo, { ...BASE, 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)) }
+    if (r.ok) {
+      if (comScript) return json(200, { ok: true })
+      res.writeHead(303, { ...BASE, location: volta + '#chat' }); return res.end()
+    }
+    // Ocupada (409) ou erro ao gravar (500): NADA foi enviado. Nunca responde como se tivesse sido.
+    const codigo = r.ocupada ? 409 : 500
+    const aviso = r.ocupada ? 'A conversa está ocupada: o robô ainda está respondendo. Sua mensagem NÃO foi enviada; tente de novo em instantes.' : 'Erro ao gravar: sua mensagem NÃO foi enviada. Tente de novo.'
+    if (comScript) return json(codigo, { ok: false, motivo: r.ocupada ? 'ocupada' : 'erro', texto: aviso })
+    const e = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+    res.writeHead(codigo, { ...BASE, 'content-type': 'text/html; charset=utf-8' })
+    return res.end(`<!doctype html><meta charset="utf-8"><title>Mensagem não enviada</title><h1>Mensagem não enviada</h1><p role="alert">${e(aviso)}</p><p>Seu texto (copie para não perder):</p><textarea rows="6" cols="60" readonly>${e(textoDono)}</textarea><p><a href="${e(volta)}#chat">Voltar ao painel</a></p>`)
   }
   // Quinta exceção (chat, etapa 2): o dono decide um cartão do chat ("Confirmar" ou "Cancelar"). Só vale por este botão:
   // texto digitado no chat nunca confirma nada. Mesma checagem de Origin.

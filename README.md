@@ -161,6 +161,10 @@ O que ele faz **sozinho**:
 
 O que **pede confirmação** (aparece um cartão com a ação descrita e os botões **Confirmar** e **Cancelar**; vale 24 horas e só se decide uma vez): dinheiro, servidor e subida, senhas e chaves, dado real de cliente, apagar algo sem volta, banco/migração, mexer no painel em uso (reiniciar, portas 8766 e 8770) e qualquer tarefa que não seja de baixo risco. **Escrever "sim" no chat nunca confirma nada**: só o botão.
 
+**Resposta automática (ação "responder"):** só vira decisão no `CONTROLE.md` se a pergunta está **pendente no projeto certo** (itens de "Esperando", `local/PERGUNTAS.md` ou trabalho do dia do gerente, ainda não resolvido). Recusa pergunta que não existe, de outro projeto ou já respondida; assunto sensível vira cartão de confirmação; vale o mesmo teto diário do gerente (10 respostas por projeto e dia, contadas juntas). Recusada, a resposta **não** é apresentada como decisão: o aviso diz "Não anotei a resposta (nada foi decidido)" e o registro em `decisoes.jsonl` fica como "não respondeu (chat)".
+
+**Envio sem perder mensagem:** o texto só sai do campo depois que o painel confirma que aceitou. Se a conversa está ocupada (409) ou deu erro ao gravar (500), a tela avisa "sua mensagem NÃO foi enviada" e o texto continua no campo. Sem JavaScript o formulário simples funciona (sucesso: redirecionamento 303; falha: página com o aviso e o seu texto para copiar).
+
 Tudo fica registrado com o motivo em `local/chat/registro.jsonl` (e as tarefas postas, também em `local/gerente/decisoes.jsonl`).
 
 **Onde guarda:** a conversa inteira em `local/chat/<projeto>.jsonl` (visão geral: `geral.jsonl`), mais o resumo do que foi combinado (`.resumo.md`) e um registro de cada pergunta e resposta (`registro.jsonl`). Fica fora do git. Para o Claude vão só as 8 mensagens mais recentes e o resumo.

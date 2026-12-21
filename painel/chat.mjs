@@ -337,17 +337,17 @@ export function enviarDoDono(conversa, texto, opc = {}) {
   if (!t) return { ok: false, motivo: 'mensagem vazia' }
   const rapido = reconhecerRapido(t)
   if (rapido) {
-    try { guardarMensagem(conversa, { tipo: 'dono', texto: t }, opc); registrar(conversa, 'pergunta', {}, opc) } catch (e) { return { ok: false, motivo: e.message } }
+    try { guardarMensagem(conversa, { tipo: 'dono', texto: t }, opc); registrar(conversa, 'pergunta', {}, opc) } catch (e) { return { ok: false, erro: true, motivo: e.message } }
     const promessa = import('./chat_acoes.mjs').then((m) => m.comandoRapido(conversa, rapido, { ...opc, lista })).catch((e) => {
       try { guardarMensagem(conversa, { tipo: 'aviso', texto: `Não consegui ${rapido === 'pausar' ? 'pausar' : 'retomar'}: ${corta(e.message, 200)}` }, opc) } catch { /* sem como avisar */ }
     })
     return { ok: true, promessa }
   }
-  if (!tomarTrava(conversa, opc)) return { ok: false, motivo: 'o robô ainda está respondendo a pergunta anterior' }
+  try { if (!tomarTrava(conversa, opc)) return { ok: false, ocupada: true, motivo: 'o robô ainda está respondendo a pergunta anterior' } } catch (e) { return { ok: false, erro: true, motivo: e.message } }
   try {
     guardarMensagem(conversa, { tipo: 'dono', texto: t }, opc)
     registrar(conversa, 'pergunta', {}, opc)
-  } catch (e) { soltarTrava(conversa, opc); return { ok: false, motivo: e.message } }
+  } catch (e) { soltarTrava(conversa, opc); return { ok: false, erro: true, motivo: e.message } }
   // Pergunta de status que dá para responder por regra ("o que está rodando?"): não chama o Claude (economia de cota).
   const promessa = (async () => {
     try {
@@ -442,6 +442,7 @@ export const CSS_CHAT = `
 .chatlat form.enviar{display:flex;gap:8px;padding:10px 14px;border-top:1px solid #e3e1dc;align-items:flex-end}
 @media(prefers-color-scheme:dark){.chatlat form.enviar{border-color:#2A3540}}
 .chatlat form.cartaoform{display:flex;gap:8px;margin-top:6px}
+.chaterro{margin:4px 8px;padding:6px 8px;border-radius:8px;border:1px solid #b3261e;color:#b3261e;font-size:14px}.chaterro[hidden]{display:none}
 .chatlat textarea{flex:1;font:inherit;padding:8px;border-radius:8px;border:1px solid #c9c6bd;background:transparent;color:inherit;resize:vertical;min-height:44px;max-height:160px}
 .chatlat button{font:inherit;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid #2f6f2f;background:#2f6f2f;color:#fff;cursor:pointer}
 .chatlat button.sec,.chatlat button.copiar{background:transparent;color:inherit;border-color:currentColor}
@@ -472,7 +473,12 @@ export function mensagemHtml(m, conversa, volta = '/') {
   return `<div class="msg cartao"><b>Preciso da sua confirmação</b><div>${esc(c.descricao || m.texto)}</div>${botoes}</div>`
 }
 
-const SCRIPT_CHAT = `(function(){var p=document.getElementById('chat');if(!p)return;var c=p.getAttribute('data-conversa'),h=p.querySelector('.chathist'),t=p.querySelector('textarea'),k=p.querySelector('.chatcusto b'),od=p.querySelector('.chatordens'),ch='painel-chat-'+c,volta=p.getAttribute('data-volta')||'/';
+/** Envio por script: o rascunho só some depois que o servidor confirma { ok: true }. Recebe tudo de fora (testável sem navegador). */
+export const SCRIPT_ENVIO = `function enviarChat(o){var enviado=o.texto.value;o.aviso('');return o.fetch(o.url,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/x-www-form-urlencoded','x-painel-fetch':'1'},body:o.corpo}).then(function(r){return r.json().then(function(d){return d},function(){return {}}).then(function(d){
+if(r.ok&&d&&d.ok===true){if(o.texto.value===enviado){o.texto.value='';try{o.storage.removeItem(o.chave)}catch(e){}}if(o.ok)o.ok();return true}
+o.aviso((d&&d.texto)||(r.status===409?'A conversa está ocupada: sua mensagem NÃO foi enviada. Tente de novo em instantes.':'Erro ao enviar: sua mensagem NÃO foi enviada.'));return false})},function(){o.aviso('Sem conexão com o painel: sua mensagem NÃO foi enviada.');return false})}`
+const SCRIPT_CHAT = `${SCRIPT_ENVIO}
+(function(){var p=document.getElementById('chat');if(!p)return;var c=p.getAttribute('data-conversa'),h=p.querySelector('.chathist'),t=p.querySelector('textarea'),k=p.querySelector('.chatcusto b'),od=p.querySelector('.chatordens'),ch='painel-chat-'+c,volta=p.getAttribute('data-volta')||'/';
 function desc(){h.scrollTop=h.scrollHeight}
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 function hid(f,n,v){var i=document.createElement('input');i.type='hidden';i.name=n;i.value=v;f.appendChild(i)}
@@ -491,7 +497,9 @@ h.addEventListener('click',function(ev){var b=ev.target;if(!b||!b.classList||!b.
  function sel(){var r=document.createRange();r.selectNodeContents(tx);var s=window.getSelection();s.removeAllRanges();s.addRange(r);if(av)av.textContent='Selecionei o texto: aperte Ctrl+C para copiar'}
  try{navigator.clipboard.writeText(tx.textContent).then(function(){if(av)av.textContent='Copiado.'},sel)}catch(e){sel()}});
 try{var s=sessionStorage.getItem(ch);if(s&&t&&!t.value)t.value=s;if(t)t.addEventListener('input',function(){sessionStorage.setItem(ch,t.value)});
-t.addEventListener('keydown',function(ev){if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&!ev.ctrlKey&&!ev.altKey){ev.preventDefault();if(t.value.trim()&&t.form){if(t.form.requestSubmit)t.form.requestSubmit();else t.form.submit()}}});var f=p.querySelector('form.enviar');if(f)f.addEventListener('submit',function(ev){if(p.classList.contains('ocupado')){ev.preventDefault();return}sessionStorage.removeItem(ch)})}catch(e){}
+t.addEventListener('keydown',function(ev){if(ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing&&!ev.ctrlKey&&!ev.altKey){ev.preventDefault();if(t.value.trim()&&t.form){if(t.form.requestSubmit)t.form.requestSubmit();else t.form.submit()}}});var f=p.querySelector('form.enviar'),er=p.querySelector('.chaterro'),env=false;function aviso(m){if(!er)return;er.textContent=m;er.hidden=!m}
+if(f)f.addEventListener('submit',function(ev){if(!window.fetch)return;ev.preventDefault();if(env)return;if(p.classList.contains('ocupado')){aviso('A conversa está ocupada: o robô ainda está respondendo. Sua mensagem NÃO foi enviada; ela continua no campo.');return}
+env=true;var bt=f.querySelector('button[type=submit]');if(bt)bt.disabled=true;enviarChat({fetch:window.fetch.bind(window),url:f.getAttribute('action'),corpo:new URLSearchParams(new FormData(f)).toString(),texto:t,storage:sessionStorage,chave:ch,aviso:aviso,ok:busca}).then(function(){env=false;if(bt)bt.disabled=false})})}catch(e){}
 desc();var tic=0;function abriu(){if(location.hash==='#chat')busca()}
 window.addEventListener('hashchange',abriu);abriu();
 setInterval(function(){tic++;if(location.hash==='#chat'&&(p.classList.contains('ocupado')||tic%5===0))busca()},3000)
@@ -516,6 +524,7 @@ export function painelChatHtml({ conversa = 'geral', nome = 'Visão geral', volt
 <div class="chatcusto">Custo estimado de hoje: US$ <b>${e.custoDiaUSD.toFixed(2)}</b></div>
 <div class="chathist" aria-live="polite">${msgs || ''}</div>
 <div class="pensando">Pensando…</div>
+<div class="chaterro" role="alert" hidden></div>
 <form class="enviar" method="post" action="/acao/chat"><input type="hidden" name="conversa" value="${esc(conversa)}"><input type="hidden" name="volta" value="${esc(volta)}">
 <textarea name="texto" rows="2" maxlength="1200" placeholder="Escreva para o robô… (Enter envia, Shift+Enter pula linha)" required aria-label="Mensagem para o robô"></textarea><button type="submit">Enviar</button></form>
 <script nonce="${MARCA_NONCE}">${SCRIPT_CHAT}</script></aside>`

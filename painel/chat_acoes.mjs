@@ -17,14 +17,17 @@ import { existsSync, readFileSync, appendFileSync, mkdirSync, writeFileSync, unl
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { guardarMensagem, registrar, pastaChat, lerCartoes, gravarCartao, estadoDoCartao, VALIDADE_CARTAO_MS } from './chat.mjs'
-import { achaSensivel, podeSozinho, MAX_POR_DIA, TIPOS, pastaParaTarefa, arquivosFaltando, registrarDecisao, postasHoje, arquivoPausa, acrescentarDecidido, bate, semAcento, lerPessoas } from './gerente_auto.mjs'
-import { PASTA_GERENTE, descricaoParaFila } from './gerente_rodada.mjs'
+import { achaSensivel, podeSozinho, MAX_POR_DIA, TIPOS, pastaParaTarefa, arquivosFaltando, registrarDecisao, postasHoje, arquivoPausa, acrescentarDecidido, bate, semAcento, lerPessoas, perguntasPendentes, casaComPendente, respondidasHoje, MAX_RESPOSTAS_DIA, chavePergunta, ARQ_RESPONDIDAS, lerJson, gravarAtomico } from './gerente_auto.mjs'
+import { PASTA_GERENTE, descricaoParaFila, lerTrabalhoDoDia } from './gerente_rodada.mjs'
+import { trabalhoPendente } from './pergunta_feita.mjs'
 import { absolutoNoProjeto, ARQ_PROJETOS, lerProjetos } from './projetos.mjs'
 import { pastasRobo } from './robo.mjs'
 import { gravarOrdem, encerrarOrdens, horaDe } from './ordens.mjs'
 import { PASTA_DADOS as pastaEmpurradorPadrao } from '../ganchos/empurrador.mjs'
 
 export const MAX_ACOES = 5
+/** Teto de respostas automáticas (gravadas como decisão) por projeto e por dia: o mesmo do gerente, contado junto. */
+export const MAX_RESPOSTAS_CHAT = MAX_RESPOSTAS_DIA
 export const LIM = { titulo: 120, item: 200, porque: 300, texto: 600, pergunta: 300, resposta: 600, assunto: 120, mensagem: 1200, nome: 60 }
 const PRIORIDADES = ['ALTA', 'MEDIA', 'BAIXA']
 const PRECISA_PROJETO = ['fila', 'ordem', 'pausar', 'retomar', 'responder']
@@ -224,10 +227,35 @@ export async function executar(a, projeto, ctx = {}) {
       return { ok: true, texto: g || e ? `Religuei o gerente e o empurrador de ${projeto.nome}.` : `${projeto.nome} não estava pausado.` }
     }
     if (a.tipo === 'responder') {
+      const opc = { pasta: P.gerente, agora }
+      const recusa = (motivo, texto) => {
+        try { registrarDecisao({ projeto: projeto.apelido, decisao: 'não respondeu (chat)', motivo, item: a.pergunta }, opc) } catch { /* o registro é só informação */ }
+        return { ok: false, texto: `Não anotei a resposta (nada foi decidido): ${texto || motivo}` }
+      }
       const controle = absolutoNoProjeto(projeto, projeto.controle)
       if (!controle) return { ok: false, texto: 'Não anotei a resposta: este projeto não tem CONTROLE.md configurado.' }
+      // 1) assunto sensível: só com a confirmação do dono (cartão).
+      if (!ctx.forcado) {
+        const s = sensivelDaAcao(a, projeto, lerPessoas(ctx.arqProjetos))
+        if (s) return recusa(`assunto sensível: ${s}`, `assunto sensível (${s}); só com a sua confirmação.`)
+      }
+      // 2) a pergunta tem de estar pendente NESTE projeto (CONTROLE.md, local/PERGUNTAS.md ou trabalho do dia do gerente).
+      const doDia = trabalhoPendente(lerTrabalhoDoDia(projeto.apelido, opc), projeto, ctx.entregas ? { entregas: ctx.entregas } : {})
+      const pendentes = [...perguntasPendentes(projeto), ...((doDia?.perguntas || []).map((q) => q.texto).filter(Boolean))]
+      if (!casaComPendente(a.pergunta, pendentes)) return recusa('a pergunta não está entre as pendentes (CONTROLE.md, local/PERGUNTAS.md ou trabalho do dia)', `essa pergunta não está entre as pendentes de ${projeto.nome}.`)
+      // 3) repetida: já respondida (registro do gerente ou linha "→" no CONTROLE.md).
+      const chave = chavePergunta(a.pergunta)
+      const arqResp = ARQ_RESPONDIDAS(P.gerente)
+      const mapa = lerJson(arqResp, {})
+      const noControle = existsSync(controle) && readFileSync(controle, 'utf8').split('\n').some((l) => l.includes('→') && chavePergunta(l).includes(chave))
+      if (mapa[projeto.apelido]?.[chave] || noControle) return recusa('pergunta já respondida', 'essa pergunta já foi respondida.')
+      // 4) limite diário.
+      if (respondidasHoje(projeto.apelido, opc) >= MAX_RESPOSTAS_CHAT) return recusa(`limite do dia (${MAX_RESPOSTAS_CHAT} respostas sozinho)`, `limite do dia (${MAX_RESPOSTAS_CHAT} respostas por projeto).`)
       acrescentarDecidido(controle, `${hojeISO(agora)} (decidido pelo gerente, pelo chat): ${a.pergunta} → ${a.resposta}. Motivo: ${(a.porque || ctx.motivo || 'resposta simples').replace(/[.\s]+$/, '')}`)
-      registrarDecisao({ projeto: projeto.apelido, decisao: 'respondeu', motivo: `pelo chat; ${a.porque || ctx.motivo || 'resposta simples'}`, item: a.pergunta }, { pasta: P.gerente, agora })
+      ;(mapa[projeto.apelido] ||= {})[chave] = { quando: agora.toISOString() }
+      mkdirSync(P.gerente, { recursive: true })
+      gravarAtomico(arqResp, JSON.stringify(mapa, null, 2))
+      registrarDecisao({ projeto: projeto.apelido, decisao: 'respondeu', motivo: `pelo chat; ${a.porque || ctx.motivo || 'resposta simples'}`, item: a.pergunta }, opc)
       return { ok: true, texto: `Anotei no CONTROLE.md: ${corta(a.pergunta, 120)}` }
     }
     if (a.tipo === 'mensagem') {

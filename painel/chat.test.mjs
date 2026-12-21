@@ -221,9 +221,10 @@ test('trava velha de outro processo (painel caiu no meio da resposta) não prend
   assert.equal(chat.ocupada('teste', { pasta: p }), true)
 })
 
-test('a tela não envia enquanto o robô responde e só apaga o rascunho quando envia', () => {
+test('a tela não envia enquanto o robô responde e só apaga o rascunho quando o servidor confirma', () => {
   const src = readFileSync(join(aqui, 'chat.mjs'), 'utf8')
-  assert.match(src, /addEventListener\('submit',function\(ev\)\{if\(p\.classList\.contains\('ocupado'\)\)\{ev\.preventDefault\(\);return\}sessionStorage\.removeItem\(ch\)\}\)/)
+  assert.match(src, /addEventListener\('submit',function\(ev\)\{if\(!window\.fetch\)return;ev\.preventDefault\(\);if\(env\)return;if\(p\.classList\.contains\('ocupado'\)\)\{aviso\(/)
+  assert.doesNotMatch(src, /sessionStorage\.removeItem\(ch\)\}\)/)   // nunca apaga ao enviar; só em SCRIPT_ENVIO, após ok:true
 })
 
 test('cliente que fecha a conexão no meio do envio não derruba o painel', async () => {

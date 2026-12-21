@@ -148,6 +148,7 @@ test('ordem tem validade e aparece; vencida some; o empurrador a enxerga', async
 })
 
 test('responder: anota no CONTROLE.md com a marca do chat', async () => {
+  writeFileSync(join(pastaProj, 'CONTROLE.md'), '## Esperando você\n- Qual a cor do botão?\n## Já decidido\n- Sem servidor novo.\n')
   const e = ambiente()
   const r = await A.executar(norm({ tipo: 'responder', pergunta: 'Qual a cor do botão?', resposta: 'Verde.', porque: 'segue o padrão' }), projeto, e.opc)
   assert.equal(r.ok, true)

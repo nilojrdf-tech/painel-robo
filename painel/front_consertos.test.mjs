@@ -76,6 +76,7 @@ test('lerPastasGitAsync lê as mesmas pastas que a versão que trava, e a de cac
     const b = (await lerPastasGitAsync(raiz)).map((w) => `${w.nome}|${w.branch}|${w.commitAssunto}`).sort()
     assert.equal(a.length, 1)
     assert.deepEqual(b, a)
-    const t0 = Date.now(); pastasGitComCache(join(raiz, 'x-cache-teste')); assert.ok(Date.now() - t0 < 50, 'devolve na hora')
+    const cache = pastasGitComCache(join(raiz, 'x-cache-teste'))
+    assert.deepEqual(cache, [], 'a primeira leitura devolve um resultado síncrono, sem esperar o git')
   } finally { rmSync(raiz, { recursive: true, force: true }) }
 })
