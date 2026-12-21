@@ -14,7 +14,7 @@
  * A senha vem de PAINEL_SENHA_REDE ou do arquivo local/painel/senha-rede.txt (criado sozinho na primeira vez, com uma
  * senha aleatória; fora do git). Mínimo de 12 caracteres. O cookie é derivado da senha: trocar a senha encerra as sessões.
  */
-import { createHmac, createHash, timingSafeEqual, randomBytes } from 'node:crypto'
+import { createHmac, createHash, timingSafeEqual, randomBytes, scryptSync } from 'node:crypto'
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 
@@ -54,7 +54,8 @@ export function carregarSenha({ env = process.env, arquivo }) {
 
 export function criarAcesso(senha, { agora = () => Date.now() } = {}) {
   if (typeof senha !== 'string' || senha.length < MIN_SENHA) throw new Error('senha curta demais')
-  const chave = createHmac('sha256', senha).update('painel-sessao-v1').digest()
+  // scrypt (lento de propósito): quem pegar um cookie não consegue testar senhas fora do painel em alta velocidade.
+  const chave = scryptSync(senha, 'painel-sessao-v1', 32)
   const assinar = (exp) => createHmac('sha256', chave).update(String(exp)).digest('base64url')
   const erros = new Map() // origem -> { n, desde, ate }
 

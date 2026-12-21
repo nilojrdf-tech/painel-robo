@@ -23,7 +23,8 @@ Trocar a senha (apague `senha-rede.txt` e reinicie, ou mude `PAINEL_SENHA_REDE`)
 - Scripts podem mandar `Authorization: Bearer <senha>` em cada pedido.
 - Senha errada 5 vezes bloqueia aquela origem por 15 minutos (vale também para o Bearer).
 - Sem senha válida (por exemplo, menos de 12 caracteres) o endereço da rede privada **não abre** (falha fechada); o uso local continua.
-- Pedido que chegue ao 127.0.0.1 trazendo cabeçalho de intermediário (`X-Forwarded-For`, `Forwarded`, `Tailscale-User-Login`...) é tratado como de fora e também exige a senha. Assim um proxy ou `tailscale serve` apontando para o painel não fura a senha. Mesmo assim, o jeito suportado é o `PAINEL_TAILSCALE_IP` acima.
+- Pedido que chegue ao 127.0.0.1 trazendo cabeçalho de intermediário (`X-Forwarded-For`, `Forwarded`, `Tailscale-User-Login`...) é tratado como de fora e também exige a senha.
+- **Nunca encaminhe a porta 8766 por um repassador de TCP** (`ssh -L`, `netsh portproxy`, `tailscale serve --tcp`): esse tipo de repasse chega ao painel como se fosse local, sem cabeçalho, e **não** pede senha. O jeito suportado é só o `PAINEL_TAILSCALE_IP` acima.
 - Estar na rede privada, ter o `Host` certo ou a `Origin` certa **não** identifica ninguém. Esses testes continuam existindo só como proteção contra páginas de outros sites; quem manda é a senha. Os formulários continuam exigindo a `Origin` do próprio painel.
 
 ## O que funciona de outro aparelho
@@ -46,4 +47,7 @@ Se o `config.json` do robô tem `"somenteTela": true` (ou está quebrado), o rob
 ## Limites
 
 - O cookie não é `Secure`, porque o endereço da rede privada é `http` (o Tailscale já cifra o caminho). Não use o painel por redes que não sejam a sua rede privada.
+- O cookie vale para todas as portas do mesmo endereço da rede privada (cookies não separam portas). Não rode outro serviço HTTP de terceiros nesse endereço.
+- Prefira a senha gerada pelo painel: ela é aleatória. Uma senha escolhida à mão deve ser longa; o cookie é derivado dela com scrypt, mas senha fraca continua fraca.
+- `/sair` apaga o cookie do aparelho, mas não invalida a sessão no servidor (cookie copiado vale até vencer ou até trocar a senha).
 - A senha vale para quem a tiver: trate o arquivo `senha-rede.txt` como segredo.

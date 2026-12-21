@@ -27,6 +27,11 @@ export async function agirNaProposta({ apelido, titulo, decisao }, { lista, ctx 
   const res = await executar({ ...t, tipo: 'fila', tipoTarefa: t.tipo }, projeto, { ...ctx, forcado: true, motivo: 'clique do dono no painel' })
   if (!res.ok) return { ok: false, status: 409, texto: res.texto }
   const filaId = /\b(T\d+)\b/.exec(res.texto || '')?.[1]
-  try { marcarProposta(projeto.apelido, indice, 'na fila', filaId ? { filaId } : {}, opc) } catch { /* a tarefa já está na fila; a marca é só da tela */ }
+  // O gerente pode ter regravado o arquivo do dia durante a ação: acha a proposta de novo pelo título antes de marcar.
+  try {
+    const de = lerTrabalhoDoDia(projeto.apelido, ctx.pastaGerente ? { pasta: ctx.pastaGerente, ...(ctx.agora ? { agora: ctx.agora } : {}) } : ctx.agora ? { agora: ctx.agora } : {})
+    const j = (de?.tarefas || []).findIndex((x) => !x.estado && x.titulo === nome)
+    if (j >= 0) marcarProposta(projeto.apelido, j, 'na fila', filaId ? { filaId } : {}, opc)
+  } catch { /* a tarefa já está na fila; a marca é só da tela */ }
   return { ok: true, texto: res.texto }
 }
