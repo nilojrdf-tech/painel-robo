@@ -135,7 +135,7 @@ async function atender(req, res) {
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
     const acao = p.get('acao')
-    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const volta = voltaSegura(p.get('volta'))
     let r
     try { r = acao === 'ligar' ? ligarGanchos() : acao === 'desligar' ? desligarGanchos() : { ok: false, texto: 'ação desconhecida' } }
     catch (e) { r = { ok: false, texto: e.message } }
@@ -164,7 +164,7 @@ async function atender(req, res) {
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
     const acao = p.get('acao')
-    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const volta = voltaSegura(p.get('volta'))
     let r
     try { r = acao === 'pausar' || acao === 'ligar' ? definirPausaGerente(String(p.get('apelido') || ''), acao === 'pausar', lerProjetos().lista) : { ok: false, texto: 'ação desconhecida' } }
     catch (e) { r = { ok: false, texto: e.message } }
@@ -178,7 +178,7 @@ async function atender(req, res) {
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
     const acao = p.get('acao')
-    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const volta = voltaSegura(p.get('volta'))
     if (acao !== 'pausar' && acao !== 'ligar') return texto(res, 400, 'ação desconhecida')
     let rf
     try { rf = definirPausaFila(acao === 'pausar') } catch (e) { return texto(res, 500, 'não consegui: ' + e.message) }
@@ -192,7 +192,7 @@ async function atender(req, res) {
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 4096) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
-    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const volta = voltaSegura(p.get('volta'))
     const r = await agirNaProposta({ apelido: p.get('apelido'), titulo: p.get('titulo'), decisao: p.get('decisao') }, { lista: lerProjetos().lista })
     if (!r.ok) return texto(res, r.status || 400, r.texto)
     guardarMensagem(r)
@@ -205,7 +205,7 @@ async function atender(req, res) {
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 8192) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
-    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const volta = voltaSegura(p.get('volta'))
     const lista = lerProjetos().lista
     const conversa = String(p.get('conversa') || '')
     if (!conversaValida(conversa, lista)) return texto(res, 400, 'conversa desconhecida')
@@ -221,7 +221,7 @@ async function atender(req, res) {
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 2048) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
-    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const volta = voltaSegura(p.get('volta'))
     const lista = lerProjetos().lista
     const conversa = String(p.get('conversa') || '')
     const decisao = String(p.get('decisao') || '')
@@ -238,7 +238,7 @@ async function atender(req, res) {
     let corpo = ''
     for await (const c of req) { corpo += c; if (corpo.length > 4096) return texto(res, 413, 'pedido grande demais') }
     const p = new URLSearchParams(corpo)
-    const volta = /^\/[\w\/-]{0,80}$/.test(p.get('volta') || '') ? p.get('volta') : '/'
+    const volta = voltaSegura(p.get('volta'))
     const acao = p.get('acao')
     try {
       if (acao === 'marcar') {
