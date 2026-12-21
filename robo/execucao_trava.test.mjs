@@ -95,12 +95,14 @@ test("trava de processo vivo não é tomada (mesmo velha) e a fila fica intacta"
   assert.ok(!fs.existsSync(path.join(m.dados, "estado", "settings_efetivo.json")));
 });
 
-test("pid reaproveitado: vivo, mas sem batimento há muito tempo, é tomado", () => {
+test("trava de processo vivo sem batimento há muito tempo não é tomada", () => {
   const m = montar();
   escreverTrava(m, process.pid);
   const velho = new Date(Date.now() - 3 * 3600_000); fs.utimesSync(m.lock, velho, velho);
   const r = rodarSync(m);
-  assert.match(r.stdout, /Escolhida: T1/);
+  assert.match(r.stdout, /já há um robô executando/);
+  assert.equal(statusDaFila(m), FILA_TXT);
+  assert.ok(fs.existsSync(m.lock));
 });
 
 test("trava solta após erro do Claude e após término normal", () => {

@@ -302,9 +302,8 @@ que dependiam dela. Para ver a ordem sem executar nada: `npm run simular`.
 `estado/robo_executando.lock` na pasta de dados, com pid, hora e um sinal único, e renova o batimento dela a cada
 30 s. Se outra instância já roda, ele escreve `já há um robô executando (pid N); saindo` e sai com código 0, sem mexer
 na fila nem no status. Trava de processo vivo nunca é tomada; a de processo morto (queda, kill, falta de luz) é
-recuperada na próxima execução. Se o pid ainda existir mas o batimento estiver parado há mais de 30 minutos (pid
-reaproveitado pelo sistema ou processo congelado), a trava é considerada abandonada (ajustável em minutos com
-`ROBO_TRAVA_MORTA_MIN`). A trava é solta em saída normal, erro, Ctrl+C e SIGTERM.
+recuperada na próxima execução. Mesmo sem batimento recente, um PID vivo mantém a trava; se o sistema reutilizar o PID,
+pode ser necessária uma verificação manual. A trava é solta em saída normal, erro, Ctrl+C e SIGTERM.
 
 **`--simular` não tem efeitos:** não grava nada (nem `estado/settings_efetivo.json`, nem pastas, status, diário ou
 progresso) e não pega nem solta a trava, então pode rodar ao lado de um robô real sem atrapalhá-lo.
