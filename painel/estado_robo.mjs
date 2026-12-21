@@ -235,7 +235,7 @@ export function estadoRobo({ agora = new Date(), dados = pastasRobo().dados, pas
     ? msAteProximaRodada(agora, gerentes.filter((p) => !projetos.find((x) => x.apelido === p.apelido).pausado), { filaVazia: !filaRodando && pendentes === 0, pasta: pastaGerente }) : null
   const alvoPausa = (gerenteAgora || projetos.find((p) => !p.pausado)) || null
   return { estado, trabalhando, aoVivo: nVivo, esperando, total, esperandoPartes: partes, porProjeto, itens,
-    filaPausada, filaRodando, tarefasHoje, agoraTexto, proximaRodadaMs: proxMs,
+    filaPausada, filaRodando, somenteTela: somenteTelaRobo(dados), tarefasHoje, agoraTexto, proximaRodadaMs: proxMs,
     proximaRodadaTexto: proxMs == null ? '' : textoEspera(proxMs),
     projetos, decisoes, alvoPausa: alvoPausa ? { apelido: alvoPausa.apelido, nome: alvoPausa.nome } : null }
 }
@@ -340,8 +340,21 @@ export async function atualizarDecisoesDaPagina(lista = lerProjetos().lista) {
 }
 export const _definirDecisoesDaPagina = (apelido, itens) => decisoesDaPagina.set(apelido, itens)
 
-/** Pausa ou liga a FILA do robô (cria ou apaga o arquivo PAUSAR na pasta de dados dele). Só isso: não toca em mais nada. */
+/** O robô está em "somenteTela" (config.json do robô)? Mesma regra dele: arquivo ausente = não; arquivo quebrado = sim (ele se protege assim). */
+export function somenteTelaRobo(dados = pastasRobo().dados) {
+  const arq = join(dados, 'config.json')
+  if (!existsSync(arq)) return false
+  try {
+    const c = JSON.parse(readFileSync(arq, 'utf8').replace(/^\uFEFF/, ''))
+    return !!c && c.somenteTela === true
+  } catch { return true }
+}
+export const TEXTO_SOMENTE_TELA = 'indisponível: o robô está em "somente tela" (config somenteTela) e não aceita comandos'
+
+/** Pausa ou liga a FILA do robô (cria ou apaga o arquivo PAUSAR na pasta de dados dele). Só isso: não toca em mais nada.
+ *  Em "somenteTela" recusa (a tela do robô também recusa): devolve { ok: false, somenteTela: true }. */
 export function definirPausaFila(pausar, { dados = pastasRobo().dados } = {}) {
+  if (somenteTelaRobo(dados)) return { ok: false, somenteTela: true, texto: 'Recusado: ' + TEXTO_SOMENTE_TELA }
   const arq = join(dados, 'PAUSAR')
   if (pausar) { mkdirSync(dados, { recursive: true }); writeFileSync(arq, `pausado pelo painel em ${new Date().toLocaleString('pt-BR')}\n`) }
   else if (existsSync(arq)) unlinkSync(arq)
@@ -357,7 +370,7 @@ function resumoHtml(est, { formPausa, formFila }) {
 <h4>Agora</h4><p>${agora}</p>
 <h4>O que decidiu hoje e por quê</h4>${dec}
 <h4>Custo do dia</h4><p>US$ ${custo.toFixed(2)} (estimado)${est.total ? ` · ${esc(textoEsperando(est.esperando, est.total))}` : ''}</p>
-<h4>Fila de tarefas</h4><div class="gerprj"><span><b>${est.filaPausada ? 'pausada' : est.filaRodando ? 'rodando agora' : 'ligada'}</b>${est.filaPausada ? ' · não começa tarefa nova' : ''}</span>${formFila ? formFila(est.filaPausada ? 'ligar' : 'pausar', est.filaPausada ? 'Ligar a fila' : 'Pausar a fila', est.filaPausada ? 'estpill verde' : 'estpill') : ''}</div>
+<h4>Fila de tarefas</h4><div class="gerprj"><span><b>${est.filaPausada ? 'pausada' : est.filaRodando ? 'rodando agora' : 'ligada'}</b>${est.filaPausada ? ' · não começa tarefa nova' : ''}</span>${est.somenteTela ? `<span class="mut" data-somente-tela>${esc(TEXTO_SOMENTE_TELA)}</span>` : formFila ? formFila(est.filaPausada ? 'ligar' : 'pausar', est.filaPausada ? 'Ligar a fila' : 'Pausar a fila', est.filaPausada ? 'estpill verde' : 'estpill') : ''}</div>
 <h4>Gerente por projeto</h4>${proj || '<p class="mut">Nenhum projeto com gerente.</p>'}
 </div>`
 }

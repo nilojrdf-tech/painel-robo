@@ -54,7 +54,47 @@ export function atualizadorParcial(win, opc) {
       if (!n.hasAttribute(a.name)) o.removeAttribute(a.name)
     }
   }
-  function chaveDe(no) { return no.nodeType === 1 ? no.nodeName + '#' + attr(no, 'id') : '#' + no.nodeType }
+  // Identidade de um nó: tag + id; com data-k (uma tarefa, por exemplo) vale a chave, e o nó segue a tarefa quando a ordem muda.
+  function chaveDe(no) {
+    if (no.nodeType !== 1) return '#' + no.nodeType
+    var k = attr(no, 'data-k')
+    return no.nodeName + '#' + (k ? 'k:' + k : attr(no, 'id'))
+  }
+  function temChaves(lista) {
+    for (var i = 0; i < lista.length; i++) if (lista[i].nodeType === 1 && lista[i].hasAttribute('data-k')) return true
+    return false
+  }
+
+  /* Filhos com data-k: cada filho novo reaproveita o filho velho de MESMA chave (com o foco, o <details> aberto e o texto que ele já
+     tinha), mesmo que a ordem tenha mudado. Só se move o que está fora do lugar; se o elemento com o foco foi movido, o foco volta a ele. */
+  function mesclarComChaves(o, oc, nc) {
+    var porChave = {}, i, k, x, n
+    for (i = 0; i < oc.length; i++) { x = oc[i]; if (x.nodeType === 1 && x.hasAttribute('data-k') && !porChave[chaveDe(x)]) porChave[chaveDe(x)] = x }
+    var semChave = oc.filter(function (y) { return !(y.nodeType === 1 && y.hasAttribute('data-k')) }), j = 0
+    var resultado = [], usados = []
+    for (i = 0; i < nc.length; i++) {
+      n = nc[i]; x = null
+      if (n.nodeType === 1 && n.hasAttribute('data-k')) {
+        x = porChave[chaveDe(n)]
+        if (x && usados.indexOf(x) < 0) { mesclar(x, n) } else x = null
+      } else {
+        for (k = j; k < semChave.length; k++) if (chaveDe(semChave[k]) === chaveDe(n) && semChave[k].nodeType === n.nodeType) { x = semChave[k]; j = k + 1; break }
+        if (x) mesclar(x, n)
+      }
+      if (!x && !temProtegido(n)) x = doc.importNode(n, true)
+      if (x) { resultado.push(x); usados.push(x) }
+    }
+    var ficam = []
+    for (i = 0; i < oc.length; i++) if (usados.indexOf(oc[i]) < 0) { if (temProtegido(oc[i])) ficam.push(oc[i]); else if (oc[i].parentNode === o) o.removeChild(oc[i]) }
+    var ativo = doc.activeElement, moveu = false
+    var pos = 0
+    for (i = 0; i < resultado.length; i++) {
+      while (o.childNodes[pos] && ficam.indexOf(o.childNodes[pos]) >= 0) pos++   // o que é protegido e ficou fica onde está
+      if (o.childNodes[pos] === resultado[i]) { pos++; continue }
+      o.insertBefore(resultado[i], o.childNodes[pos] || null); moveu = true; pos++
+    }
+    if (moveu && ativo && ativo !== doc.activeElement && ativo.parentNode && ativo.focus) { try { ativo.focus({ preventScroll: true }) } catch (e) { /* sem como devolver o foco */ } }
+  }
 
   /* Faz o nó `o` (da tela) ficar igual ao `n` (da página nova), mexendo só no que é diferente. */
   function mesclar(o, n) {
@@ -63,6 +103,7 @@ export function atualizadorParcial(win, opc) {
     sincronizarAtributos(o, n)
     if (o.hasAttribute('data-desde')) return // "há 3 min" é refeito a cada segundo pela própria tela
     var oc = Array.prototype.slice.call(o.childNodes), nc = Array.prototype.slice.call(n.childNodes), j = 0, i, k, achou
+    if (temChaves(oc) || temChaves(nc)) return mesclarComChaves(o, oc, nc)
     for (i = 0; i < nc.length; i++) {
       achou = -1
       for (k = j; k < oc.length; k++) if (chaveDe(oc[k]) === chaveDe(nc[i]) && oc[k].nodeType === nc[i].nodeType) { achou = k; break }
@@ -156,7 +197,7 @@ export function atualizadorParcial(win, opc) {
   restaurarEstado()
   win.setInterval(tique, 1000)
   doc.addEventListener('visibilitychange', function () { if (!doc.hidden && Date.now() - t0 > periodo * 1000) tique() })
-  win.painelParcial = { estado: estado, atualizar: atualizar, tique: tique, usando: usando }
+  win.painelParcial = { estado: estado, atualizar: atualizar, tique: tique, usando: usando, mesclar: mesclar }
   return { mesclar: mesclar, usando: usando, protegido: protegido }
 }
 

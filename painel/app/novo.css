@@ -331,3 +331,8 @@ html:not(.tecnico) .cm.tec{display:none!important}
 @keyframes andpulsa{from{background:var(--az1)}to{background:var(--az2)}}
 @media (prefers-reduced-motion:reduce){.anx-trabalhando .anx-trilho>i{animation:none}}
 /* hora final em destaque; os outros marcos menores */.anx-final{margin:8px 0 2px;font-size:20px}.anx-final .anx-sub{font-size:14px;font-weight:400}.anx-marco{margin:2px 0 0;font-size:12px;color:var(--mut)}.anx-grupo{margin-top:18px;padding-top:12px;border-top:1px solid var(--s3)}.anx-grupo-t{margin:6px 0 2px;font-size:16px}.anx-det summary{cursor:pointer;list-style:none}.anx-det summary::-webkit-details-marker{display:none}.anx-det summary::before{content:'▸ ';color:var(--mut)}.anx-det[open] summary::before{content:'▾ '}.anx-mais{margin-top:2px;overflow-wrap:anywhere}
+
+/* Acesso de fora do computador (classe "remoto" posta cedo pela página): o que só existe no computador do painel some, e vale o motivo. */
+html.remoto .so-local{display:none!important}
+html:not(.remoto) .so-remoto{display:none!important}
+.em-linha{display:inline-block;margin:0 6px 0 0}
