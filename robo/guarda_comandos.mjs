@@ -7,7 +7,7 @@
 // Comandos passam por duas camadas: a leitura em palavras (programa e opções, mesmo com "git -C x", caminho,
 // aspas ou .exe) e a lista de textos proibidos. Mensagem de commit entre aspas é texto, não comando.
 import fs from "node:fs";
-import { dentroDoEscopo, relativoNaRaiz } from "./escopo.mjs";
+import { dentroDoEscopo, relativoNaRaiz, relativoReal } from "./escopo.mjs";
 
 let entrada = {};
 try { entrada = JSON.parse(fs.readFileSync(0, "utf8") || "{}"); } catch { process.exit(0); }
@@ -25,11 +25,16 @@ if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(ferramenta)) {
   if (!autopiloto) process.exit(0);
   const alvo = String(entrada.tool_input?.file_path ?? entrada.tool_input?.notebook_path ?? "");
   const raiz = process.env.CLAUDE_PROJECT_DIR || entrada.cwd || process.cwd();
-  const rel = relativoNaRaiz(raiz, alvo); // "/" sempre, letra do drive normalizada, "../" se fora
+  const aparente = relativoNaRaiz(raiz, alvo); // "/" sempre, letra do drive normalizada, "../" se fora
   // Fora da pasta de trabalho nunca, com ou sem "Escopo:" (e nem o "Permite:" libera): a tarefa é feita NESTA
   // pasta. Sem isto, tarefa sem Escopo podia editar a fila, a memória ou o checkout principal do projeto.
-  if (rel === ".." || rel.startsWith("../") || rel.startsWith("/") || /^[a-z]:/i.test(rel))
+  if (aparente === ".." || aparente.startsWith("../") || aparente.startsWith("/") || /^[a-z]:/i.test(aparente))
     bloquear(`edição em ${alvo}: fora da pasta de trabalho desta tarefa`);
+  // Caminho REAL: pasta intermediária que é link/junção para fora, link solto, "docs." (o Windows tira o ponto),
+  // nome 8.3 e fluxo do NTFS ("a.txt:x") não passam. Daqui em diante vale o nome real.
+  const real = relativoReal(raiz, alvo);
+  if (!real.dentro) bloquear(`edição em ${alvo}: fora da pasta de trabalho desta tarefa (${real.motivo})`);
+  const rel = real.rel;
   const permitidos = String(process.env.ROBO_PERMITE || "")
     .split(/[,;]/).map((s) => s.trim().split(/\s/)[0].replace(/\\/g, "/")).filter(Boolean);
   if (permitidos.some((p) => rel.toLowerCase() === p.toLowerCase())) process.exit(0);

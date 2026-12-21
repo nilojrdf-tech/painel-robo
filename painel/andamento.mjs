@@ -35,9 +35,13 @@ export function calcularGeral(concluidas, pcts = []) {
 /** Lê e normaliza. Devolve { existe, erro, mtime, atualizado, tarefas: [...] } (tarefas prontas já ficam de fora). */
 export function lerAndamento({ arquivo = arquivoAndamento(), agora = Date.now(), palavraDono: palavraPadrao = '' } = {}) {
   let bruto, mtime
-  try { bruto = readFileSync(arquivo, 'utf8').replace(/^\uFEFF/, ''); mtime = statSync(arquivo).mtimeMs } catch { return { existe: false, tarefas: [] } }
+  // Leitura que falha nunca mostra o antigo como se fosse novo: vale a última leitura boa, marcada "desatualizado".
+  try { bruto = readFileSync(arquivo, 'utf8').replace(/^\uFEFF/, ''); mtime = statSync(arquivo).mtimeMs } catch (e) {
+    const ult = ultimoBom.get(arquivo)
+    return ult ? { ...ult, desatualizado: true, erro: `dados desatualizados: não consegui ler o arquivo de andamento (${e.code || 'erro'}); mostrando a última leitura boa` } : { existe: false, tarefas: [] }
+  }
   let j
-  try { j = JSON.parse(bruto) } catch { return ultimoBom.get(arquivo) ? { ...ultimoBom.get(arquivo), erro: 'arquivo de andamento em escrita ou quebrado: mostrando a última leitura boa' } : { existe: true, erro: 'arquivo de andamento quebrado', tarefas: [] } }
+  try { j = JSON.parse(bruto) } catch { return ultimoBom.get(arquivo) ? { ...ultimoBom.get(arquivo), desatualizado: true, erro: 'dados desatualizados: arquivo de andamento em escrita ou quebrado; mostrando a última leitura boa' } : { existe: true, desatualizado: true, erro: 'dados desatualizados: arquivo de andamento quebrado', tarefas: [] } }
   const lista = Array.isArray(j?.tarefas) ? j.tarefas : []
   const parada = (agora - mtime) / 60000 > MIN_PARADA
   const palavraDono = txt(j?.palavra_dono, 20) || String(palavraPadrao || '').slice(0, 20)   // a palavra que este arquivo usa para "precisa de você" (vem do arquivo, não do código)
@@ -57,6 +61,12 @@ export function lerAndamento({ arquivo = arquivoAndamento(), agora = Date.now(),
   const concluidas = Math.max(0, Math.floor(Number(j?.concluidas) || 0))
   const geral = Number.isFinite(Number(j?.geral)) && j.geral !== null ? Math.max(0, Math.min(100, Math.round(Number(j.geral)))) : calcularGeral(concluidas, tarefas.map((t) => t.pct))
   const r = { existe: true, mtime, atualizado: txt(j?.atualizado, 40), tarefas, marcos, geral, concluidas }
+  // O gerador (ferramentas/andamento_auto.mjs) marca quando não conseguiu ler a fila: o aviso vai junto.
+  if (j?.desatualizado === true || (typeof j?.erro === 'string' && j.erro.trim())) {
+    const motivo = txt(j?.erro, 200) || 'o gerador não conseguiu ler os dados'
+    r.desatualizado = true
+    r.erro = /^dados desatualizados/i.test(motivo) ? motivo : `dados desatualizados: ${motivo}`
+  }
   ultimoBom.set(arquivo, r)
   return r
 }
