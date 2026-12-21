@@ -9,7 +9,7 @@ import { lerRobo, lerLicoes } from './robo.mjs'
 import { lerTrabalhoDoDia, PASTA_GERENTE } from './gerente_rodada.mjs'
 import { textosAgenda } from './gerente_agenda.mjs'
 import { trabalhoPendente } from './pergunta_feita.mjs'
-import { estadoRobo, tituloAba, barraEstadoHtml, CSS_ESTADO, textoPar, textoEsperando } from './estado_robo.mjs'
+import { estadoRobo, tituloAba, barraEstadoHtml, CSS_ESTADO, textoPar, textoEsperando, somenteTelaRobo, TEXTO_SOMENTE_TELA } from './estado_robo.mjs'
 import { linhasAoVivo, linhasAoVivoGeral, pastasGitComCache } from './ao_vivo.mjs'
 import { doProjeto, itensAlerta, blocoSessoes, duracao, lerAtividade, filtrar } from './atividade.mjs'
 import { resumoDoDia, lerDecisoes } from './gerente_auto.mjs'
@@ -26,7 +26,7 @@ import { vigiaParaPagina, cartaoVigiaHtml } from './vigia.mjs'
 
 export const CSS_NOVO = `/novo.css?v=${VERSAO.id}`
 // O modo da tela nova tem chave própria (a tela antiga guarda 'painel-modo'): a tela nova SEMPRE abre no modo simples, até o dono escolher os detalhes aqui.
-const SCRIPT_MODO_CEDO = `try{if(localStorage.getItem('painel-novo-modo')==='tecnico')document.documentElement.classList.add('tecnico')}catch(e){}`
+const SCRIPT_MODO_CEDO = `try{if(localStorage.getItem('painel-novo-modo')==='tecnico')document.documentElement.classList.add('tecnico')}catch(e){}try{var h=location.hostname;if(h!=='127.0.0.1'&&h!=='localhost'&&h!=='[::1]')document.documentElement.classList.add('remoto')}catch(e){}`
 const SCRIPT_PAGINA = `(function(){var b=document.getElementById('modo');if(b){var m=function(){b.setAttribute('aria-pressed',document.documentElement.classList.contains('tecnico')?'true':'false')};m();b.addEventListener('click',function(){var h=document.documentElement,t=!h.classList.contains('tecnico');h.classList.toggle('tecnico',t);try{localStorage.setItem('painel-novo-modo',t?'tecnico':'simples')}catch(e){}m()})}
 var q=document.getElementById('procurar');if(q)q.addEventListener('input',function(){var v=q.value.toLowerCase();document.querySelectorAll('.nv-lista li').forEach(function(l){l.style.display=l.textContent.toLowerCase().indexOf(v)<0?'none':''})});
 document.querySelectorAll('details[data-lembrar]').forEach(function(d){var k='painel-'+d.getAttribute('data-lembrar');try{var s=localStorage.getItem(k);if(s==='aberto'&&!d.open)d.open=true;else if(s==='fechado'&&location.search.indexOf('pronto=todas')<0)d.open=false}catch(e){}d.addEventListener('toggle',function(){try{localStorage.setItem(k,d.open?'aberto':'fechado')}catch(e){}})});
@@ -34,7 +34,7 @@ var mv=document.querySelector('meta[name=painel-versao]'),fv=document.getElement
 if(bv)bv.addEventListener('click',function(){location.reload()});
 function vv(){fetch('/versao.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(mv&&fv&&j&&j.versao&&j.versao!==mv.content)fv.hidden=false}).catch(function(){})}
 setInterval(vv,60000);document.addEventListener('visibilitychange',function(){if(!document.hidden)vv()});window.addEventListener('focus',vv);
-function ad(){var s=document.getElementById('andamento');if(!s||document.hidden)return;fetch('/api/andamento?p='+encodeURIComponent(s.getAttribute('data-p')||'')+'&e='+encodeURIComponent(s.getAttribute('data-esp')||''),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&typeof j.html==='string'&&j.html){var t=document.createElement('div');t.innerHTML=j.html;var n=t.firstElementChild;if(n){var ab=[].map.call(s.querySelectorAll('details.anx-det'),function(d){return d.open});s.innerHTML=n.innerHTML;[].forEach.call(s.querySelectorAll('details.anx-det'),function(d,i){if(ab[i])d.open=true})}}}).catch(function(){})}
+function ad(){var s=document.getElementById('andamento');if(!s||document.hidden)return;fetch('/api/andamento?p='+encodeURIComponent(s.getAttribute('data-p')||'')+'&e='+encodeURIComponent(s.getAttribute('data-esp')||''),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){if(j&&typeof j.html==='string'&&j.html){var t=document.createElement('div');t.innerHTML=j.html;var n=t.firstElementChild;if(n){var P=window.painelParcial;if(P&&P.mesclar)P.mesclar(s,n);else{var ab={};[].forEach.call(s.querySelectorAll('li[data-k]'),function(l){var d=l.querySelector('details');if(d&&d.open)ab[l.getAttribute('data-k')]=1});s.innerHTML=n.innerHTML;[].forEach.call(s.querySelectorAll('li[data-k]'),function(l){var d=l.querySelector('details');if(d&&ab[l.getAttribute('data-k')])d.open=true})}}}}).catch(function(){})}
 setInterval(ad,5000);
 var sel=document.querySelector('.nv-sel');
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;
@@ -444,12 +444,12 @@ export async function paginaNovoRobo({ lista = [], nonce = '' } = {}) {
     const dias = deHoje.length ? deHoje.slice(0, 12) : todosDias.slice(0, 6)
     const url = urlFila(r.porta)
     let lic = { aprovadas: [], pendentes: [] }; try { lic = lerLicoes() } catch { /* sem memória */ }
-    const licoes = `<section class="card licoes" id="licoes" aria-label="Lições"><h2>Lições para aprovar · ${lic.pendentes.length}</h2>${lic.pendentes.map((p) => `<div class="lin fino"><span class="tx">“${esc(p.texto)}”<span class="sub">vale para ${esc(p.area)}${p.tarefa ? ` · proposta por ${esc(p.tarefa)}` : ''}</span></span><a class="btn prim" href="${esc(url)}#memoria" target="_blank" rel="noopener">Aprovar (na tela do robô)</a></div>`).join('') || '<p class="vazio">Nenhuma lição esperando.</p>'}<p class="nota tec">${lic.aprovadas.length} lição(ões) já aprovada(s) em DESCOBERTAS.md. Nada entra sem a sua aprovação.</p></section>`
+    const licoes = `<section class="card licoes" id="licoes" aria-label="Lições"><h2>Lições para aprovar · ${lic.pendentes.length}</h2>${lic.pendentes.map((p) => `<div class="lin fino"><span class="tx">“${esc(p.texto)}”<span class="sub">vale para ${esc(p.area)}${p.tarefa ? ` · proposta por ${esc(p.tarefa)}` : ''}</span></span>${soLocal(`<a class="btn prim" href="${esc(url)}#memoria" target="_blank" rel="noopener">Aprovar (na tela do robô)</a>`)}</div>`).join('') || '<p class="vazio">Nenhuma lição esperando.</p>'}<p class="nota tec">${lic.aprovadas.length} lição(ões) já aprovada(s) em DESCOBERTAS.md. Nada entra sem a sua aprovação.</p></section>`
     const diario = `<section class="card diario" aria-label="Diário"><h2>${deHoje.length ? 'Diário de hoje' : 'Diário recente'}</h2>${dias.map((x) => `<div class="lin fino"><code class="hora">${horaMin(x.fim)}</code><span class="tx"${x.resultado === 'ok' ? '' : ' style="color:var(--al)"'}>${esc(x.tarefa || x.id || '')} ${x.resultado === 'ok' ? 'terminou' : 'travou'}${x.commit ? ` · commit <code>${esc(x.commit)}</code>` : ''}${x.falha ? ` · ${esc(x.falha)}` : ''}</span></div>`).join('') || '<p class="vazio">Sem diário ainda.</p>'}</section>`
-    corpo = `<div class="titulo-linha"><h1>Robô</h1>${selo(rc, rt)}<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${r.ativo === false ? 'Retomar' : 'Pausar'} (na tela do robô)</a><a class="btn prim" href="${esc(url)}" target="_blank" rel="noopener">Nova tarefa</a>${botaoModo}</div>${gradeHtml('robo', [
+    corpo = `<div class="titulo-linha"><h1>Robô</h1>${selo(rc, rt)}${botaoFila(est, '/novo/robo')}${soLocal(`<a class="btn prim" href="${esc(url)}" target="_blank" rel="noopener">Nova tarefa (na tela do robô)</a>`)}${botaoModo}</div>${gradeHtml('robo', [
   { id: 'tarefa-atual', w: 2, html: atual },
   { id: 'fila', w: 2, html: `<section class="card" aria-label="Fila"><h2>Fila · ${r.avaliadas.length}</h2><div class="rolar"><table><thead><tr><th>Tarefa</th><th>Pasta</th><th>Estado</th><th>Por quê</th></tr></thead><tbody>${linhas || '<tr><td colspan="4" class="vazio">Fila vazia.</td></tr>'}</tbody></table></div>
-<p class="nota tec">Lida de ${esc(r.fila)} com as regras do escalonador, sem rodar nada. Para pausar o robô entre um ciclo e outro, crie o arquivo ${esc(r.pausar)}. Os controles (pausar, nova tarefa, aprovar lições) ficam no app do robô: <a href="http://127.0.0.1:${esc(r.porta)}/" target="_blank" rel="noopener">abrir</a>.</p></section>` },
+<p class="nota tec">Lida de ${esc(r.fila)} com as regras do escalonador, sem rodar nada. Para pausar o robô entre um ciclo e outro, crie o arquivo ${esc(r.pausar)}. Pausar e ligar a fila, e pôr proposta na fila, funcionam aqui (também de outro aparelho, com senha). Nova tarefa e aprovar lições ficam só na tela do robô, no computador do painel: ${soLocal(`<a href="http://127.0.0.1:${esc(r.porta)}/" target="_blank" rel="noopener">abrir</a>`)}.</p></section>` },
   { id: 'espera', w: 1, html: lado },
   { id: 'licoes', w: 1, html: licoes },
   { id: 'diario', w: 2, html: diario },
@@ -460,20 +460,29 @@ export async function paginaNovoRobo({ lista = [], nonce = '' } = {}) {
 
 /* ================= plano do dia (gerente) ================= */
 const urlFila = (porta) => `http://127.0.0.1:${Number(porta) || 8770}/`
+/* A tela do robô (porta própria, com senha da sessão) só abre no computador do painel. Quem entra de outro aparelho (classe "remoto",
+   posta por script cedo na página) não vê o link, que não funcionaria, e lê o motivo. O servidor não depende disto: a porta do robô é só local. */
+const SO_REMOTO_TEXTO = 'Só no computador do painel (por segurança, a tela do robô não abre de outro aparelho)'
+const soLocal = (linkHtml) => `<span class="so-local">${linkHtml}</span><span class="so-remoto mut" title="${esc(SO_REMOTO_TEXTO)}">indisponível aqui: ${esc(SO_REMOTO_TEXTO)}</span>`
+/** Pausar/ligar a fila pelo painel (também de outro aparelho, com senha). Em "somente tela" o controle não existe: fica o motivo. */
+const botaoFila = (est, volta) => est.somenteTela
+  ? `<span class="mut" data-somente-tela>${esc(TEXTO_SOMENTE_TELA)}</span>`
+  : `<form method="post" action="/acao/fila" class="em-linha"><input type="hidden" name="acao" value="${est.filaPausada ? 'ligar' : 'pausar'}"><input type="hidden" name="volta" value="${esc(volta)}"><button class="btn">${est.filaPausada ? 'Ligar a fila' : 'Pausar a fila'}</button></form>`
 const hojeLocal = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` }
 
 /* Plano do dia de um projeto: tarefas propostas (com o motivo e o estado), perguntas, custo e decisões.
-   Só leitura. "Pôr na fila" e "Agora não" só existem na tela da fila (porta do robô, com token): aqui são links.
+   Só leitura. "Pôr na fila" e "Agora não" são formulários do painel (POST /acao/proposta), que valem também de outro aparelho com senha.
    "Pausar/Ligar gerente" usa o POST /acao/gerente que já existia (checa a origem). */
 export function planoDoDiaHtml(projeto, { volta, porta } = {}) {
   if (!projeto.gerente) return `<section class="card" id="gerente" aria-label="Plano do dia"><h2>Plano do dia</h2><p class="nota">Este projeto não tem gerente ligado.</p></section>`
+  const somenteTela = somenteTelaRobo()
   const r = trabalhoPendente(lerTrabalhoDoDia(projeto.apelido), projeto)
   let s = { pausado: false, postas: 0, limite: 0, respondidas: 0, custoUSD: 0 }
   let decisoes = []
   try { s = resumoDoDia(projeto) } catch { /* sem registro */ }
   try { decisoes = lerDecisoes().filter((d) => d.projeto === projeto.apelido && hojeLocal(Date.parse(d.quando)) === hojeLocal(Date.now())).slice(-8).reverse() } catch { /* idem */ }
   const estadoSelo = (x) => x.estado === 'na fila' ? (x.sozinho ? selo('ok', 'pôs sozinho na fila') : selo('ok', `na fila${x.filaId ? ` · ${x.filaId}` : ''}`)) : x.estado === 'agora não' ? selo('mut', 'agora não') : selo('am', 'proposta')
-  const botoes = (x) => x.estado ? '' : `<span class="acoes"><a class="btn prim" href="${esc(urlFila(porta))}" target="_blank" rel="noopener">Pôr na fila (na tela do robô)</a><a class="btn" href="${esc(urlFila(porta))}" target="_blank" rel="noopener">Agora não</a></span>`
+  const botoes = (x) => x.estado ? '' : somenteTela ? `<span class="acoes mut" data-somente-tela>${esc(TEXTO_SOMENTE_TELA)}</span>` : `<span class="acoes">${['fila', 'agora-nao'].map((d) => `<form method="post" action="/acao/proposta" class="em-linha"><input type="hidden" name="apelido" value="${esc(projeto.apelido)}"><input type="hidden" name="titulo" value="${esc(x.titulo)}"><input type="hidden" name="decisao" value="${d}"><input type="hidden" name="volta" value="${esc(volta)}"><button class="btn${d === 'fila' ? ' prim' : ''}">${d === 'fila' ? 'Pôr na fila' : 'Agora não'}</button></form>`).join('')}</span>`
   const pausa = `<form method="post" action="/acao/gerente"><input type="hidden" name="apelido" value="${esc(projeto.apelido)}"><input type="hidden" name="acao" value="${s.pausado ? 'ligar' : 'pausar'}"><input type="hidden" name="volta" value="${esc(volta)}"><button class="btn">${s.pausado ? 'Ligar gerente' : 'Pausar gerente'}</button></form>`
   let corpo
   if (!r) corpo = '<p class="nota">O gerente ainda não rodou hoje.</p>'

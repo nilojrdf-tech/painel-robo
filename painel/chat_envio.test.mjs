@@ -92,6 +92,18 @@ test('rascunho: aceito limpa o campo e o armazenamento', async () => {
   assert.equal(await enviarChat(x.o), true)
   assert.equal(x.o.texto.value, ''); assert.equal(x.guardado.removido, 'k'); assert.equal(x.n(), 1)
 })
+test('rascunho: texto digitado durante o envio continua após a confirmação', async () => {
+  const x = ambiente(resp(200, { ok: true }))
+  let confirmar
+  x.o.fetch = () => new Promise((resolve) => { confirmar = resolve })
+  const envio = enviarChat(x.o)
+  x.o.texto.value = 'próxima mensagem'
+  confirmar(resp(200, { ok: true }))
+  assert.equal(await envio, true)
+  assert.equal(x.o.texto.value, 'próxima mensagem')
+  assert.equal(x.guardado.removido, undefined)
+  assert.equal(x.n(), 1)
+})
 test('rascunho: ocupada (409) mantém o texto e avisa que NÃO foi enviada', async () => {
   const x = ambiente(resp(409, { ok: false, motivo: 'ocupada', texto: 'A conversa está ocupada: sua mensagem NÃO foi enviada.' }))
   assert.equal(await enviarChat(x.o), false)

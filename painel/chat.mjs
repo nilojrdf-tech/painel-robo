@@ -474,8 +474,8 @@ export function mensagemHtml(m, conversa, volta = '/') {
 }
 
 /** Envio por script: o rascunho só some depois que o servidor confirma { ok: true }. Recebe tudo de fora (testável sem navegador). */
-export const SCRIPT_ENVIO = `function enviarChat(o){o.aviso('');return o.fetch(o.url,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/x-www-form-urlencoded','x-painel-fetch':'1'},body:o.corpo}).then(function(r){return r.json().then(function(d){return d},function(){return {}}).then(function(d){
-if(r.ok&&d&&d.ok===true){o.texto.value='';try{o.storage.removeItem(o.chave)}catch(e){}if(o.ok)o.ok();return true}
+export const SCRIPT_ENVIO = `function enviarChat(o){var enviado=o.texto.value;o.aviso('');return o.fetch(o.url,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/x-www-form-urlencoded','x-painel-fetch':'1'},body:o.corpo}).then(function(r){return r.json().then(function(d){return d},function(){return {}}).then(function(d){
+if(r.ok&&d&&d.ok===true){if(o.texto.value===enviado){o.texto.value='';try{o.storage.removeItem(o.chave)}catch(e){}}if(o.ok)o.ok();return true}
 o.aviso((d&&d.texto)||(r.status===409?'A conversa está ocupada: sua mensagem NÃO foi enviada. Tente de novo em instantes.':'Erro ao enviar: sua mensagem NÃO foi enviada.'));return false})},function(){o.aviso('Sem conexão com o painel: sua mensagem NÃO foi enviada.');return false})}`
 const SCRIPT_CHAT = `${SCRIPT_ENVIO}
 (function(){var p=document.getElementById('chat');if(!p)return;var c=p.getAttribute('data-conversa'),h=p.querySelector('.chathist'),t=p.querySelector('textarea'),k=p.querySelector('.chatcusto b'),od=p.querySelector('.chatordens'),ch='painel-chat-'+c,volta=p.getAttribute('data-volta')||'/';

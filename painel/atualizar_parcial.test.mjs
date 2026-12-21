@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { atualizadorParcial, scriptParcial } from './atualizar_parcial.mjs'
 import { readFileSync } from 'node:fs'
 
+let aoMover = null
+const contagem = { moves: 0, inserts: 0, removes: 0 }
 /* DOM de mentira, só o que o mesclador usa. h('div', {id}, filhos...) ; texto = string. */
 function no(nodeName, attrs = {}, filhos = []) {
   const n = { nodeType: 1, nodeName: nodeName.toUpperCase(), parentNode: null, childNodes: [], attributes: [] }
@@ -11,8 +13,11 @@ function no(nodeName, attrs = {}, filhos = []) {
   n.hasAttribute = (k) => n.attributes.some((a) => a.name === k)
   n.setAttribute = (k, v) => { const a = n.attributes.find((x) => x.name === k); if (a) a.value = String(v); else n.attributes.push({ name: k, value: String(v) }) }
   n.removeAttribute = (k) => { n.attributes = n.attributes.filter((a) => a.name !== k) }
-  n.insertBefore = (c, ref) => { c.parentNode = n; const i = ref ? n.childNodes.indexOf(ref) : n.childNodes.length; n.childNodes.splice(i, 0, c); return c }
-  n.removeChild = (c) => { n.childNodes.splice(n.childNodes.indexOf(c), 1); c.parentNode = null; return c }
+  n.insertBefore = (c, ref) => {
+    // como o navegador: inserir um nó que já está na árvore é MOVER (sai do lugar antigo), e mover o nó que tem o foco tira o foco dele
+    if (c.parentNode) { c.parentNode.childNodes.splice(c.parentNode.childNodes.indexOf(c), 1); contagem.moves++; aoMover?.(c) }
+    c.parentNode = n; const i = ref ? n.childNodes.indexOf(ref) : n.childNodes.length; n.childNodes.splice(i, 0, c); contagem.inserts++; return c }
+  n.removeChild = (c) => { n.childNodes.splice(n.childNodes.indexOf(c), 1); c.parentNode = null; contagem.removes++; return c }
   for (const f of filhos) n.insertBefore(typeof f === 'string' ? { nodeType: 3, nodeName: '#text', nodeValue: f, parentNode: null } : f, null)
   return n
 }
@@ -87,4 +92,68 @@ test('as telas não recarregam sozinhas (só o script de segurança)', () => {
     assert.doesNotMatch(src, /setTimeout\(function\(\)\{[^}]*location\.reload\(\)\},60000\)/, f)
     assert.doesNotMatch(src, /if\(r===0&&!(foi|aberto)\)/, f)
   }
+})
+
+/* ---- Andamento: cada tarefa tem uma chave (data-k) e o estado dela acompanha a chave, não a posição ---- */
+const tarefa = (k, texto = k, aberto = false) => h('li', { class: 'anx', 'data-k': k }, [h('details', aberto ? { open: '' } : {}, [h('summary', {}, [texto]), h('div', {}, ['mais ' + k])])])
+const secao = (...lis) => h('section', { id: 'andamento' }, [h('ul', { class: 'anx-lista' }, lis)])
+const ordem = (sec) => sec.childNodes[0].childNodes.map((li) => li.getAttribute('data-k'))
+function focavel(doc, el) { el.focus = () => { doc.activeElement = el }; return el }
+
+test('andamento: reordenar as tarefas leva o "aberto" junto com a tarefa certa', () => {
+  const { a } = montar()
+  const A = tarefa('a', 'A', true), B = tarefa('b'), C = tarefa('c', 'C', true)
+  const velho = secao(A, B, C)
+  a.mesclar(velho, secao(tarefa('c', 'C'), tarefa('a', 'A'), tarefa('b', 'B')))
+  assert.deepEqual(ordem(velho), ['c', 'a', 'b'])
+  assert.equal(velho.childNodes[0].childNodes[0], C, 'o mesmo elemento da tarefa c, agora primeiro')
+  assert.equal(velho.childNodes[0].childNodes[1], A); assert.equal(velho.childNodes[0].childNodes[2], B)
+  const aberto = (li) => li.childNodes[0].hasAttribute('open')
+  assert.equal(aberto(C), true); assert.equal(aberto(A), true); assert.equal(aberto(B), false, 'a posição não herda o estado')
+})
+
+test('andamento: tarefa nova entra fechada, tarefa que saiu some e as outras mantêm o estado', () => {
+  const { a } = montar()
+  const A = tarefa('a', 'A', true), B = tarefa('b', 'B', true)
+  const velho = secao(A, B)
+  a.mesclar(velho, secao(tarefa('nova'), tarefa('b', 'B')))
+  assert.deepEqual(ordem(velho), ['nova', 'b'])
+  assert.equal(velho.childNodes[0].childNodes[1], B); assert.equal(B.childNodes[0].hasAttribute('open'), true)
+  assert.equal(velho.childNodes[0].childNodes[0].childNodes[0].hasAttribute('open'), false)
+})
+
+test('andamento: com a ordem igual nada é trocado nem movido; o foco fica no mesmo botão', () => {
+  const { a, doc } = montar()
+  const botao = focavel(doc, h('button', {}, ['detalhes']))
+  const B = h('li', { class: 'anx', 'data-k': 'b' }, [h('details', {}, [h('summary', {}, [botao]), h('div', {}, ['antes'])])])
+  const velho = secao(tarefa('a'), B); doc.activeElement = botao
+  const novoB = h('li', { class: 'anx', 'data-k': 'b' }, [h('details', {}, [h('summary', {}, [h('button', {}, ['detalhes'])]), h('div', {}, ['depois'])])])
+  const novo = secao(tarefa('a'), novoB)
+  Object.assign(contagem, { moves: 0, inserts: 0, removes: 0 })   // conta só o que a atualização faz na tela
+  a.mesclar(velho, novo)
+  assert.deepEqual(contagem, { moves: 0, inserts: 0, removes: 0 })
+  assert.equal(doc.activeElement, botao); assert.equal(B.childNodes[0].childNodes[0].childNodes[0], botao, 'o mesmo botão')
+  assert.equal(texto(B), 'detalhesdepois')
+})
+
+test('andamento: se a tarefa com o foco muda de lugar, o foco volta ao mesmo botão (e o teclado segue de onde estava)', () => {
+  const { a, doc } = montar()
+  const botao = focavel(doc, h('button', {}, ['x']))
+  aoMover = (c) => { if (c.childNodes.some((f) => (function achar(n) { return n === doc.activeElement || n.childNodes?.some(achar) })(f))) doc.activeElement = null }
+  try {
+    const B = h('li', { class: 'anx', 'data-k': 'b' }, [h('details', {}, [h('summary', {}, [botao])])])
+    const velho = secao(tarefa('a'), B, tarefa('c')); doc.activeElement = botao
+    a.mesclar(velho, secao(h('li', { class: 'anx', 'data-k': 'b' }, [h('details', {}, [h('summary', {}, [h('button', {}, ['x'])])])]), tarefa('a'), tarefa('c')))
+    assert.deepEqual(ordem(velho), ['b', 'a', 'c'])
+    assert.equal(doc.activeElement, botao, 'o foco voltou ao botão da tarefa b, que foi movida')
+  } finally { aoMover = null }
+})
+
+test('andamento: o bloco do chat e itens protegidos dentro de uma lista com chaves não são trocados', () => {
+  const { a } = montar()
+  const chat = h('aside', { id: 'chat', class: 'chatlat' }, [h('textarea', {}, ['rascunho'])])
+  const velho = h('div', {}, [tarefa('a'), chat, tarefa('b')])
+  a.mesclar(velho, h('div', {}, [tarefa('b'), tarefa('a'), h('aside', { id: 'chat', class: 'chatlat' }, [h('textarea', {}, ['outro'])])]))
+  assert.ok(velho.childNodes.includes(chat)); assert.equal(texto(chat), 'rascunho')
+  assert.deepEqual(velho.childNodes.filter((n) => n.getAttribute('data-k')).map((n) => n.getAttribute('data-k')), ['b', 'a'])
 })

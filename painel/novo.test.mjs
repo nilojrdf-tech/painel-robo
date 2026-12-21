@@ -106,7 +106,7 @@ test('dados de arquivos são escapados (nada de HTML solto)', async () => {
 
 test('nenhum POST novo: só GET nas rotas novas e só formulários que já existiam', async () => {
   for (const c of ['/novo', '/novo/p/ficticio-um', '/novo/robo', '/novo.css']) assert.equal((await pedir(c, { metodo: 'POST' })).status, 404)
-  const antigos = new Set(['/acao/chat', '/acao/gerente', '/acao/fila', '/acao/ganchos', '/acao/resolvido'])
+  const antigos = new Set(['/acao/chat', '/acao/gerente', '/acao/fila', '/acao/ganchos', '/acao/resolvido', '/acao/proposta'])
   for (const c of ['/novo', '/novo/p/logo-cia', '/novo/robo']) {
     const r = await pedir(c)
     for (const m of r.corpo.matchAll(/<form[^>]*action="([^"]+)"/g)) assert.ok(antigos.has(m[1]), `formulário novo: ${m[1]}`)
@@ -130,7 +130,8 @@ test('plano do dia: projeto com gerente mostra propostas, estados, pergunta; sem
   assert.match(p.corpo, /id="gerente"/); assert.match(p.corpo, /Plano do dia/)
   assert.match(p.corpo, /&lt;script&gt;alert\(3\)&lt;\/script&gt; tarefa/); assert.doesNotMatch(p.corpo, /<script>alert\(3\)/)
   assert.match(p.corpo, /pôs sozinho na fila/); assert.match(p.corpo, /Qual banco &lt;i&gt;recebe/)
-  assert.match(p.corpo, /Pôr na fila \(na tela do robô\)/); assert.match(p.corpo, /Pausar gerente/)
+  assert.match(p.corpo, /action="\/acao\/proposta"/); assert.match(p.corpo, />Pôr na fila</); assert.match(p.corpo, />Agora não</); assert.match(p.corpo, /Pausar gerente/)
+  assert.doesNotMatch(p.corpo, /127\.0\.0\.1:8770/, 'as propostas não mandam para a porta do robô')
   assert.match(s.corpo, /não tem gerente ligado/)
   assert.match(g.corpo, /id="plano-dia"/); assert.match(g.corpo, /1 para decidir/)
 })
@@ -140,6 +141,10 @@ test('fila: lições em quarentena e botões que levam à tela do robô (sem POS
   assert.equal(f.status, 200)
   assert.match(f.corpo, /Lições para aprovar · 1/); assert.match(f.corpo, /proposta &lt;i&gt;nova&lt;\/i&gt;/)
   assert.match(f.corpo, /Aprovar \(na tela do robô\)/); assert.match(f.corpo, /Nova tarefa/)
+  // o que só existe no computador do painel fica dentro de .so-local, com o motivo ao lado para quem entra de fora
+  assert.match(f.corpo, /<span class="so-local"><a class="btn prim" href="http:\/\/127\.0\.0\.1:\d+\/#memoria"/); assert.match(f.corpo, /class="so-remoto mut"/)
+  assert.match(f.corpo, /action="\/acao\/fila"/, 'pausar e ligar a fila são do painel')
+  assert.doesNotMatch(f.corpo, /\(na tela do robô\)<\/a><a class="btn prim" href="http:\/\/127[^>]*>Nova tarefa<\/a>/)
   assert.match(f.corpo, /testes do &lt;b&gt;carrinho/)
   assert.doesNotMatch(f.corpo, /<form[^>]*action="\/(fila|robo|memoria)/)
 })

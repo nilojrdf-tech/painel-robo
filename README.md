@@ -115,6 +115,8 @@ Outros lugares, por variável de ambiente: `PAINEL_PROJETOS`, `PAINEL_PORTA`, `P
 Só uma das partes: `npm run painel` ou `npm run robo`. Portas: `PAINEL_PORTA` (padrão 8766) e `ROBO_PORTA`
 (padrão 8770), ou o bloco `"painel": { "porta": … }` do `projetos.json`.
 
+**Abrir de outro aparelho (celular, por exemplo):** só pela rede privada do Tailscale e **com senha**. Ligue com `PAINEL_TAILSCALE_IP=100.x.y.z`; o painel cria a senha em `local/painel/senha-rede.txt` (ou use `PAINEL_SENHA_REDE`). Sem senha válida o endereço de fora não abre. A tela do robô (porta 8770) nunca é aberta para fora; o que dá para fazer de longe (pausar a fila, pôr proposta na fila) é feito pelos botões do painel. Passo a passo e limites: `docs/REDE_PRIVADA.md`.
+
 ## Empurrador
 
 Quando uma sessão do Claude Code tenta parar, o empurrador olha a fila do projeto (plano, `CONTROLE.md` e o trabalho do dia do gerente). Se achar um item que não depende de você, ele não deixa parar e diz: "Continue com o próximo item: …". Assim você não precisa ficar mandando a sessão continuar.
