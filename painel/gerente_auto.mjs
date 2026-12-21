@@ -208,8 +208,8 @@ export function pastaParaTarefa(pastas, tarefasFila, opc = {}) {
 
 /* ---------------- CONTROLE.md ---------------- */
 
-const ARQ_RESPONDIDAS = (pasta) => join(pasta, 'respondidas.json')
-const lerJson = (a, padrao) => { try { return JSON.parse(readFileSync(a, 'utf8')) } catch { return padrao } }
+export const ARQ_RESPONDIDAS = (pasta) => join(pasta, 'respondidas.json')
+export const lerJson = (a, padrao) => { try { return JSON.parse(readFileSync(a, 'utf8')) } catch { return padrao } }
 export function gravarAtomico(arq, texto) {
   const tmp = `${arq}.tmp-${process.pid}-${Date.now()}`
   try {
@@ -246,7 +246,7 @@ export function acrescentarDecidido(arquivo, linha) {
   gravarAtomico(arquivo, novo)
 }
 
-const chavePergunta = (s) => normal(s).slice(0, 200)
+export const chavePergunta = (s) => normal(s).slice(0, 200)
 
 /** Perguntas que estão mesmo esperando o dono: os itens de "## Esperando" do CONTROLE.md e as linhas do local/PERGUNTAS.md. */
 export function perguntasPendentes(pj) {
