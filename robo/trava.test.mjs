@@ -66,10 +66,40 @@ test('trava de processo que morreu é tomada na hora', () => {
   assert.equal(existsSync(caminhoDaTrava(arq)), false)
 })
 
-test('trava de processo vivo, mas parada há muito tempo, é tomada', () => {
+test('vários processos recuperam uma trava abandonada sem perder atualizações', async () => {
+  const arq = join(pasta(), 'recuperacao.txt'); writeFileSync(arq, '0')
+  const filho = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' })
+  writeFileSync(caminhoDaTrava(arq), `${Number(filho.stdout.trim())} ${Date.now()} abandonada\n`)
+  await Promise.all([1, 2, 3, 4].map(() => rodar(arq, 25)))
+  assert.equal(readFileSync(arq, 'utf8'), '100')
+  assert.equal(existsSync(caminhoDaTrava(arq)), false)
+  assert.equal(existsSync(caminhoDaTrava(arq) + '.recuperando'), false)
+})
+
+test('recuperação interrompida não remove a trava nem aguarda indefinidamente', () => {
+  const arq = join(pasta(), 'recuperacao-interrompida.txt')
+  const filho = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' })
+  const lock = caminhoDaTrava(arq)
+  writeFileSync(lock, `${Number(filho.stdout.trim())} ${Date.now()} abandonada\n`)
+  writeFileSync(lock + '.recuperando', '')
+  assert.throws(() => comTrava(arq, () => 1, { esperaMs: 150 }), /ocupada por outro processo/)
+  assert.ok(existsSync(lock))
+})
+
+test('trava de processo vivo, mesmo parada há muito tempo, NÃO é tomada: quem espera recebe erro claro', () => {
   const arq = join(pasta(), 'v.txt')
   const lock = caminhoDaTrava(arq)
   writeFileSync(lock, `${process.pid} ${Date.now()} sinalvelho\n`)   // pid vivo (este mesmo)
+  const antigo = new Date(Date.now() - 120_000); utimesSync(lock, antigo, antigo)
+  assert.throws(() => comTrava(arq, () => 'ok', { esperaMs: 150, velhaMs: 30_000 }), /ocupada por outro processo/)
+  assert.match(readFileSync(lock, 'utf8'), /sinalvelho/, 'a trava do processo vivo continua')
+  rmSync(lock)
+})
+
+test('trava ilegível (sem pid) e antiga é tomada pelo tempo', () => {
+  const arq = join(pasta(), 'i.txt')
+  const lock = caminhoDaTrava(arq)
+  writeFileSync(lock, 'lixo quebrado')
   const antigo = new Date(Date.now() - 120_000); utimesSync(lock, antigo, antigo)
   assert.equal(comTrava(arq, () => 'ok', { esperaMs: 3000, velhaMs: 30_000 }), 'ok')
 })
