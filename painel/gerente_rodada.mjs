@@ -20,7 +20,7 @@ import { resumoGerente } from './gerente.mjs'
 import { entregasDoProjeto } from './entregas.mjs'
 import { lerProjetos, PASTA_PAINEL, absolutoNoProjeto } from './projetos.mjs'
 import { escolher, argsClaude, registrarGasto } from '../robo/modelos.mjs'
-import { lerEscopo } from '../robo/escopo.mjs'
+import { lerEscopo, relativoReal } from '../robo/escopo.mjs'
 import { deveRodarDeNovo, MAX_RODADAS_DIA, impressaoDigital, nadaNovo, lerDigital, gravarDigital, registrarLog, ehErroDeLimite, gastoPassouDe80, marcarIntervalo60 } from './gerente_agenda.mjs'
 
 // A agenda mora em gerente_agenda.mjs (sem importar este arquivo, que roda pela linha de comando).
@@ -119,9 +119,11 @@ const escopoInexistente = (escopo, raiz) => {
   for (const e of escopo) {
     const parte = e.split(/[*?]/)[0].replace(/\\/g, '/')
     if (!parte) continue
-    if (existsSync(resolve(raiz, parte))) continue
+    // Existe E o caminho real fica dentro do projeto (link ou junção para fora conta como inexistente).
+    const real = (p) => existsSync(resolve(raiz, p)) && relativoReal(raiz, resolve(raiz, p)).dentro
+    if (real(parte)) continue
     const pasta = parte.includes('/') ? parte.slice(0, parte.lastIndexOf('/')) : ''
-    if (!pasta || existsSync(resolve(raiz, pasta))) continue
+    if (!pasta || real(pasta)) continue
     return e
   }
   return null

@@ -51,7 +51,9 @@ no próprio computador. A fila de tarefas **começa pausada**: nada roda até vo
 projetos que você conhece e que estão no git. As travas que existem:
 
 - **Escopo:** cada tarefa diz quais arquivos pode mudar (`Escopo:`). Um gancho barra a edição fora dele na
-  hora, e o commit é conferido no fim.
+  hora, e o commit é conferido no fim. Vale o **caminho real**: pasta que é link ou junção para fora, link
+  solto, `..`, `docs.` (o Windows tira o ponto), nome curto 8.3 e fluxo do NTFS (`a.txt:x`) contam como fora.
+  Maiúsculas: sem diferença no Windows e no macOS; no Linux, diferença conta.
 - **Limites** de arquivos, tempo e turnos por tarefa, conforme a prioridade. Estourou: a tarefa para e sai
   um relatório.
 - **Comandos destrutivos barrados** (`robo/guarda_comandos.mjs`): `push --force`, `reset --hard`, `clean -f`,
@@ -198,6 +200,8 @@ O robô escolhe sozinho a opção **mais barata que dá conta** de cada trabalho
 
 Um painel ao lado da conversa com o Claude mostra o andamento das tarefas (azul = trabalhando, azul claro = fila, laranja = precisa de você), com o Geral % e a hora final. Passo a passo em [docs/PAINEL-LATERAL.md](docs/PAINEL-LATERAL.md); o painel está em `ferramentas/painel-lateral/` e um exemplo de dados em `exemplos/painel-lateral/`.
 
+O `painel.json` é gerado por `ferramentas/andamento_auto.mjs` a partir da fila do robô, na mesma pasta de dados que o painel lê (`PAINEL_ROBO_DADOS`, `robo.dados` do `projetos.json`, senão `ROBO_DADOS`, senão `local/robo`). `[ ]` = fila; só a tarefa em que o robô (vivo) está = trabalhando; `[~]` = aguardando revisão (laranja, sua vez); `[!]` = travada; `[x]` = concluída. Se a fila ou um JSON não puder ser lido, o último `painel.json` fica, com `"desatualizado": true` e o aviso "dados desatualizados: motivo" na tela.
+
 ## Tela nova (agora a principal)
 
 Uma tela nova, no desenho aprovado (cores claro e escuro, fontes e cantos do design system), já com o logo dos 4 estados do robô e o botão do chat. Ela roda ao lado da atual, no mesmo servidor; nada mudou nas telas de sempre.
@@ -302,6 +306,16 @@ diff** e *devolver com um ajuste*, e aprovar as **lições** que o PainelRobô p
 você aprovar). Quando o commit de uma tarefa chega à branch principal, ela é concluída sozinha e libera as
 que dependiam dela. Para ver a ordem sem executar nada: `npm run simular`.
 
+**Uma execução por vez:** antes de ler a fila ou escolher qualquer tarefa, o robô cria (de forma atômica) a trava
+`estado/robo_executando.lock` na pasta de dados, com pid, hora e um sinal único, e renova o batimento dela a cada
+30 s. Se outra instância já roda, ele escreve `já há um robô executando (pid N); saindo` e sai com código 0, sem mexer
+na fila nem no status. Trava de processo vivo nunca é tomada; a de processo morto (queda, kill, falta de luz) é
+recuperada na próxima execução. Mesmo sem batimento recente, um PID vivo mantém a trava; se o sistema reutilizar o PID,
+pode ser necessária uma verificação manual. A trava é solta em saída normal, erro, Ctrl+C e SIGTERM.
+
+**`--simular` não tem efeitos:** não grava nada (nem `estado/settings_efetivo.json`, nem pastas, status, diário ou
+progresso) e não pega nem solta a trava, então pode rodar ao lado de um robô real sem atrapalhá-lo.
+
 Campos do `config.json`: veja `robo/config.mjs` (todos têm padrão). Os principais: `pastaBase`, `projetos`,
 `porta`, `tolerancias` (por prioridade: `minutos`, `maxArquivos`, `rodadasVigia`, `maxTurnos`),
 `maxAguardandoHumano`, `exigencias`, `instrucoesProjeto`, `permitirEnvio`, `somenteTela` (só mostra, não
@@ -405,7 +419,7 @@ inclusive o histórico: `npm run verificar`.
 ## Conferência do escopo
 
 - Na issue, escreva uma linha `Escopo: pasta/**, arquivo.md` (padrões separados por vírgula).
-- Quando a entrega (PR) for ligada a essa issue (branch `painelrobo/issue-N` ou `Fecha #N`), o GitHub confere os arquivos mudados. Se algum estiver fora do escopo, a conferência `escopo` falha e a entrega é recusada. Sem `Escopo:`, não há o que conferir.
+- Quando a entrega (PR) for ligada a essa issue (branch `painelrobo/issue-N` ou `Fecha #N`), o GitHub confere os arquivos mudados. Se algum estiver fora do escopo, a conferência `escopo` falha e a entrega é recusada. Sem `Escopo:`, não há o que conferir. Arquivo que é link para fora da pasta do checkout também é recusado.
 - Na fila local, marque a tarefa com `Nuvem: sim` (e, se quiser, `Modelo: opus`). Então rode `node ferramentas/fila_para_issues.mjs`: ele só **mostra** as issues que criaria (simulação). Com `--criar` ele cria de verdade (precisa do `gh` logado) e grava `Issue: #N` na linha da tarefa.
 
 ## Testes
