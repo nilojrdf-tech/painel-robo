@@ -11,11 +11,24 @@ import { readFileSync, statSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { tarefasDoGit } from './andamento_git.mjs'
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const arquivoAndamento = () => process.env.PAINEL_ANDAMENTO || join(RAIZ, 'local', 'progresso', 'painel.json')
 /** O andamento de um projeto cadastrado: <pasta do projeto>/local/progresso/painel.json (só leitura). */
 export const arquivoDoProjeto = (projeto) => (projeto?.pasta ? join(String(projeto.pasta), 'local', 'progresso', 'painel.json') : '')
-export const andamentoDoProjeto = (projeto) => (projeto?.pasta ? lerAndamento({ arquivo: arquivoDoProjeto(projeto), palavraDono: projeto.palavraDono }) : { existe: false, tarefas: [] })
+/** O andamento das telas gerais: o do próprio PainelRobô (projeto cadastrado com esse apelido); sem ele, só o arquivo padrão. */
+export const andamentoDoPainel = (lista = []) => { const p = lista.find((x) => x.apelido === 'painelrobo'); return p ? andamentoDoProjeto(p) : lerAndamento() }
+
+/** Andamento de um projeto: o que está escrito no painel.json dele MAIS o que o git mostra em andamento (branches não juntadas e recentes). */
+export function andamentoDoProjeto(projeto) {
+  if (!projeto?.pasta) return { existe: false, tarefas: [] }
+  const d = lerAndamento({ arquivo: arquivoDoProjeto(projeto), palavraDono: projeto.palavraDono })
+  const nomes = new Set((d.tarefas || []).map((t) => t.nome.toLowerCase()))
+  const extra = tarefasDoGit(projeto.pasta).filter((t) => !nomes.has(t.nome.toLowerCase()))
+  if (!extra.length) return d
+  const tarefas = [...(d.tarefas || []), ...extra]
+  return { ...d, existe: true, tarefas, geral: calcularGeral(d.concluidas || 0, tarefas.map((t) => t.pct)) }
+}
 export const MIN_PARADA = 30   // minutos sem o arquivo mudar com tarefa "trabalhando" = parada?
 const SITUACOES = new Set(['trabalhando', 'fila', 'dono', 'pronto'])
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
