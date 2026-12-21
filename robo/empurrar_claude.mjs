@@ -22,6 +22,7 @@ import {
 import { dentroDoEscopo } from "./escopo.mjs";
 import { escolherFila, argsClaude, registrarGasto, lerGasto } from "./modelos.mjs";
 import { tetoDoDia, escolherNoHorario, falhaDeLogin } from "./travas.mjs";
+import { adquirirExecucao } from "./trava_execucao.mjs";
 import { blocoMemoria, extrairAprendizados, proporDescobertas } from "./memoria.mjs";
 
 const FILA = process.env.FILA || FILA_PADRAO;
@@ -44,7 +45,7 @@ function montarSettings() {
   gravarAtomico(saida, JSON.stringify(base, null, 2));
   return saida;
 }
-const SETTINGS = montarSettings();
+let SETTINGS = null; // só montado depois de pegar a trava de execução (e nunca na simulação)
 const MAX_CICLOS = Number(process.env.MAX_CICLOS) || CONFIG.maxCiclos;
 // MAX_TURNOS no ambiente vale para todas; senão, a tolerância da prioridade (config "tolerancias").
 const MAX_TURNOS_FIXO = Number(process.env.MAX_TURNOS) || null;
@@ -202,16 +203,20 @@ function arquivosDaTarefa(dir, base) {
 }
 
 // ---------- loop ----------
-// Uma execução por vez: se outro robô está vivo, sai sem tocar em nada (nem no status dele).
-if (!SIMULAR) {
-  const outro = lerStatusRobo();
-  if (outro?.estado === "rodando" && outro.pid !== process.pid && processoVivo(outro.pid)) {
-    console.log(`Outro robô já está rodando (PID ${outro.pid}, tarefa ${outro.tarefa || "?"}). Saindo.`);
-    process.exit(0);
-  }
-}
+// Uma execução por vez. A trava (estado/robo_executando.lock) é pega de forma atômica ANTES de ler a fila, escolher
+// ou executar qualquer tarefa, e antes de qualquer gravação (inclusive o status, que é de quem já roda).
+// A simulação não pega nem solta a trava e não grava nada: não atrapalha um robô real em andamento.
 if (!SIMULAR && CONFIG.erroConfig) { console.error(`Configuração com erro: ${CONFIG.erroConfig}. Nada roda até consertar o config.json. Saindo.`); process.exit(1); }
 if (!SIMULAR && CONFIG.somenteTela) { console.log("config \"somenteTela\": este robô não executa tarefas. Saindo."); process.exit(0); }
+if (!SIMULAR) {
+  const exec = adquirirExecucao(path.join(PASTA_ESTADO, "robo_executando.lock"));
+  if (!exec.ok) { console.log(`já há um robô executando (pid ${exec.pid}); saindo`); process.exit(0); }
+  process.on("exit", exec.soltar); // saída normal, erro e process.exit(): a trava é solta (e só se ainda for a nossa)
+  process.on("SIGTERM", () => encerrar("parado", "encerrado (SIGTERM)", 143));
+  process.on("uncaughtException", (e) => { console.error(e); process.exit(1); });
+  process.on("unhandledRejection", (e) => { console.error(e); process.exit(1); });
+  SETTINGS = montarSettings();
+}
 if (!fs.existsSync(FILA)) encerrar("parado", `não achei ${FILA}`, 1);
 if (!SIMULAR && fs.existsSync(ARQ_PAUSAR)) encerrar("pausado", `existe ${ARQ_PAUSAR}: apague o arquivo para liberar o robô`);
 
